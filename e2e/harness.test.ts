@@ -713,3 +713,38 @@ describe('npm test never runs a journey', () => {
     assert.ok(existsSync(path.join(E2E_DIR, 'smoke.e2e.ts')));
   });
 });
+
+/**
+ * W-126: the `fix-7` journey asserted `--border-strong` for the plain canvas
+ * edge while `styles.css` had repainted it `--border-control` (`028b4fa`,
+ * 2026-10-25) — so the e2e leg could not go green, and nothing under
+ * `npm test` noticed, because the only check that reads that rule
+ * (`contrast.test.ts`) reads the stylesheet and never the journey. This
+ * guard closes the loop from the other side: whatever token the stylesheet
+ * strokes that edge with is the token the journey must expect.
+ */
+describe('W-126: the plain-edge journey assertion tracks the stylesheet', () => {
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+
+  /** The token `styles.css` strokes `.code-map__edge .react-flow__edge-path` with. */
+  function stylesheetEdgeToken(): string {
+    const css = readFileSync(path.join(repoRoot, 'apps/desktop/renderer/src/styles.css'), 'utf8');
+    const rule = /\.code-map__edge\s+\.react-flow__edge-path\s*\{([^}]*)\}/.exec(css);
+    assert.ok(rule, 'styles.css strokes the plain canvas edge through a `.react-flow__edge-path` rule');
+    const stroke = /(?:^|;)\s*stroke\s*:\s*var\((--[\w-]+)\)/.exec(rule[1]!);
+    assert.ok(stroke, `that rule strokes with a token, not ${JSON.stringify(rule[1])}`);
+    return stroke[1]!;
+  }
+
+  /** The token the `fix-7` journey expects the plain edge to be painted with. */
+  function journeyEdgeToken(): string {
+    const journey = readFileSync(path.join(repoRoot, 'e2e/journeys/fix-7.e2e.ts'), 'utf8');
+    const calls = [...journey.matchAll(/expectPainted\(\s*page,\s*\[\[[^\]]*\]\],\s*'(--[\w-]+)',\s*'1\.5px'\s*\)/g)];
+    assert.equal(calls.length, 1, 'exactly one plain-edge paint expectation in the journey');
+    return calls[0]![1]!;
+  }
+
+  it('expects the token the stylesheet actually paints, so a repaint cannot leave the leg red', () => {
+    assert.equal(journeyEdgeToken(), stylesheetEdgeToken());
+  });
+});

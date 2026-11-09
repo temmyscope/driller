@@ -13,7 +13,7 @@
  *    own centre (the live pass found 3 of 12 covered by the card below).
  *    P5-f: every Node card is at most 320 px wide (layout width) with no
  *    child past its right edge, and a plain edge (handleRequest → serviceA,
- *    unlit) paints `--border-strong` at 1.5px — DESIGN.md `canvas-edge`,
+ *    unlit) paints `--border-control` at 1.5px — DESIGN.md `canvas-edge`,
  *    where it used to paint React Flow's rgb(62,62,62) 1px.
  * 3. Back pressed with the mouse at the start of history: Back disables and
  *    focus lands on handleRequest's card, not <body>.
@@ -232,7 +232,7 @@ export const fix_7: Journey = {
       },
     },
     {
-      name: 'P4-7e / P5-f: Revealed, expand handleRequest with the mouse → no two cards overlap; no Expand button is covered; cards ≤ 320 px; a plain edge paints --border-strong 1.5px',
+      name: 'P4-7e / P5-f: Revealed, expand handleRequest with the mouse → no two cards overlap; no Expand button is covered; cards ≤ 320 px; a plain edge paints --border-control 1.5px',
       run: async ({ page }) => {
         await viewButton(page, 'Revealed').click();
         await until(async () => (await viewButton(page, 'Revealed').getAttribute('aria-pressed')) === 'true', 'Revealed not pressed');
@@ -257,8 +257,13 @@ export const fix_7: Journey = {
               .join('; ') || `${fits.length} cards`,
           10_000,
         );
-        // P5-f (7.1): a plain (unlit) edge paints DESIGN.md `canvas-edge` on its visible path.
-        await expectPainted(page, [['handleRequest', 'serviceA']], '--border-strong', '1.5px');
+        // A plain (unlit) edge paints DESIGN.md `canvas-edge` on its visible
+        // path. P5-f (7.1) set that to `--border-strong`; `028b4fa`
+        // repainted it `--border-control` after the 2026-10-25 live
+        // judgement, since at 1.72:1 the strokes could not be followed by
+        // eye. `harness.test.ts`'s W-126 guard keeps this token and the
+        // stylesheet's in step, so a repaint cannot leave this leg red again.
+        await expectPainted(page, [['handleRequest', 'serviceA']], '--border-control', '1.5px');
       },
     },
     {

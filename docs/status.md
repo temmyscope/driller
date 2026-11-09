@@ -37,7 +37,7 @@ Measured, not carried forward from an earlier record.
 | `npm test` | **2,631 tests across 634 suites, 0 failures**, 17 s, Node 24. |
 | `npm run lint` | Clean. |
 | `npm run typecheck` | Clean across all five workspaces plus `e2e`. |
-| `npm run e2e` | **Not run, and on the evidence it would fail** — `W-126`. |
+| `npm run e2e` | **Not run.** `decidePreflight` refuses while an ambient `codebase-memory-mcp` is alive (`W-086`), and six were on 2026-11-09. The stale assertion that would have failed it is fixed and guarded under `npm test` (`W-126`, closed 2026-11-09). |
 
 ## Capabilities
 
@@ -54,7 +54,7 @@ Measured, not carried forward from an earlier record.
 | **Collapsed community cards** | Shipped | `72f72af` (2026-10-21). One card per community with counts, cohesion as two real counts and "↗ N out"; a Grouped / All Nodes toggle, pooled islands, generated names. Known limit by design: a link edge draws only between two *collapsed* cards. Verified live 2026-10-25. |
 | **Local model download gating** | Shipped | `f3a9c69` (2026-10-18). Cloud never downloads the local model; e2e asserts no Hugging Face host is contacted. |
 | **Node 24 LTS / engines** | Shipped | `17836f3` (2026-10-18). `.nvmrc` 24; `engines.node` `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`; CI gates on 22.x and the `.nvmrc` 24 leg. |
-| **Verification suite** | Shipped | 2,631 unit and DOM tests across 634 suites, clean typecheck and lint (2026-11-08). Eleven Electron e2e journeys last passed against the real app at `db40a6b` (2026-10-25); the leg has not been green since — `W-126`. Reproducing it means no ambient `codebase-memory-mcp` at all — `W-086`. |
+| **Verification suite** | Shipped | 2,631 unit and DOM tests across 634 suites, clean typecheck and lint (2026-11-08). Eleven Electron e2e journeys last passed against the real app at `db40a6b` (2026-10-25). The leg has not been green since: a stale token assertion made it fail (fixed and guarded 2026-11-09), and running it at all needs no ambient `codebase-memory-mcp` — `W-086`. So the assertion is correct and the leg is still unrun. |
 | **Section-switch latency** | Shipped, live unverified | `9406588` (2026-10-18) serves a same-generation request from the raw cache; the bench reports ~11 ms at 2k Nodes and ~59 ms at 10k. The ~5 s switch recorded on driller/app 2026-10-13 has not been re-measured live. |
 | **Cloud backend path** | Shipped, live unverified | Key handling (AD-4) and switch-failure messaging are in and tested. No recorded real paid cloud call or backend-switch run — `W-153`. Carries `W-049` (no disclosure that source leaves the machine). |
 | **PR-bot ingestion (CodeRabbit, Qodo)** | Shipped, live unverified | The FR9 path exists; no recorded installed-bot run. Carries `W-001`, the one P0. |
@@ -100,10 +100,12 @@ section says what it means for the build, not what to do about it.
 Two gaps are about *knowing* rather than *doing*, and both keep costing
 measurement:
 
-1. **Nothing watches whether the e2e leg has been run since the last change to
-   what it asserts.** `e2e/journeys/fix-7.e2e.ts:261` still asserts a token the
-   stylesheet stopped using on 2026-10-25, so the leg cannot currently certify
-   anything — `W-126`.
+1. **Nothing watches whether the e2e leg has been *run*.** The narrower
+   problem is fixed: a guard in `e2e/harness.test.ts` now derives the plain-edge
+   token from `styles.css`, so a journey assertion cannot drift from the
+   stylesheet unnoticed again (`W-126`, closed 2026-11-09). What remains is that
+   the leg's own last green run was 2026-10-25 and nothing says so but this
+   row.
 2. **`live-ui-test-tracker.md` is cited and absent** — by the backlog's own
    history, and by roughly thirty "live check owed" markers. Eleven items under
    *Needs a run* in [deferred-work.md](deferred-work.md) belong in it. `W-132`.
