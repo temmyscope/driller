@@ -92,6 +92,7 @@ import {
   routeCodeMapReply,
 } from './code-map-requests';
 import { appendDiagnosticLogEntry } from './diagnostic-log';
+import { isHardwareAdvisoryPost, toRelayableHardwareAdvisory } from './hardware-advisory';
 import { saveActiveBackend } from './backend-switch-save';
 import { getEditorPreference, setEditorPreference } from './editor-settings';
 import { detectGitRepo } from './git-detect';
@@ -599,22 +600,9 @@ function isLlmJudgmentProgressMessage(message: unknown): message is LlmJudgmentP
 }
 
 /**
- * True for a `graphService:hardwareAdvisory` post — distinguished from the
- * other message shapes on this same `parentPort` channel by `type`, same
- * convention as `isCodeMapMessage`/`isModelStatusMessage`/
- * `isSummaryProgressMessage`.
- */
-function isHardwareAdvisoryMessage(message: unknown): message is HardwareAdvisoryMessage {
-  if (typeof message !== 'object' || message === null) {
-    return false;
-  }
-  return (message as { type?: unknown }).type === 'graphService:hardwareAdvisory';
-}
-
-/**
  * True for a `graphService:mcpServerStatus` post (Story 5.2) — distinguished
  * from the other message shapes on this same `parentPort` channel by `type`,
- * same convention as `isHardwareAdvisoryMessage`/`isModelStatusMessage`.
+ * same convention as `isModelStatusMessage`/`isSummaryProgressMessage`.
  */
 function isMcpServerStatusMessage(message: unknown): message is McpServerStatusMessage {
   if (typeof message !== 'object' || message === null) {
@@ -947,8 +935,19 @@ function spawnGraphService(): void {
         sendLlmJudgmentProgress(message);
         return;
       }
-      if (isHardwareAdvisoryMessage(message)) {
-        sendHardwareAdvisory(message);
+      // W-114: an advisory whose `reason` this build cannot word is dropped
+      // rather than relayed — the renderer would render an empty advisory
+      // footer. Never silent: a version skew between the Graph Service and
+      // renderer bundles is the only way to get here, so it is worth a
+      // developer-visible line (same shape as the diagnostic log's own
+      // malformed-entry path).
+      if (isHardwareAdvisoryPost(message)) {
+        const advisory = toRelayableHardwareAdvisory(message);
+        if (advisory === undefined) {
+          console.warn('Dropped a hardware advisory with an unrecognized reason.', message);
+        } else {
+          sendHardwareAdvisory(advisory);
+        }
         return;
       }
       if (isMcpServerStatusMessage(message)) {

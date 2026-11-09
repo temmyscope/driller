@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**166 open items**, last reconciled against the code on 2026-11-09.
+**163 open items**, last reconciled against the code on 2026-11-09.
 
 ## How this is prioritized
 
@@ -162,6 +162,7 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | **W-064** | The live-ticking "Indexing…" badge shows no visual escalation once elapsed time clearly blows past the ~3min target-scale budget (e.g. it looks identical at 25 minutes as at 30 seconds). *(was 1-2p2b)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/App.tsx:1497-1517` |
 | **W-065** | No retry affordance exists once `blastRadiusState` lands on `'error'` — the only way to retry is one of the existing reset points (resubmit the base ref, switch project, or reload), even though the failure could be a transient Graph… *(was 3-2p2e)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/CodeMap.tsx:9557-9561` |
 | **W-066** | The PR-bot disclosure's Enable action sits beside its sentence, not below it as in the mockup, because `ActionableNotice` has no stacked-action layout. A `layout="stacked"` option on the shared notice would close it. *(was p2-11b)* | P3 · 0·0·1 | S | `apps/desktop/renderer/src/ActionableNotice.tsx` |
+| **W-116** | `computeBlastRadiusExpansionResult`'s "No project has finished indexing yet." error message conflates two distinct states — genuinely no project indexed, versus a project indexed but whose Code Map hasn't been fetched even once yet… *(was 3-2p1a)* | P3 · 0·1·1 | S | `services/graph-service/index.ts:694,898,2117,2483,2596,2756,3040,3069,3267` |
 
 ### The agent (MCP) surface
 
@@ -243,15 +244,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | **W-110** | While degraded, two identically-labelled Retry buttons render (map notice and footer), and a disabled action's reason lives only in `title`, which keyboard and screen-reader users can't reach on a disabled button. *(was p0-3d)* | P3 · 0·1·1 | S | `CodeMap.tsx:9557` |
 | **W-111** | The new `.code-map__pr-review-toolbar`'s `role="toolbar"` wraps a free-text `<input type="text">` — ARIA's toolbar pattern assumes a roving-tabindex/button-like widget model, which can interact awkwardly with normal text-editing… *(was 3-1p2c)* | P3 · 0·1·1 | M | `apps/desktop/renderer/src/CodeMap.tsx:9372` |
 | **W-112** | Caller/callee affordance `<button>`s are nested inside the Node card's own `role="button"` container — a known interactive-in-interactive ARIA anti-pattern that can produce inconsistent screen-reader announcement/focus-order behavior… *(was 1-4c)* | P3 · 0·1·2 | L | `apps/desktop/renderer/src/CodeMap.tsx:3152` |
-
-### Switches with no exhaustiveness arm
-
-| ID | Work | Tier · B·H·R | Effort | Where |
-| --- | --- | --- | --- | --- |
-| **W-113** | `GraphServiceStatusBadge`'s switch over `GraphServiceState` has no exhaustiveness fallback (`default`/`never` check) — an unrecognized future state value would silently render `undefined` instead of a visible fallback. *(was 1-2p2d)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/statusLine.ts:134` |
-| **W-114** | `formatHardwareAdvisory`'s switch has no exhaustiveness fallback for an unrecognized `reason`, and `isHardwareAdvisoryMessage` doesn't validate `reason` is a known value before it reaches that switch. *(was 1-5p3c)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/App.tsx:1428-1430` |
-| **W-115** | `handleComputeDiffScope`'s `.then` switch over `DiffScopeResult['status']` has no `default`/exhaustiveness fallback — an unrecognized future status value would leave `diffScopeState` stuck at `'loading'` forever with no feedback. *(was 3-1p2d)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/CodeMap.tsx:614-622` |
-| **W-116** | `computeBlastRadiusExpansionResult`'s "No project has finished indexing yet." error message conflates two distinct states — genuinely no project indexed, versus a project indexed but whose Code Map hasn't been fetched even once yet… *(was 3-2p1a)* | P3 · 0·1·1 | S | `services/graph-service/index.ts:694,898,2117,2483,2596,2756,3040,3069,3267` |
 
 ### Test-coverage gaps the suite did not close
 
@@ -359,7 +351,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **P0** | 1 | `W-001` |
 | **P1** | 5 | `W-002`, `W-003`, `W-004`, `W-005`, `W-012` |
 | **P2** | 48 | `W-006`, `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-027`, `W-028`, `W-029`, `W-030`, `W-031`, `W-033`, `W-034`, `W-035`, `W-036`, `W-037`, `W-038`, `W-047`, `W-048`, `W-049`, `W-050`, `W-058`, `W-059`, `W-060`, `W-061`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-076`, `W-082`, `W-083`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
-| **P3** | 82 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-032`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-113`, `W-114`, `W-115`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-126`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154` |
+| **P3** | 79 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-032`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-126`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154` |
 | **P4** | 19 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-164`, `W-165`, `W-166` |
 

@@ -1429,6 +1429,15 @@ function formatHardwareAdvisory(reason: HardwareAdvisoryMessage['reason']): stri
       return 'This machine may be slow for local summaries — switching to the cloud backend in Settings would likely help.';
     case 'degenerate-results':
       return 'Local summaries are returning empty or slow results — switching to the cloud backend in Settings would likely help.';
+    default: {
+      // W-114: exhaustive by the `never` check, the same idiom as
+      // `backendLabel`/`deriveSessionView`. Unreachable at runtime: main
+      // refuses to relay an advisory whose reason this build cannot word
+      // (`toRelayableHardwareAdvisory`), so a new `HardwareAdvisoryReason`
+      // fails to compile here rather than rendering an empty advisory.
+      const unreachable: never = reason;
+      throw new Error(`Unknown hardware advisory reason: ${String(unreachable)}`);
+    }
   }
 }
 

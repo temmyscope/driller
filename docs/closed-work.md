@@ -125,6 +125,19 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-09
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-114` | `formatHardwareAdvisory`'s switch had no arm for an unrecognised `reason`, and the relay's guard checked only the message `type` — so a reason outside the union rendered an empty advisory footer: a warning strip with nothing in it. | ✅ | Main now refuses to relay an advisory it cannot word (`apps/desktop/main/hardware-advisory.ts`, `toRelayableHardwareAdvisory`) and logs the drop; `HARDWARE_ADVISORY_REASONS` is the one runtime list, `satisfies`-checked against the union; the renderer's switch gained the house `never` arm. Six tests in `hardware-advisory.test.ts`; weakening the guard fails three of them. |
+| `W-113` | `statusLineText`'s switch over `GraphServiceState` had no `default`, so an unrecognised state would render `undefined`. | **S** | The premise is wrong: `deriveSessionView` switches over the same union with the house `never` arm and **throws** (`apps/desktop/renderer/src/sessionView.ts:77`), and `App.tsx:932` calls it in the component body before any JSX renders. An unrecognised state is loud, not silent, and a `default` in `statusLineText` would be unreachable. |
+| `W-115` | `formatDiffScopeNotice`'s switch had no `default`, so an unrecognised diff-scope status would leave the state stuck with no feedback. | **S** | Validated at the main boundary instead: `apps/desktop/main/code-map-reply.ts:528-532` checks the status against the three known notice values and turns anything else into `MALFORMED_DIFF_SCOPE`, counted as dropped. The renderer cannot be reached with an unrecognised status. |
+
+Closing those three emptied the *Switches with no exhaustiveness arm* group.
+Its fourth member was misfiled — `W-116` is the "No project has finished
+indexing yet." message conflating two states, which is a notice-precision
+item — and moved to *Notices, affordances and recovery actions*.
+
 ## Closed per-story findings
 
 The 90 of P3-14's 237 legacy findings that the 2026-11-08 scoring pass found

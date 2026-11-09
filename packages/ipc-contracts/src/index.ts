@@ -794,6 +794,26 @@ export interface HardwareAdvisoryMessage {
   reason: HardwareAdvisoryReason;
 }
 
+/**
+ * W-114: every `HardwareAdvisoryReason`, as a runtime list, so main can refuse
+ * to relay one the renderer has no wording for. The `satisfies` keeps it
+ * honest in both directions — a new union member that is not listed here, and
+ * a listed value that is not a member, each fail to compile.
+ */
+export const HARDWARE_ADVISORY_REASONS = [
+  'constrained-tier',
+  'degenerate-results',
+] as const satisfies readonly HardwareAdvisoryReason[];
+
+/**
+ * W-114: whether `value` is a reason this build can word. `HARDWARE_ADVISORY_
+ * REASONS` is the one list; see main's `toRelayableHardwareAdvisory` for why
+ * an unrecognised reason is dropped rather than rendered.
+ */
+export function isHardwareAdvisoryReason(value: unknown): value is HardwareAdvisoryReason {
+  return (HARDWARE_ADVISORY_REASONS as readonly unknown[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // Story 5.2: MCP listener bind/error status (epic-5-context.md; spec-5-2).
 //
