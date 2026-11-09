@@ -52,7 +52,7 @@ Full rationale for this layout: [arc42.md §5](arc42.md#5-building-block-view). 
 
 ## Current build status
 
-Build status lives in [status.md](status.md), not here. It carries one row per capability with the date of the evidence behind it, plus what's open and what has only been claimed rather than verified. Check it before assuming a specific behavior, and don't restate a status claim in this file — a second copy is how the two drift apart unnoticed.
+Build status lives in [status.md](status.md), what is still owed in [deferred-work.md](deferred-work.md), and what is settled in [closed-work.md](closed-work.md) — not here. `status.md` carries one row per capability with the date of the evidence behind it, plus what's open and what has only been claimed rather than verified. Check it before assuming a specific behavior, and don't restate a status claim in this file — a second copy is how the two drift apart unnoticed.
 
 Two entries there are worth knowing before extending this codebase at all, because they are deliberate decisions rather than gaps to silently fill in: there's no progressive/partial-index rendering for an oversized repo (see [arc42.md §11](arc42.md#11-risks-and-technical-debt)) — a too-large-to-index project fails whole, with an honest timeout/error/Retry, not a partial map; and AD-15's performance budgets remain unvalidated by real profiling (the pipeline exists, but no benchmark run against those specific numbers is recorded anywhere).
 
