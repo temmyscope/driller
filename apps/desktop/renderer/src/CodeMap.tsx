@@ -174,15 +174,8 @@ import {
 } from './healthAudit';
 import { FoundTraceSteps, pathTraceNotFoundText, RouteExtendsBeyondLine } from './pathTraceSteps';
 import {
-
+  applyLlmJudgment,
   NodeRiskSignalSections,
-
-
-
-
-
-
-
   type RiskSignalFamilyToggles,
 } from './riskSignals';
 import type {
@@ -6127,6 +6120,67 @@ export function CodeMap({
             status: 'open',
             node: { ...openDetail.node, summaryStatus: 'ready' as const, summary },
           });
+        }
+      }
+    });
+    return unsubscribe;
+  }, [projectPath, updateNodeDetail]);
+
+  // W-003: the same patch-in-place treatment for LLM judgments. The channel
+  // has existed since Story 2.2 Phase 2 and nothing consumed it, so a Node
+  // whose judgment finished after this fetch kept a `riskSignals` array with
+  // no `'llm-judgment'` member for the rest of the session — the Risk Overlay
+  // missed its callout and, worse, `riskCountForNode` undercounted, which is
+  // what Health Audit ranks and bands by. A project's first-ever open lands in
+  // Health Audit, so that is exactly when generation is least likely to be
+  // finished.
+  //
+  // `applyLlmJudgment` decides WHERE the signal goes, because the order has to
+  // match what a fetch would have produced (`buildRiskSignals`, and
+  // `lookup_node` through the same service-side code) — see its doc comment.
+  // Deliberately a second effect rather than a branch inside the summary one:
+  // the two streams are independent by design (AD-8), and sharing a subscriber
+  // would couple their unsubscribe lifetimes for no gain.
+  useEffect(() => {
+    const unsubscribe = window.driller.onLlmJudgmentProgress((message) => {
+      // Same structural correlation as the summary stream above: a batch for a
+      // project this map is not showing changes nothing.
+      if (message.path !== projectPath) {
+        return;
+      }
+      const judgmentsById = new Map(message.updated.map((update) => [update.id, update.judgment]));
+      if (judgmentsById.size === 0) {
+        return;
+      }
+      setFetchState((previous) => {
+        if (previous.status !== 'ready') {
+          return previous;
+        }
+        let changed = false;
+        const nodes = previous.nodes.map((node) => {
+          const judgment = judgmentsById.get(node.id);
+          if (judgment === undefined) {
+            return node;
+          }
+          const patched = applyLlmJudgment(node, judgment);
+          if (patched !== node) {
+            changed = true;
+          }
+          return patched;
+        });
+        return changed ? { ...previous, nodes } : previous;
+      });
+      // The open Node Detail panel holds its own copy of the Node, for the
+      // same reason the summary patch above has to touch it: a Node opened
+      // mid-generation would otherwise show no judgment until it is reopened.
+      const openDetail = nodeDetailRef.current;
+      if (openDetail.status === 'open') {
+        const judgment = judgmentsById.get(openDetail.node.id);
+        if (judgment !== undefined) {
+          const patched = applyLlmJudgment(openDetail.node, judgment);
+          if (patched !== openDetail.node) {
+            updateNodeDetail({ status: 'open', node: patched });
+          }
         }
       }
     });

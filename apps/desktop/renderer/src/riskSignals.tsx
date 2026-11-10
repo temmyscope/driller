@@ -23,6 +23,7 @@ import { BLAST_RADIUS_DEFAULT_HOPS } from '@driller/ipc-contracts';
 
 import { formatCount, formatCountNumber } from './format';
 import type {
+  CodeMapNode,
   DeterministicRiskSignal,
   DeterministicRiskSignalType,
   IngestedRiskSignal,
@@ -173,6 +174,50 @@ export function selectDeterministicSignals(signals: RiskSignal[]): Deterministic
  */
 export function selectLlmJudgmentSignal(signals: RiskSignal[]): LlmJudgmentRiskSignal | undefined {
   return signals.find((signal): signal is LlmJudgmentRiskSignal => signal.family === 'llm-judgment');
+}
+
+/**
+ * W-003: the judgment a `graphService:llmJudgmentProgress` batch carries,
+ * patched onto an already-rendered Node — the Code Map's own
+ * "patch the already-rendered node set in place" rule, the same shape
+ * `onSummaryProgress` has used since Story 1.5 Phase 2.
+ *
+ * The position is the point. `buildRiskSignals` orders a Node's signals
+ * deterministic-first and then `recordBackedSignals`' tail — the judgment,
+ * then ingested findings — and `lookup_node` rebuilds them through that same
+ * service-side code for FR15 parity. Appending here instead would leave the
+ * human UI ordering one way and the agent surface the other, which is the
+ * class of divergence P0-4 existed to close, so the judgment goes in ahead of
+ * the first ingested finding. `riskSignals.test.ts` pins that sequence.
+ *
+ * The `location` is the Node's own source range, which is what the generator
+ * persists and what `recordBackedSignals` hands the signal.
+ *
+ * Returns `node` itself when the Node already carries this exact judgment, so
+ * a duplicate or replayed batch costs no re-render.
+ */
+export function applyLlmJudgment(node: CodeMapNode, judgment: string): CodeMapNode {
+  const existing = selectLlmJudgmentSignal(node.riskSignals);
+  if (existing?.judgment === judgment) {
+    return node;
+  }
+  const signal: LlmJudgmentRiskSignal = {
+    family: 'llm-judgment',
+    judgment,
+    location: { file: node.file, startLine: node.startLine, endLine: node.endLine },
+  };
+  if (existing !== undefined) {
+    return {
+      ...node,
+      riskSignals: node.riskSignals.map((current) => (current === existing ? signal : current)),
+    };
+  }
+  const firstIngested = node.riskSignals.findIndex((current) => current.family === 'ingested');
+  const at = firstIngested === -1 ? node.riskSignals.length : firstIngested;
+  return {
+    ...node,
+    riskSignals: [...node.riskSignals.slice(0, at), signal, ...node.riskSignals.slice(at)],
+  };
 }
 
 /**

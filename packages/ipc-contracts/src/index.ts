@@ -743,9 +743,11 @@ export interface SummaryProgressMessage {
 // otherwise structurally identical: batched (never one message per Node),
 // carrying the same `path` correlation field for the same reason
 // `SummaryProgressMessage.path` exists (a renderer can reject a stale batch
-// for a project it's since navigated away from). No renderer subscription
-// consumes this yet (Phase 3's job) — `onLlmJudgmentProgress` exists on the
-// preload bridge below but is unused until then.
+// for a project it's since navigated away from). `[W-003, 2026-11-10]` The
+// renderer subscribes: `CodeMap.tsx` patches each judgment onto the
+// already-rendered Node through `applyLlmJudgment`, which places the signal
+// where a fetch would have. Until then nothing consumed this, so a Node
+// judged after its fetch stayed uncounted by Health Audit for the session.
 // ---------------------------------------------------------------------------
 
 export interface LlmJudgmentProgressUpdate {
@@ -1651,8 +1653,8 @@ export interface DrillerApi {
   /**
    * Subscribes to batched LLM-judgment generation progress (Story 2.2 Phase
    * 2, FR8, AD-8) — a stream distinct from `onSummaryProgress`, mirroring it
-   * structurally. No renderer subscriber consumes this yet (Phase 3's job).
-   * Returns an unsubscribe function.
+   * structurally, and consumed the same way since W-003. Returns an
+   * unsubscribe function.
    */
   onLlmJudgmentProgress: (callback: (message: LlmJudgmentProgressMessage) => void) => () => void;
   /**

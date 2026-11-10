@@ -69,12 +69,13 @@ section says what it means for the build, not what to do about it.
   from the user's repository. `W-001` closed the worst case — a pre-existing
   `review.md` is refused, not deleted — and two holes remain. It is the only
   item scoring H=3 and the oldest open item in the repo.
-- **A held answer goes quietly out of date, in three places.** The renderer's map
-  copies are not generation-checked (`W-004`), staleness computed after a fetch
-  never reaches them (`W-005`, `W-002`), and nothing subscribes to
-  `llmJudgmentProgress` (`W-003`). Each leaves the human UI confidently
-  describing something that is no longer true, and `W-005` makes the agent
-  surface and the human surface disagree outright. Three P1s, one mechanism.
+- **A held answer goes quietly out of date, in two places.** The renderer's map
+  copies are not generation-checked (`W-004`), and staleness computed after a
+  fetch never reaches them (`W-005`, `W-002`). Each leaves the human UI
+  confidently describing something that is no longer true, and `W-005` makes
+  the agent surface and the human surface disagree outright. The third place
+  was judgment progress, closed 2026-11-10 (`W-003`) — the same patch-in-place
+  treatment, which is the shape the other two want.
 - **PR Review reads 0 changed Nodes for a subfolder of its git repository**
   (`W-012`) — silently, which makes UJ-1 unwalkable for that layout. Founder
   accepted root-level diffing for now and asked that it be tracked.

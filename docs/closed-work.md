@@ -125,6 +125,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-10
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-003` | Nothing in the renderer subscribed to `llmJudgmentProgress`, although the channel was built end to end — so a Node whose judgment finished after its fetch carried no `'llm-judgment'` signal for the rest of the session. The Risk Overlay missed its callout and `riskCountForNode` undercounted, which is what Health Audit ranks and bands by, on the one surface a first-ever project open lands on. | ✅ | `CodeMap.tsx` patches each batch onto the already-rendered Nodes, the same shape `onSummaryProgress` has used since Story 1.5 Phase 2, including the open Node Detail panel's own copy. `applyLlmJudgment` (`riskSignals.tsx`) decides where the signal goes: after the deterministic signals and before the ingested findings, which is the order `buildRiskSignals` produces and `lookup_node` rebuilds — appending instead would have left the human UI and the agent surface ordering differently, the divergence P0-4 closed. 11 tests; dropping the path filter fails one, appending instead of ordering fails three. |
+
 ## Closed 2026-11-09
 
 | Was | What it was | | Closed by |
