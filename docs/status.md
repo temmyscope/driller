@@ -69,13 +69,13 @@ section says what it means for the build, not what to do about it.
   from the user's repository. `W-001` closed the worst case — a pre-existing
   `review.md` is refused, not deleted — and two holes remain. It is the only
   item scoring H=3 and the oldest open item in the repo.
-- **A held answer goes quietly out of date, in one place.** The renderer's map
-  copies are not generation-checked (`W-004`), so a re-index landing while the
-  map is open can leave the human UI describing the previous generation. The
-  service side of that was closed 2026-10-25; this is the other half, and it
-  is a generation stamp rather than a channel. The two places that *were* a
-  missing channel — judgment progress (`W-003`) and staleness (`W-005`,
-  `W-002`) — are closed, both patched in place, 2026-11-10.
+- ~~**A held answer goes quietly out of date.**~~ **Closed 2026-11-10.** All
+  four were the same promise broken four ways, and all four are now shut: the
+  renderer is generation-checked (`W-004`, completing the service-side work of
+  2026-10-25), and judgment progress (`W-003`) and staleness (`W-005`,
+  `W-002`) are both patched in place as they arrive. Winston's original
+  item — "generation-checked across every operation *and every outgoing UI
+  result, renderer included*" — is met.
 - **PR Review reads 0 changed Nodes for a subfolder of its git repository**
   (`W-012`) — silently, which makes UJ-1 unwalkable for that layout. Founder
   accepted root-level diffing for now and asked that it be tracked.

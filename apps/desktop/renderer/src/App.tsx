@@ -32,6 +32,7 @@ import {
   footerAvailability,
   footerBarRightTitle,
   frameMapFor,
+  mapShowsPreviousIndex,
   frameSectionBarFor,
   frameSyncFor,
   isDifferentProjectOpen,
@@ -933,6 +934,17 @@ export function App() {
     currentProjectPath,
     loadedProjectPath: sessionMap.loadedProjectPath,
     status: graphServiceStatus,
+    // W-004: `indexed` alone does not mean the map on screen reflects it —
+    // `refreshCodeMap` keeps the previous index's data drawn while its own
+    // fetch is in flight (P0-3). Until that lands the session stays
+    // `refreshing`, which keeps the "the map shows the last completed index"
+    // notice up and Graph-Service-backed actions disabled, instead of
+    // re-enabling them against a map the service itself would refuse to
+    // answer about.
+    mapShowsPreviousIndex: mapShowsPreviousIndex(
+      frameMapFor(frameMap, currentProjectPath),
+      sessionMap.dataVersion,
+    ),
   });
   // P0-3: the Graph Service / model footers belong to a project session. With
   // none current and none opening (e.g. just after Close), a path-less

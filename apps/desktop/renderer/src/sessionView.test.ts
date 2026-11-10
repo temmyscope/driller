@@ -69,6 +69,60 @@ describe('deriveSessionView', () => {
     }
   });
 
+  // W-004: `live` is documented as "the map reflects the latest completed
+  // index". Between a new `indexed` arriving and its refetch landing, the
+  // canvas deliberately keeps the PREVIOUS index's data (P0-3, for viewport
+  // and history continuity) — so for those seconds the code said `live` while
+  // the map on screen described the generation before. The service side was
+  // generation-checked on 2026-10-25; this is the renderer's half.
+  it('an indexed whose refetch has not landed stays refreshing: the map still shows the previous index', () => {
+    const view = deriveSessionView({
+      currentProjectPath: PROJECT,
+      loadedProjectPath: PROJECT,
+      status: status.indexed,
+      mapShowsPreviousIndex: true,
+    });
+    assert.equal(view.availability, 'refreshing');
+    assert.equal(view.showMap, true, 'the previous index stays on screen, as P0-3 intends');
+    assert.equal(view.showRetry, false, 'a normal refetch is not a failure');
+  });
+
+  it('goes live once that refetch lands', () => {
+    const input = {
+      currentProjectPath: PROJECT,
+      loadedProjectPath: PROJECT,
+      status: status.indexed,
+    };
+    assert.equal(deriveSessionView({ ...input, mapShowsPreviousIndex: true }).availability, 'refreshing');
+    assert.equal(deriveSessionView({ ...input, mapShowsPreviousIndex: false }).availability, 'live');
+  });
+
+  it('a first load is not showing a previous index, so it still reads live', () => {
+    // Nothing has been drawn yet, so there is no earlier generation on screen
+    // to disclose — the flag is false and the copy about showing the last
+    // completed index would be untrue.
+    const view = deriveSessionView({
+      currentProjectPath: PROJECT,
+      loadedProjectPath: PROJECT,
+      status: status.indexed,
+      mapShowsPreviousIndex: false,
+    });
+    assert.equal(view.availability, 'live');
+  });
+
+  it('a crash still wins over a pending refetch', () => {
+    for (const crashed of [status.exited, status.error]) {
+      const view = deriveSessionView({
+        currentProjectPath: PROJECT,
+        loadedProjectPath: PROJECT,
+        status: crashed,
+        mapShowsPreviousIndex: true,
+      });
+      assert.equal(view.availability, 'degraded', crashed.state);
+      assert.equal(view.showRetry, true, crashed.state);
+    }
+  });
+
   it('treats a missing status with a shown map as refreshing, never degraded', () => {
     const view = deriveSessionView({ currentProjectPath: PROJECT, loadedProjectPath: PROJECT, status: null });
     assert.deepEqual(view, { showMap: true, availability: 'refreshing', showRetry: false });

@@ -27,7 +27,9 @@ import type {
 /**
  * - `live`: the map reflects the latest completed index and every action works.
  * - `refreshing`: a normal (re)start or re-index is in progress — informational,
- *   never a failure.
+ *   never a failure. W-004: this now includes the window after a new `indexed`
+ *   while its refetch is still in flight, because the canvas deliberately
+ *   keeps the previous index's data through it (P0-3).
  * - `degraded`: the Graph Service failed or exited — Graph-Service-backed
  *   actions are unavailable until Retry succeeds.
  */
@@ -37,6 +39,24 @@ export interface SessionViewInput {
   currentProjectPath: string | null;
   loadedProjectPath: string | null;
   status: GraphServiceStatusMessage | null;
+  /**
+   * W-004: whether the map currently drawn was fetched for an EARLIER index
+   * generation than the latest `indexed` — true only in the window between a
+   * new `indexed` and its refetch landing, since `refreshCodeMap` keeps the
+   * previous data on the canvas throughout (P0-3, for viewport and history
+   * continuity).
+   *
+   * Without it `availability` went straight to `live` the moment `indexed`
+   * arrived, so for those seconds — ~3.7 s on the e2e fixture — the app said
+   * the map reflected the latest completed index while it was still drawing
+   * the one before, with the re-indexing notice already gone and every
+   * Graph-Service-backed action re-enabled against a map the service itself
+   * would refuse to answer about (`MAP_REFRESHING_RESULT`).
+   *
+   * False while nothing has been drawn yet: a first load has no earlier
+   * generation on screen to disclose.
+   */
+  mapShowsPreviousIndex?: boolean;
 }
 
 export interface SessionView {
@@ -51,6 +71,7 @@ export function deriveSessionView({
   currentProjectPath,
   loadedProjectPath,
   status,
+  mapShowsPreviousIndex = false,
 }: SessionViewInput): SessionView {
   const showMap =
     currentProjectPath !== null && loadedProjectPath !== null && currentProjectPath === loadedProjectPath;
@@ -63,7 +84,10 @@ export function deriveSessionView({
   let availability: SessionAvailability;
   switch (status.state) {
     case 'indexed':
-      availability = 'live';
+      // W-004: `indexed` alone is not enough — the map has to have caught up
+      // with it. A crash still wins, below, since those cases are reached
+      // first only by state, not by this flag.
+      availability = mapShowsPreviousIndex ? 'refreshing' : 'live';
       break;
     case 'starting':
     case 'alive':

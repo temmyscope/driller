@@ -46,6 +46,14 @@ export type MapFooterState =
        * none, and on every whole-scope reply.
        */
       crossSectionEdges?: readonly CrossSectionEdgeCount[];
+      /**
+       * W-004: the `dataVersion` this map was fetched for. A refresh keeps the
+       * previous data drawn while its own fetch is in flight (P0-3), so this
+       * lags the live `dataVersion` for exactly that window — which is how
+       * `deriveSessionView` tells "reflects the latest index" from "still the
+       * one before it".
+       */
+      servedDataVersion: number;
     };
 
 /**
@@ -68,6 +76,8 @@ export function mapFooterState(
         section?: string | null;
         crossSectionEdges?: readonly CrossSectionEdgeCount[];
       },
+  /** W-004: the `dataVersion` the drawn map was fetched for — see `MapFooterState`. */
+  servedDataVersion = 0,
 ): MapFooterState {
   switch (fetchState.status) {
     case 'loading':
@@ -77,6 +87,7 @@ export function mapFooterState(
     case 'ready':
       return {
         status: 'ready',
+        servedDataVersion,
         nodes: fetchState.nodes.length,
         edges: fetchState.edges.length,
         appliedScope: fetchState.appliedScope,
@@ -117,6 +128,19 @@ function sameCrossSectionEdges(
   );
 }
 
+/**
+ * W-004: whether the map currently drawn was fetched for an earlier index
+ * generation than the latest `indexed` — the window `deriveSessionView` must
+ * keep reporting as `refreshing`.
+ *
+ * Only a READY map can show a previous index: a `loading` one is drawing
+ * nothing yet (a first load has no earlier generation on screen to disclose),
+ * and an `error` one is drawing no map at all.
+ */
+export function mapShowsPreviousIndex(map: MapFooterState | null, dataVersion: number): boolean {
+  return map?.status === 'ready' && map.servedDataVersion !== dataVersion;
+}
+
 export function sameMapFooterState(a: MapFooterState, b: MapFooterState): boolean {
   if (a.status !== b.status) {
     return false;
@@ -124,6 +148,7 @@ export function sameMapFooterState(a: MapFooterState, b: MapFooterState): boolea
   return (
     a.status !== 'ready' ||
     (b.status === 'ready' &&
+      a.servedDataVersion === b.servedDataVersion &&
       a.nodes === b.nodes &&
       a.edges === b.edges &&
       a.section === b.section &&

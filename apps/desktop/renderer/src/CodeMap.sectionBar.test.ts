@@ -74,7 +74,7 @@ describe('handOffUnknownSection', () => {
 });
 
 function ready(section: string | null, nodes: number, appliedScope: string[] = ['web', 'api']): MapFooterState {
-  return { status: 'ready', nodes, edges: 0, appliedScope, sections: SECTIONS, section };
+  return { status: 'ready', servedDataVersion: 1, nodes, edges: 0, appliedScope, sections: SECTIONS, section };
 }
 
 describe('section shell state (App)', () => {

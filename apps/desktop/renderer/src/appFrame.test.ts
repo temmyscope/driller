@@ -54,6 +54,8 @@ import {
   type FooterBarInput,
   type FrameMapState,
   type FrameSyncState,
+  mapShowsPreviousIndex,
+  sameMapFooterState,
   type MapFooterState,
 } from './appFrame';
 
@@ -61,7 +63,16 @@ const PROJECT = '/Users/dev/code/my-app';
 const OTHER = '/Users/dev/code/other';
 const AT = '2026-09-25T00:00:00.000Z';
 
-const READY: MapFooterState = { status: 'ready', nodes: 229, edges: 359, appliedScope: [], sections: [], section: null };
+const READY: MapFooterState = {
+  status: 'ready',
+  servedDataVersion: 1,
+  
+  nodes: 229,
+  edges: 359,
+  appliedScope: [],
+  sections: [],
+  section: null,
+};
 
 const NO_PROJECT: FooterBarInput = {
   currentProjectPath: null,
@@ -99,8 +110,9 @@ describe('projectFolderName', () => {
 
 describe('mapFooterState', () => {
   it('ready: the full Node and edge totals', () => {
-    assert.deepEqual(mapFooterState({ status: 'ready', nodes: [1, 2, 3], edges: [1, 2], appliedScope: [] }), {
+    assert.deepEqual(mapFooterState({ status: 'ready', nodes: [1, 2, 3], edges: [1, 2], appliedScope: [] }, 1), {
       status: 'ready',
+      servedDataVersion: 1,
       nodes: 3,
       edges: 2,
       appliedScope: [],
@@ -542,6 +554,28 @@ describe('mapNodesForStatusLine (FIX-3)', () => {
   });
 });
 
+
+describe('W-004: mapShowsPreviousIndex', () => {
+  it('is true only while a ready map lags the latest index', () => {
+    assert.equal(mapShowsPreviousIndex({ ...READY, servedDataVersion: 1 }, 2), true, 'refetch in flight');
+    assert.equal(mapShowsPreviousIndex({ ...READY, servedDataVersion: 2 }, 2), false, 'caught up');
+  });
+
+  it('is false while nothing is drawn, so a first load never claims to show an earlier index', () => {
+    assert.equal(mapShowsPreviousIndex({ status: 'loading' }, 1), false);
+    assert.equal(mapShowsPreviousIndex({ status: 'error' }, 1), false);
+    assert.equal(mapShowsPreviousIndex(null, 1), false);
+  });
+
+  it('counts as a change for report deduplication, so the version cannot land silently', () => {
+    assert.equal(
+      sameMapFooterState({ ...READY, servedDataVersion: 1 }, { ...READY, servedDataVersion: 2 }),
+      false,
+      'identical counts, different generation — a real change the footer must see',
+    );
+  });
+});
+
 describe('P4-4 phase 1c: the Section bar source', () => {
   const SECTIONS = [
     { path: 'web', nodeCount: 792 },
@@ -550,6 +584,8 @@ describe('P4-4 phase 1c: the Section bar source', () => {
   // A section reply: 412 Nodes on screen, but `sections` stays whole-scope.
   const API_READY: MapFooterState = {
     status: 'ready',
+    servedDataVersion: 1,
+    
     nodes: 412,
     edges: 900,
     appliedScope: ['web', 'api'],
@@ -559,8 +595,19 @@ describe('P4-4 phase 1c: the Section bar source', () => {
 
   it('mapFooterState carries the reply scope, sections and section', () => {
     assert.deepEqual(
-      mapFooterState({ status: 'ready', nodes: [1], edges: [], appliedScope: ['web', 'api'], sections: SECTIONS, section: 'api' }),
-      { status: 'ready', nodes: 1, edges: 0, appliedScope: ['web', 'api'], sections: SECTIONS, section: 'api' },
+      mapFooterState(
+        { status: 'ready', nodes: [1], edges: [], appliedScope: ['web', 'api'], sections: SECTIONS, section: 'api' },
+        1,
+      ),
+      {
+        status: 'ready',
+        servedDataVersion: 1,
+        nodes: 1,
+        edges: 0,
+        appliedScope: ['web', 'api'],
+        sections: SECTIONS,
+        section: 'api',
+      },
     );
   });
 
@@ -716,7 +763,7 @@ describe('the pending cross-section focus', () => {
 
 /** A ready map report for `section`, over the `web`, `api` allowlist by default. */
 function sectionReady(section: string | null, appliedScope: string[] = ['web', 'api']): MapFooterState {
-  return { status: 'ready', nodes: 10, edges: 0, appliedScope, sections: [], section };
+  return { status: 'ready', servedDataVersion: 1, nodes: 10, edges: 0, appliedScope, sections: [], section };
 }
 
 /** Runs `fn` with `console.warn` silenced, returning what was warned. */

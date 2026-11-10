@@ -5111,8 +5111,15 @@ export function CodeMap({
   useEffect(() => {
     onMapStateRef.current = onMapState;
   }, [onMapState]);
+  // W-004: which `dataVersion` the map currently drawn was fetched for. A
+  // refresh keeps the previous data on the canvas while its own fetch is in
+  // flight (P0-3), so this lags `dataVersion` for exactly that window — which
+  // is what lets App tell "the map reflects the latest index" from "the map is
+  // still the one before it". Assigned before the `setFetchState` that draws
+  // the new data, so the report effect below reads it already updated.
+  const servedDataVersionRef = useRef(dataVersion);
   useEffect(() => {
-    onMapStateRef.current(projectPath, mapFooterState(fetchState));
+    onMapStateRef.current(projectPath, mapFooterState(fetchState, servedDataVersionRef.current));
   }, [projectPath, fetchState]);
   // P0-3: read by `refreshCodeMap`'s async settle to tell whether a completed
   // map is on screen to fall back to.
@@ -5742,6 +5749,9 @@ export function CodeMap({
     // can never overwrite a map refreshed after a newer `indexed`, and a
     // refresh started before this reload can never land after it.
     const requestId = ++refreshRequestIdRef.current;
+    // W-004: the generation this load is for, carried to the settle so the
+    // report names the version the drawn data actually came from.
+    const requestedDataVersion = loadedDataVersionRef.current;
     setRefreshError(null);
     setFetchState({ status: 'loading' });
     // Review fix: `history` and `focusedNodeIdRef` are scoped to one
@@ -5864,6 +5874,8 @@ export function CodeMap({
           return;
         }
         if (result.status === 'ok') {
+          // W-004: a full load serves the generation it was started for.
+          servedDataVersionRef.current = requestedDataVersion;
           setFetchState({
             status: 'ready',
             nodes: result.nodes,
@@ -5941,6 +5953,9 @@ export function CodeMap({
       return;
     }
     const requestId = ++refreshRequestIdRef.current;
+    // W-004: the generation this refresh is for, carried to the settle so the
+    // report names the version the drawn data actually came from.
+    const requestedDataVersion = loadedDataVersionRef.current;
     setRefreshError(null);
     setPathTrace({ status: 'idle' });
     pathTraceRequestIdRef.current += 1;
@@ -5983,6 +5998,7 @@ export function CodeMap({
           setTypeGone(false);
           return;
         case 'apply':
+          servedDataVersionRef.current = requestedDataVersion;
           setFetchState({
             status: 'ready',
             nodes: outcome.nodes,
