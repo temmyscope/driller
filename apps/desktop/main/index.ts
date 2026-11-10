@@ -69,6 +69,7 @@ import {
   type ReadSourceRangeResult,
   type RegenerateNodeResult,
   type SetCloudApiKeyResult,
+  type StalenessProgressMessage,
   type SummaryProgressMessage,
 } from '@driller/ipc-contracts';
 import {
@@ -465,6 +466,17 @@ function sendSummaryProgress(message: SummaryProgressMessage): void {
 }
 
 /**
+ * Relays a batch of staleness verdicts (W-005) to the renderer — same
+ * destroyed-webContents guard and "own channel" pattern as
+ * `sendSummaryProgress`.
+ */
+function sendStalenessProgress(message: StalenessProgressMessage): void {
+  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send(IpcChannels.stalenessProgress, message);
+  }
+}
+
+/**
  * Relays batched LLM-judgment generation progress (Story 2.2, Phase 2, AD-8)
  * to the renderer — same destroyed-webContents guard and "own channel,
  * distinguished by `type`" pattern as `sendModelStatus`/`sendSummaryProgress`.
@@ -585,6 +597,18 @@ function isSummaryProgressMessage(message: unknown): message is SummaryProgressM
     return false;
   }
   return (message as { type?: unknown }).type === 'graphService:summaryProgress';
+}
+
+/**
+ * True for a `graphService:stalenessProgress` post (W-005) — distinguished
+ * from the other message shapes on this same `parentPort` channel by `type`,
+ * same convention as `isSummaryProgressMessage`.
+ */
+function isStalenessProgressMessage(message: unknown): message is StalenessProgressMessage {
+  if (typeof message !== 'object' || message === null) {
+    return false;
+  }
+  return (message as { type?: unknown }).type === 'graphService:stalenessProgress';
 }
 
 /**
@@ -933,6 +957,10 @@ function spawnGraphService(): void {
       }
       if (isLlmJudgmentProgressMessage(message)) {
         sendLlmJudgmentProgress(message);
+        return;
+      }
+      if (isStalenessProgressMessage(message)) {
+        sendStalenessProgress(message);
         return;
       }
       // W-114: an advisory whose `reason` this build cannot word is dropped

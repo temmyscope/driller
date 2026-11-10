@@ -6187,6 +6187,56 @@ export function CodeMap({
     return unsubscribe;
   }, [projectPath, updateNodeDetail]);
 
+  // W-005: and the same for staleness. `detectStaleness` runs fire-and-forget
+  // after every real fetch and used to write its verdict into the Node record
+  // and tell nobody, so the card kept whatever `stale` its own fetch had
+  // carried — while `lookup_node`, which derives live from those records,
+  // already reported the new value. The agent surface and the human surface
+  // disagreeing about one Node is the failure FR15 exists to prevent, and it
+  // ran in the direction the UI loses: the human was the stale one.
+  //
+  // The service reports only CHANGED verdicts, so a batch arriving here always
+  // means something to redraw; `stale` is a plain boolean, so unlike a
+  // judgment there is no position to get right.
+  useEffect(() => {
+    const unsubscribe = window.driller.onStalenessProgress((message) => {
+      if (message.path !== projectPath) {
+        return;
+      }
+      const staleById = new Map(message.updated.map((update) => [update.id, update.stale]));
+      if (staleById.size === 0) {
+        return;
+      }
+      setFetchState((previous) => {
+        if (previous.status !== 'ready') {
+          return previous;
+        }
+        let changed = false;
+        const nodes = previous.nodes.map((node) => {
+          const stale = staleById.get(node.id);
+          if (stale === undefined || node.stale === stale) {
+            return node;
+          }
+          changed = true;
+          return { ...node, stale };
+        });
+        return changed ? { ...previous, nodes } : previous;
+      });
+      // The open panel holds its own copy, same as both streams above — and
+      // this is the panel that writes the verdict out in words ("Not stale."
+      // vs the Staleness Indicator), so leaving it unpatched would be the most
+      // visible version of the bug.
+      const openDetail = nodeDetailRef.current;
+      if (openDetail.status === 'open') {
+        const stale = staleById.get(openDetail.node.id);
+        if (stale !== undefined && openDetail.node.stale !== stale) {
+          updateNodeDetail({ status: 'open', node: { ...openDetail.node, stale } });
+        }
+      }
+    });
+    return unsubscribe;
+  }, [projectPath, updateNodeDetail]);
+
   // Story 3.1 (Phase 2, Always): "PR-Review-specific state ... resets
   // whenever `projectPath` changes" — mirrors every other per-project
   // renderer-state reset this session (Settings.tsx's `prBotConfig`/

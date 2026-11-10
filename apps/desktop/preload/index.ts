@@ -41,6 +41,7 @@ import {
   type RecentProject,
   type RegenerateNodeResult,
   type SetCloudApiKeyResult,
+  type StalenessProgressMessage,
   type SummaryProgressMessage,
 } from '@driller/ipc-contracts';
 
@@ -110,6 +111,15 @@ const drillerApi: DrillerApi = {
     ipcRenderer.on(IpcChannels.llmJudgmentProgress, listener);
     return () => {
       ipcRenderer.removeListener(IpcChannels.llmJudgmentProgress, listener);
+    };
+  },
+  // W-005: the staleness stream, same one-line subscription shape. Consumed
+  // by `CodeMap.tsx`, which patches the verdict onto the drawn Node.
+  onStalenessProgress: (callback: (message: StalenessProgressMessage) => void) => {
+    const listener = (_event: IpcRendererEvent, message: StalenessProgressMessage) => callback(message);
+    ipcRenderer.on(IpcChannels.stalenessProgress, listener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.stalenessProgress, listener);
     };
   },
 

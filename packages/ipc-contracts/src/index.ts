@@ -765,6 +765,36 @@ export interface LlmJudgmentProgressMessage {
 }
 
 // ---------------------------------------------------------------------------
+// W-005: staleness progress (Story 1.8 Phase 2's detection, delivered).
+//
+// `detectStaleness` runs fire-and-forget after a real Code Map fetch and
+// writes each verdict into the Node record. `lookup_node` derives live from
+// those records, so the agent surface saw a Node go stale while the human's
+// card kept the value its fetch had carried — the two disagreeing, which is
+// the failure FR15 exists to prevent. This is the same batched patch-in-place
+// stream `SummaryProgressMessage` is, for the one field a staleness pass
+// writes, and it carries `path` for the same stale-batch filtering reason.
+//
+// Only CHANGED verdicts are reported: the pass already skips the write when a
+// Node's verdict matches the record, and a Node whose verdict the fetch
+// already carried needs no patch. So an empty pass posts nothing at all.
+// ---------------------------------------------------------------------------
+
+export interface StalenessProgressUpdate {
+  /** The re-evaluated Node's `id` (`qualified_name`). */
+  id: string;
+  /** Its new verdict: whether the source has drifted from the summary's baseline. */
+  stale: boolean;
+}
+
+export interface StalenessProgressMessage {
+  type: 'graphService:stalenessProgress';
+  /** Absolute, OS-native path of the project this batch is for. */
+  path: string;
+  updated: StalenessProgressUpdate[];
+}
+
+// ---------------------------------------------------------------------------
 // Story 1.5 (Phase 3): hardware-adequacy advisory (Intent, Boundaries &
 // Constraints).
 //
@@ -1561,6 +1591,7 @@ export const IpcChannels = {
   modelStatus: 'model:status',
   summaryProgress: 'summary:progress',
   llmJudgmentProgress: 'llmJudgment:progress',
+  stalenessProgress: 'staleness:progress',
   hardwareAdvisory: 'hardware:advisory',
   mcpServerStatus: 'mcp:status',
   settingsGetBackendConfig: 'settings:getBackendConfig',
@@ -1657,6 +1688,13 @@ export interface DrillerApi {
    * unsubscribe function.
    */
   onLlmJudgmentProgress: (callback: (message: LlmJudgmentProgressMessage) => void) => () => void;
+  /**
+   * Subscribes to batched staleness verdicts (W-005) — a stream distinct from
+   * `onSummaryProgress` and `onLlmJudgmentProgress`, mirroring them, for the
+   * one field `detectStaleness` writes after a fetch. Returns an unsubscribe
+   * function.
+   */
+  onStalenessProgress: (callback: (message: StalenessProgressMessage) => void) => () => void;
   /**
    * Subscribes to the hardware-adequacy advisory stream (Story 1.5 Phase 3)
    * — a non-blocking, informational-only nudge toward the cloud path

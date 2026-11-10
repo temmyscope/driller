@@ -82,7 +82,12 @@ import type {
   LlamaContextSequence,
   LlamaModel,
 } from 'node-llama-cpp';
-import type { CodeMapNode, SummaryProgressUpdate, SummaryStatus } from '@driller/ipc-contracts';
+import type {
+  CodeMapNode,
+  StalenessProgressUpdate,
+  SummaryProgressUpdate,
+  SummaryStatus,
+} from '@driller/ipc-contracts';
 import type { LocalModelReady } from './model-manager';
 // p-queue is ESM-only but (unlike node-llama-cpp) carries no top-level await
 // in its own dependency graph and is never in vite.graph-service.config.ts's
@@ -538,7 +543,14 @@ export async function detectStaleness(
   projectRoot: string,
   nodes: CodeMapNode[],
   isSuperseded: () => boolean,
+  onProgress?: (updated: StalenessProgressUpdate[]) => void,
 ): Promise<void> {
+  // W-005: the verdicts this pass actually changed, batched to the renderer so
+  // an already-drawn card can redraw. Reported only where the record changed,
+  // which is the same condition the write below uses: a Node whose verdict the
+  // fetch already carried needs no patch. Posted AFTER the write, so a
+  // renderer patch can never describe a verdict that failed to persist.
+  const batcher = onProgress ? createProgressBatcher<StalenessProgressUpdate>(onProgress) : undefined;
   for (const node of nodes) {
     if (isSuperseded()) {
       return;
@@ -592,6 +604,7 @@ export async function detectStaleness(
     }
     try {
       mergeNodeRecord(node.id, { stale: isStale });
+      batcher?.add({ id: node.id, stale: isStale });
     } catch (error) {
       console.error(
         `[graph-service] staleness detection: failed to persist stale=${isStale} for ${node.id}: ${
@@ -600,6 +613,7 @@ export async function detectStaleness(
       );
     }
   }
+  batcher?.flush();
 }
 
 function buildPrompt(node: CodeMapNode, source: string): string {
@@ -730,9 +744,15 @@ export function createLocalSummarizer(model: LocalModelReady): SummarizeFn {
   };
 }
 
-/** Batches individual completions into `onProgress` posts (Always/AD-8). */
-function createProgressBatcher(onProgress: (updated: SummaryProgressUpdate[]) => void) {
-  let pending: SummaryProgressUpdate[] = [];
+/**
+ * Batches individual completions into `onProgress` posts (Always/AD-8).
+ *
+ * W-005: generic over the update shape, so the staleness pass batches its
+ * verdicts through this same timer-and-size policy rather than growing a
+ * second copy of it.
+ */
+function createProgressBatcher<Update>(onProgress: (updated: Update[]) => void) {
+  let pending: Update[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function flush(): void {
@@ -748,7 +768,7 @@ function createProgressBatcher(onProgress: (updated: SummaryProgressUpdate[]) =>
     onProgress(batch);
   }
 
-  function add(update: SummaryProgressUpdate): void {
+  function add(update: Update): void {
     pending.push(update);
     if (pending.length >= PROGRESS_FLUSH_BATCH_SIZE) {
       flush();
@@ -839,7 +859,7 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
   // `sharedSummaryQueue`'s own doc comment for why a per-call queue would
   // fail to serialize against an overlapping `regenerateNodeSummary` call.
   const queue = sharedSummaryQueue;
-  const batcher = createProgressBatcher((updated) => {
+  const batcher = createProgressBatcher<SummaryProgressUpdate>((updated) => {
     if (isSuperseded()) {
       return;
     }

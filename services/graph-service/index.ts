@@ -174,6 +174,7 @@ import type {
   PrBotId,
   PrBotIngestionResult,
   RegenerateNodeResult,
+  StalenessProgressMessage,
   SummaryProgressMessage,
 } from '@driller/ipc-contracts';
 // Type-only import: pulls in Electron's ambient `process.parentPort`
@@ -1126,6 +1127,17 @@ function postModelStatus(status: ModelStatusMessage): void {
  * `postModelStatus`.
  */
 function postSummaryProgress(message: SummaryProgressMessage): void {
+  process.parentPort?.postMessage(message);
+}
+
+/**
+ * Relays a batch of staleness verdicts (W-005) — own `type`/channel, same
+ * disambiguation convention as `postSummaryProgress`. Before this the pass
+ * wrote its verdicts into the record store and told nobody, so the human's
+ * card kept whatever its fetch carried while `lookup_node` reported the new
+ * value from the same records.
+ */
+function postStalenessProgress(message: StalenessProgressMessage): void {
   process.parentPort?.postMessage(message);
 }
 
@@ -3710,7 +3722,19 @@ async function startStalenessDetectionForProject(
   lastStartedGenerationRuns.staleness = generationId;
 
   try {
-    await detectStaleness(projectRoot, nodes, () => generationId !== activeSummaryGenerationId);
+    await detectStaleness(
+      projectRoot,
+      nodes,
+      () => generationId !== activeSummaryGenerationId,
+      (updated) => {
+        // W-005: the same generation guard the summary stream's own
+        // `onProgress` applies — a batch from a pass whose generation has
+        // been superseded must never reach the renderer.
+        if (generationId === activeSummaryGenerationId) {
+          postStalenessProgress({ type: 'graphService:stalenessProgress', path: projectRoot, updated });
+        }
+      },
+    );
   } catch (error) {
     console.error(
       `[graph-service] staleness detection failed: ${error instanceof Error ? error.message : String(error)}`,

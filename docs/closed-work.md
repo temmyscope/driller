@@ -129,6 +129,13 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 
 | Was | What it was | | Closed by |
 | --- | --- | --- | --- |
+| `W-005` | `detectStaleness` ran after every real fetch, wrote each verdict into the Node record and told nobody. `lookup_node` derives live from those records, so after a re-index the agent surface reported `stale: true` while the human's card showed no Staleness Indicator until the next fetch — the agent and the human disagreeing about one Node, in the direction where the human is the stale one. The failure FR15 exists to prevent. | ✅ | A `graphService:stalenessProgress` stream, built the whole way through: the pass batches its verdicts (through the now-generic `createProgressBatcher`), the Graph Service posts them behind the same generation guard the summary stream uses, main relays, preload bridges, and `CodeMap.tsx` patches the drawn Nodes and the open Node Detail panel. Only *changed* verdicts are reported — the same condition the write already used — so an unchanged pass posts nothing. 14 tests across both halves, driven against the real record store and real files; dropping the path filter fails one, dropping the report fails two. |
+| `W-002` | The same gap stated from the renderer's side: nothing let an already-rendered Code Map pick up a `stale` change without a full refetch. | ✅ | The same channel. Closed with `W-005`, which is where the record of it lives. |
+
+
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
 | `W-003` | Nothing in the renderer subscribed to `llmJudgmentProgress`, although the channel was built end to end — so a Node whose judgment finished after its fetch carried no `'llm-judgment'` signal for the rest of the session. The Risk Overlay missed its callout and `riskCountForNode` undercounted, which is what Health Audit ranks and bands by, on the one surface a first-ever project open lands on. | ✅ | `CodeMap.tsx` patches each batch onto the already-rendered Nodes, the same shape `onSummaryProgress` has used since Story 1.5 Phase 2, including the open Node Detail panel's own copy. `applyLlmJudgment` (`riskSignals.tsx`) decides where the signal goes: after the deterministic signals and before the ingested findings, which is the order `buildRiskSignals` produces and `lookup_node` rebuilds — appending instead would have left the human UI and the agent surface ordering differently, the divergence P0-4 closed. 11 tests; dropping the path filter fails one, appending instead of ordering fails three. |
 
 ## Closed 2026-11-09
