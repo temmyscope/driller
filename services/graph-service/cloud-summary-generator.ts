@@ -145,16 +145,28 @@ function buildCloudSystemPrompt(node: CodeMapNode): string {
  * nothing here is caught-and-classified into a `SummarizeOutcome` the way
  * the local path's timeout is.
  */
-async function callCloud(client: Anthropic, node: CodeMapNode, source: string): Promise<string> {
+async function callCloud(
+  client: Anthropic,
+  node: CodeMapNode,
+  source: string,
+  signal: AbortSignal | undefined,
+): Promise<string> {
   let response: Anthropic.Message;
   try {
     response = await withTimeout(
-      client.messages.create({
-        model: CLOUD_SUMMARY_MODEL,
-        max_tokens: CLOUD_SUMMARY_MAX_TOKENS,
-        system: buildCloudSystemPrompt(node),
-        messages: [{ role: 'user', content: source }],
-      }),
+      client.messages.create(
+        {
+          model: CLOUD_SUMMARY_MODEL,
+          max_tokens: CLOUD_SUMMARY_MAX_TOKENS,
+          system: buildCloudSystemPrompt(node),
+          messages: [{ role: 'user', content: source }],
+        },
+        // W-027: the run's own signal. Aborting it closes this request's
+        // connection and rejects with `Anthropic.APIUserAbortError`, which
+        // the SDK throws ahead of its retry logic — an aborted request is
+        // never retried.
+        { signal },
+      ),
       CLOUD_SUMMARY_TIMEOUT_MS,
       `cloud summary request for ${node.id}`,
     );
@@ -195,7 +207,15 @@ async function callCloud(client: Anthropic, node: CodeMapNode, source: string): 
  * `createLocalSummarizer`. Constructs the `Anthropic` client once, up front,
  * reused across every Node this generation run summarizes.
  */
-export function createCloudSummarizer(apiKey: string): SummarizeFn {
+/**
+ * W-027: `signal` is the generation run's own abort signal. Every queued Node
+ * already stops at its `isSuperseded()` check when the run is superseded — a
+ * key removed or replaced, a backend switch, a new index, Close project — but
+ * the one request already in flight used to run to completion on the key the
+ * user had just taken away. With the signal it is cut instead. Optional, so a
+ * caller with no run to tie it to behaves exactly as before.
+ */
+export function createCloudSummarizer(apiKey: string, signal?: AbortSignal): SummarizeFn {
   const client = new Anthropic({ apiKey, maxRetries: CLOUD_MAX_RETRIES });
   // See this module's doc comment — tripped on the first classified
   // AuthenticationError this run, short-circuiting every Node after it.
@@ -215,7 +235,7 @@ export function createCloudSummarizer(apiKey: string): SummarizeFn {
 
     let response: string;
     try {
-      response = await callCloud(client, node, source);
+      response = await callCloud(client, node, source, signal);
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError) {
         authenticationFailed = true;

@@ -383,6 +383,27 @@ let localModelReady: LocalModelReady | undefined;
 // project (see that module's own doc comment on this exact bug class).
 let activeSummaryGenerationId = 0;
 
+// W-027: the abort signal of the CURRENT generation, handed to each cloud
+// summarizer and judge created under it. Bumping the generation already
+// stops every queued Node at its own `isSuperseded()` check; what it did not
+// stop was the one request already in flight, which ran to completion on
+// whatever key the superseded run was started with — including a key the
+// user had just removed. `supersedeGeneration` below aborts it instead.
+let generationAbort = new AbortController();
+
+/**
+ * W-027: supersedes the current generation — the single place that happens.
+ * Every caller used to bump `activeSummaryGenerationId` itself; doing it here
+ * means no future call site can bump the id and forget to cut the request in
+ * flight. A fresh controller follows at once, so the run that starts next is
+ * never born aborted.
+ */
+function supersedeGeneration(): void {
+  activeSummaryGenerationId += 1;
+  generationAbort.abort();
+  generationAbort = new AbortController();
+}
+
 // The `activeSummaryGenerationId` a `generateSummaries` run is currently in
 // flight for, or `null` when none is (review finding, High). Unlike
 // `graphService:index`'s own sibling handler (which explicitly ignores a
@@ -1758,7 +1779,7 @@ function handleProjectClosedRequest(projectPath: string): void {
   if (projectPath !== activeProjectPath && projectPath !== activeIndexPath) {
     return;
   }
-  activeSummaryGenerationId += 1;
+  supersedeGeneration();
 }
 
 function isIndexRequest(data: unknown): data is GraphServiceIndexRequest {
@@ -1956,7 +1977,7 @@ async function handleIndexRequest(
   // `activeSummaryGenerationId`'s own doc comment for why this must happen
   // here, not only once a later `getCodeMap` request actually restarts
   // generation.
-  activeSummaryGenerationId += 1;
+  supersedeGeneration();
   // Story 1.5 Phase 3: a new index attempt starts a fresh project session
   // for the hardware-advisory once-per-source guard too — see
   // `advisoryPostedForConstrainedTier`/`advisoryPostedForDegenerateResults`'s
@@ -2659,7 +2680,7 @@ async function computeRegenerateNodeResult(nodeId: string): Promise<RegenerateNo
         message: 'Cloud is selected but no API key is set — add one in Settings.',
       };
     }
-    summarize = createCloudSummarizer(backendConfig.cloudApiKey);
+    summarize = createCloudSummarizer(backendConfig.cloudApiKey, generationAbort.signal);
     modelName = CLOUD_SUMMARY_MODEL;
   } else {
     // P5-c: an explicit user action, so it starts the download if nothing
@@ -3537,7 +3558,7 @@ async function startSummaryGenerationForProject(
         // function's own doc comment for why nothing further is posted here.
         return;
       }
-      summarize = createCloudSummarizer(backendConfig.cloudApiKey);
+      summarize = createCloudSummarizer(backendConfig.cloudApiKey, generationAbort.signal);
       modelName = CLOUD_SUMMARY_MODEL;
     } else {
       // P5-c review round 1: joins an attempt in flight, never starts one —
@@ -3651,7 +3672,7 @@ async function startJudgmentGenerationForProject(nodes: CodeMapNode[]): Promise<
         // established behavior").
         return;
       }
-      judge = createCloudJudge(backendConfig.cloudApiKey);
+      judge = createCloudJudge(backendConfig.cloudApiKey, generationAbort.signal);
       // Review round (patch): was `CLOUD_SUMMARY_MODEL` — the wrong constant
       // (harmless today, since both name the same model, but `judgment-
       // generator.ts` has its own `CLOUD_JUDGMENT_MODEL` for exactly this
@@ -3872,7 +3893,7 @@ async function handleBackendSwitchedRequest(backendConfig: {
     // already-successful summaries are left untouched and only
     // genuinely-blocked/pending Nodes (e.g. blocked on a missing key that
     // now exists) are retried.
-    activeSummaryGenerationId += 1;
+    supersedeGeneration();
     // P5-b review round 1: judgment and staleness too (see the helper).
     rekickGenerationOverCachedMap(nodes, edges);
     return;
@@ -3913,7 +3934,7 @@ async function handleBackendSwitchedRequest(backendConfig: {
     }
   }
 
-  activeSummaryGenerationId += 1;
+  supersedeGeneration();
   // P5-b review round 1: judgment and staleness too (see the helper).
   rekickGenerationOverCachedMap(nodes, edges);
 }

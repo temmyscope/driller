@@ -267,16 +267,25 @@ const CLOUD_JUDGMENT_MAX_TOKENS = 256;
  * authentication/rate-limit classification-for-logging, same rethrow-
  * unchanged-otherwise behavior.
  */
-async function callCloudForJudgment(client: Anthropic, node: CodeMapNode, source: string): Promise<string> {
+async function callCloudForJudgment(
+  client: Anthropic,
+  node: CodeMapNode,
+  source: string,
+  signal: AbortSignal | undefined,
+): Promise<string> {
   let response: Anthropic.Message;
   try {
     response = await withTimeout(
-      client.messages.create({
-        model: CLOUD_JUDGMENT_MODEL,
-        max_tokens: CLOUD_JUDGMENT_MAX_TOKENS,
-        system: buildCloudJudgmentSystemPrompt(node),
-        messages: [{ role: 'user', content: source }],
-      }),
+      client.messages.create(
+        {
+          model: CLOUD_JUDGMENT_MODEL,
+          max_tokens: CLOUD_JUDGMENT_MAX_TOKENS,
+          system: buildCloudJudgmentSystemPrompt(node),
+          messages: [{ role: 'user', content: source }],
+        },
+        // W-027: the run's own signal — see `createCloudSummarizer`.
+        { signal },
+      ),
       CLOUD_JUDGMENT_TIMEOUT_MS,
       `cloud judgment request for ${node.id}`,
       CloudJudgmentTimeoutError,
@@ -313,7 +322,8 @@ async function callCloudForJudgment(client: Anthropic, node: CodeMapNode, source
  * authentication-short-circuit-after-first-failure behavior, same
  * empty-response-is-'degenerate' classification.
  */
-export function createCloudJudge(apiKey: string): SummarizeFn {
+/** W-027: `signal` cuts the request in flight when the run is superseded — see `createCloudSummarizer`. */
+export function createCloudJudge(apiKey: string, signal?: AbortSignal): SummarizeFn {
   const client = new Anthropic({ apiKey, maxRetries: CLOUD_MAX_RETRIES });
   let authenticationFailed = false;
 
@@ -331,7 +341,7 @@ export function createCloudJudge(apiKey: string): SummarizeFn {
 
     let response: string;
     try {
-      response = await callCloudForJudgment(client, node, source);
+      response = await callCloudForJudgment(client, node, source, signal);
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError) {
         authenticationFailed = true;
@@ -460,6 +470,11 @@ export async function generateJudgments(options: GenerateJudgmentsOptions): Prom
         try {
           outcome = await judge(node, projectRoot);
         } catch (error) {
+          // W-027: cut on purpose when its run was superseded — see the
+          // matching guard in `generateSummaries`.
+          if (isSuperseded()) {
+            return;
+          }
           console.error(
             `[graph-service] judgment generation failed for ${node.id}: ${
               error instanceof Error ? error.message : String(error)

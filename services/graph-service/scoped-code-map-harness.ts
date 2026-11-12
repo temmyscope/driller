@@ -94,8 +94,11 @@ const wrapFactory = (file: string, factories: readonly (readonly [name: string, 
     .map(
       ([name, override]) => `
 import { ${name} as real_${name} } from ${JSON.stringify(url)};
-export function ${name}(arg) {
-  return globalThis.${override} ?? real_${name}(arg);
+export function ${name}(...args) {
+  // W-027: every factory call and its arguments, so a test can read the
+  // abort signal index.ts handed the run's summarizer or judge.
+  (globalThis.__harnessFactoryCalls ??= []).push({ name: ${JSON.stringify(name)}, args });
+  return globalThis.${override} ?? real_${name}(...args);
 }`,
     )
     .join('\n');

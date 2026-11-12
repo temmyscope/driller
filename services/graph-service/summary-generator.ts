@@ -904,6 +904,13 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
         try {
           outcome = await summarize(node, projectRoot);
         } catch (error) {
+          // W-027: a run that was superseded while this step was in flight
+          // has had its request cut on purpose (`supersedeGeneration` in
+          // index.ts aborts it), and nothing this step could report matters
+          // to the run that replaced it. Not a failure, so not logged as one.
+          if (isSuperseded()) {
+            return;
+          }
           console.error(
             `[graph-service] summary generation failed for ${node.id}: ${
               error instanceof Error ? error.message : String(error)

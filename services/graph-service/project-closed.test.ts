@@ -9,7 +9,7 @@
  * test can hold, which is the only way to stand inside that window.
  */
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 
 import { index, makeFixtureProject, posted, removeHarnessTempDirs, send, startIndexTs, waitFor } from './scoped-code-map-harness';
 
@@ -52,6 +52,12 @@ async function openWithGenerationInFlight(project: string): Promise<void> {
   await waitFor(() => posted.slice(from).find((message) => REPLY_TYPES.includes(message.type ?? '')), 'a Code Map reply');
   await waitFor(() => (release !== null ? true : undefined), 'the first summary request to be in flight');
 }
+
+// A held request left unreleased by a failing scenario would wedge the
+// shared queue (concurrency 1) for every scenario after it.
+afterEach(() => {
+  release?.();
+});
 
 after(async () => {
   harness.__harnessCloudSummarize = undefined;
@@ -105,5 +111,83 @@ describe('W-032: closing a project stops generation for it', () => {
     release?.();
     await waitFor(() => (summarized.length > 1 ? true : undefined), 'the reopened project to generate');
     assert.equal(afterClose, 1);
+  });
+});
+
+/**
+ * W-027: the request in flight is cut when its run is superseded.
+ *
+ * Queued Nodes already stop at their own `isSuperseded()` check, so before
+ * this the exposure was exactly one request — the one in flight — finishing
+ * on the key the user had just removed or replaced. index.ts now hands each
+ * run's cloud summarizer and judge an abort signal and aborts it at every
+ * point the generation is bumped. Read through the harness's record of the
+ * factory calls; `cloud-abort.test.ts` shows what an aborted signal does to
+ * the real request.
+ */
+describe('W-027: superseding a run aborts the signal its cloud calls were given', () => {
+  const factoryCalls = (): { name: string; args: unknown[] }[] =>
+    (globalThis as { __harnessFactoryCalls?: { name: string; args: unknown[] }[] }).__harnessFactoryCalls ?? [];
+
+  /** The abort signal the most recent cloud summarizer was created with. */
+  function summarizerSignal(): AbortSignal {
+    const call = factoryCalls()
+      .filter((entry) => entry.name === 'createCloudSummarizer')
+      .at(-1);
+    assert.ok(call, 'a cloud summarizer was created for the run');
+    const signal = call.args[1];
+    assert.ok(signal instanceof AbortSignal, 'index.ts hands the summarizer the run’s abort signal');
+    return signal;
+  }
+
+  for (const [what, supersede] of [
+    ['the key is removed', () => send({ type: 'graphService:backendSwitched', activeBackend: 'cloud' })],
+    ['the key is replaced', () => send({ type: 'graphService:backendSwitched', activeBackend: 'cloud', cloudApiKey: 'sk-test-another-key' })],
+    ['the backend is switched to Local', () => send({ type: 'graphService:backendSwitched', activeBackend: 'local' })],
+  ] as const) {
+    it(`when ${what}`, { timeout: 20_000 }, async () => {
+      await openWithGenerationInFlight(makeFixtureProject());
+      const signal = summarizerSignal();
+      assert.equal(signal.aborted, false, 'live while its run is the current one');
+
+      supersede();
+      await settle(20);
+
+      assert.equal(signal.aborted, true);
+      release?.();
+    });
+  }
+
+  it('when the project is closed', { timeout: 20_000 }, async () => {
+    const PROJECT = makeFixtureProject();
+    await openWithGenerationInFlight(PROJECT);
+    const signal = summarizerSignal();
+
+    send({ type: 'graphService:projectClosed', path: PROJECT });
+    await settle(20);
+
+    assert.equal(signal.aborted, true);
+    release?.();
+  });
+
+  it('when another index starts, and the run that follows gets a signal of its own', { timeout: 20_000 }, async () => {
+    await openWithGenerationInFlight(makeFixtureProject());
+    const first = summarizerSignal();
+    const releaseFirst = release;
+
+    // The held request here is a test double that ignores the signal, so it
+    // has to be let go by hand once its run is superseded — the real request
+    // is rejected by the abort itself (`cloud-abort.test.ts`), which is what
+    // frees the queue for the run that follows.
+    const reopened = openWithGenerationInFlight(makeFixtureProject());
+    await waitFor(() => (first.aborted ? true : undefined), 'the superseded run to be cut');
+    releaseFirst?.();
+    await reopened;
+    const second = summarizerSignal();
+
+    assert.equal(first.aborted, true, 'the superseded run is cut');
+    assert.notEqual(second, first);
+    assert.equal(second.aborted, false, 'the new run is not born aborted');
+    release?.();
   });
 });
