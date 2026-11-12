@@ -1642,6 +1642,7 @@ export const IpcChannels = {
   pathTrace: 'path:trace',
   diagnosticLog: 'diagnostic:log',
   diffScopeCompute: 'diffScope:compute',
+  diffScopeCancel: 'diffScope:cancel',
   diffScopeCarry: 'diffScope:carry',
   blastRadiusExpand: 'blastRadius:expand',
   // P4-7c: AD-13 (f), shared with the `list_entry_candidates` MCP tool.
@@ -1960,6 +1961,14 @@ export interface DrillerApi {
    * and top-level files to one section; omitted = the whole scope.
    */
   computeDiffScope: (projectPath: string, baseRef?: string, section?: string) => Promise<DiffScopeResult>;
+  /**
+   * W-029 / W-030: cancels `projectPath`'s pending diff-scope computation, so
+   * main stops refusing a new one as "already in progress". Before this only
+   * the reply or main's ~70 s timeout freed that slot. The abandoned
+   * computation's own result, if it still arrives, is dropped by its request
+   * id. A no-op when nothing is pending.
+   */
+  cancelDiffScope: (projectPath: string) => Promise<void>;
   /**
    * Computes combined blast radius hop distances from `nodeIds` for
    * `projectPath` (Story 3.2, Phase 1, FR12, AD-13) — a full IPC/graph-

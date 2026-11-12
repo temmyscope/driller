@@ -247,6 +247,10 @@ const drillerApi: DrillerApi = {
       ? ipcRenderer.invoke(IpcChannels.diffScopeCompute, projectPath, baseRef)
       : ipcRenderer.invoke(IpcChannels.diffScopeCompute, projectPath, baseRef, section),
 
+  // W-029 / W-030: frees main's pending slot for this project's diff scope.
+  cancelDiffScope: (projectPath: string): Promise<void> =>
+    ipcRenderer.invoke(IpcChannels.diffScopeCancel, projectPath),
+
   // P4-4 phase 3b: may PR Review's base ref carry over a section switch?
   checkDiffScopeCarry: (
     projectPath: string,

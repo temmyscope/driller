@@ -121,6 +121,7 @@ import {
 import { createDiffScopeCarryRelay, isDiffScopeCarryResultMessage } from './diff-scope-carry-relay';
 import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, type PendingHeadMove } from './head-drift';
 import { relayKeyChange } from './key-change-relay';
+import { cancelPendingDiffScope } from './diff-scope-cancel';
 import { closeProject } from './project-close';
 import { getPrBotConfig, setPrBotEnabled } from './pr-bot-settings';
 import { resolveProjectScopeSave } from './project-scope-save';
@@ -2274,6 +2275,13 @@ function registerIpcHandlers(): void {
   // Phase 2's `prBot:runIngestion` being callable only from the DevTools
   // console before its own UI phase.
   // ---------------------------------------------------------------------------
+
+  // W-029 / W-030: cancels the open project's pending diff-scope computation
+  // by settling it, which frees the slot `requestComputeDiffScope` refuses a
+  // second call on. The decision and its reasons are in diff-scope-cancel.ts.
+  ipcMain.handle(IpcChannels.diffScopeCancel, (_event, projectPath: unknown): void => {
+    cancelPendingDiffScope(pendingDiffScopeResolvers, projectPath);
+  });
 
   ipcMain.handle(
     IpcChannels.diffScopeCompute,

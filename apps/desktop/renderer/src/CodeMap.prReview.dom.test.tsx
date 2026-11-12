@@ -610,3 +610,101 @@ async function findEdge(source: string, target: string): Promise<HTMLElement> {
 function animating(): boolean {
   return [...document.querySelectorAll('*')].some((element) => '__transition' in element);
 }
+
+/**
+ * W-029 / W-030: a diff-scope computation can be cancelled.
+ *
+ * main refuses a second `diffScope:compute` while one is pending, and nothing
+ * but the reply or main's ~70 s timeout used to free it — so a computation
+ * stuck behind a slow `git` left a disabled "Computing…" button and nothing
+ * to do but wait. The held `computeDiffScope` here is that stuck computation.
+ */
+describe('PR Review: a diff-scope computation can be cancelled (W-029, W-030)', () => {
+  /** A fake whose FIRST diff-scope computation never answers until released. */
+  function stuckFake() {
+    const first = deferred<DiffScopeResult>();
+    let asked = 0;
+    const fake = prReviewFake({
+      computeDiffScope: async () => {
+        asked += 1;
+        return asked === 1 ? first.promise : prReviewDiffScope();
+      },
+      cancelDiffScope: async () => {},
+    });
+    return { fake, first };
+  }
+
+  const cancelButton = () => screen.queryByRole('button', { name: 'Cancel the diff-scope computation' });
+
+  it('offers Cancel only while a computation is in flight', BUDGET, async () => {
+    const { first } = stuckFake();
+    render(<CodeMap {...props()} />);
+    await waitForMap();
+    assertAbsent(cancelButton(), 'no Cancel before anything is computing');
+
+    await computeDiffScope();
+    await waitFor(() => assert.ok(cancelButton(), 'Cancel appears while computing'), FIND);
+
+    await act(async () => first.resolve(prReviewDiffScope()));
+    await waitFor(() => assertAbsent(cancelButton(), 'Cancel goes once the computation settles'), FIND);
+  });
+
+  it('Cancel returns to idle, tells main which project, and lets a new computation start at once', BUDGET, async () => {
+    const { fake } = stuckFake();
+    render(<CodeMap {...props()} />);
+    await waitForMap();
+    await computeDiffScope();
+    const cancel = await waitFor(() => {
+      const button = cancelButton();
+      assert.ok(button);
+      return button;
+    }, FIND);
+
+    await act(async () => {
+      fireEvent.click(cancel);
+    });
+
+    assert.deepEqual(fake.calls.cancelDiffScope, [[FIXTURE_PROJECT_PATH]], 'main frees the pending slot');
+    const compute = screen.getByRole('button', { name: 'Compute diff scope' });
+    assert.equal(compute.hasAttribute('disabled'), false, 'no longer stuck on "Computing…"');
+    assertAbsent(cancelButton(), 'nothing left to cancel');
+
+    // The slot really is free: a second computation runs and its result shows.
+    await computeDiffScope();
+    await waitForRows(DEFAULT_ROWS[2]);
+    assert.equal(fake.calls.computeDiffScope.length, 2);
+  });
+
+  it('a reply from the cancelled computation that lands later changes nothing', BUDGET, async () => {
+    const { first } = stuckFake();
+    render(<CodeMap {...props()} />);
+    await waitForMap();
+    await computeDiffScope();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel the diff-scope computation' }, FIND));
+    });
+
+    await act(async () => first.resolve(prReviewDiffScope()));
+
+    assertAbsent(table(), 'the abandoned computation’s result is not drawn');
+    assert.equal(screen.getByRole('button', { name: 'Compute diff scope' }).hasAttribute('disabled'), false);
+  });
+
+  it('Cancel moves focus to the Compute button rather than dropping it to the page', BUDGET, async () => {
+    stuckFake();
+    render(<CodeMap {...props()} />);
+    await waitForMap();
+    await computeDiffScope();
+    const cancel = await screen.findByRole('button', { name: 'Cancel the diff-scope computation' }, FIND);
+    cancel.focus();
+
+    await act(async () => {
+      fireEvent.click(cancel);
+    });
+
+    await waitFor(
+      () => assertSameElement(document.activeElement, screen.getByRole('button', { name: 'Compute diff scope' }), 'focus'),
+      FIND,
+    );
+  });
+});

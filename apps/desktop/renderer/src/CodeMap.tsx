@@ -6395,6 +6395,42 @@ export function CodeMap({
     runDiffScope(baseRefInput);
   }, [projectPath, baseRefInput, diffScopeState.status, runDiffScope]);
 
+  // W-029 / W-030: main refuses a second `diffScope:compute` while one is
+  // pending, and only the reply or main's ~70 s timeout used to free it — so
+  // a computation stuck behind a slow `git` left a disabled "Computing…"
+  // button and nothing to do but wait. Cancelling does two things, in this
+  // order: it abandons the computation HERE (bumping the request id, so its
+  // reply is dropped by the same guard that already drops a superseded one),
+  // and it tells main to free the slot. The view returns to idle whatever
+  // main answers, so a failed tell is logged rather than shown as a failure —
+  // main's own timeout still frees the slot in the end.
+  const computeDiffScopeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusComputeAfterCancelRef = useRef(false);
+  const handleCancelDiffScope = useCallback(() => {
+    if (projectPath === null || diffScopeState.status !== 'loading') {
+      return;
+    }
+    diffScopeRequestIdRef.current += 1;
+    diffCarryRequestIdRef.current += 1;
+    setDiffCarryNote(null);
+    setDiffCarryPending(null);
+    setDiffScopeState({ status: 'idle' });
+    window.driller.cancelDiffScope(projectPath).catch((error: unknown) => {
+      console.error('Failed to cancel the diff-scope computation.', error instanceof Error ? error.message : String(error));
+    });
+    // The Cancel control unmounts with the loading state, which would drop
+    // focus to <body> for a keyboard user who had just pressed it. The
+    // Compute button is still `disabled` in this render, and a disabled
+    // button refuses focus — so the move waits for the effect below.
+    focusComputeAfterCancelRef.current = true;
+  }, [projectPath, diffScopeState.status]);
+  useEffect(() => {
+    if (focusComputeAfterCancelRef.current && diffScopeState.status !== 'loading') {
+      focusComputeAfterCancelRef.current = false;
+      computeDiffScopeButtonRef.current?.focus();
+    }
+  }, [diffScopeState.status]);
+
   // P4-4 phase 3b (founder decision 2026-10-04): a section switch with a
   // diff to carry keeps the base ref while the Graph Service checks whether
   // it applies in the new section (`checkDiffScopeCarry`), then re-runs the
@@ -9511,6 +9547,7 @@ export function CodeMap({
               aria-describedby={prReviewNoticeStatus !== null ? PR_REVIEW_NOTICE_ID : undefined}
             />
             <button
+              ref={computeDiffScopeButtonRef}
               type="submit"
               disabled={projectPath === null || diffScopeState.status === 'loading' || !graphServiceAvailable}
               title={graphServiceAvailable ? undefined : GRAPH_SERVICE_UNAVAILABLE_TITLE}
@@ -9518,6 +9555,20 @@ export function CodeMap({
             >
               {diffScopeState.status === 'loading' ? 'Computing…' : 'Compute diff scope'}
             </button>
+            {/* W-029 / W-030: only while a computation is in flight. Its
+                accessible name says what it cancels — "Cancel" alone, beside
+                a base-ref field, would not. `type="button"` so it can never
+                submit the form it sits in. */}
+            {diffScopeState.status === 'loading' && (
+              <button
+                type="button"
+                className="code-map__pr-review-cancel"
+                aria-label="Cancel the diff-scope computation"
+                onClick={handleCancelDiffScope}
+              >
+                Cancel
+              </button>
+            )}
           </form>
 
           {/* Story 3.1 (Phase 2): the three non-happy-path diff-scope

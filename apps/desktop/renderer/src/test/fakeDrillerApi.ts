@@ -155,6 +155,7 @@ export function createFakeDrillerApi(initialStubs: DrillerStubs = {}): FakeDrill
     tracePath: method('tracePath'),
     logDiagnosticEvent: method('logDiagnosticEvent'),
     computeDiffScope: method('computeDiffScope'),
+    cancelDiffScope: method('cancelDiffScope'),
     expandBlastRadius: method('expandBlastRadius'),
     listEntryCandidates: method('listEntryCandidates'),
     checkDiffScopeCarry: method('checkDiffScopeCarry'),
