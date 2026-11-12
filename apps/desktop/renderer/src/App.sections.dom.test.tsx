@@ -83,6 +83,7 @@ function appFake({ saved = null, scope = ['api', 'web'], recents = [recent(PROJE
     listRecentProjects: async () => recents,
     getBackendConfig: async () => ({ activeBackend: 'local', hasCloudKey: false, isLinuxInsecureBackend: false }),
     openFolder: async () => ({ status: 'opened', project: recent(PROJECT), git: { isGitRepo: true } }),
+    closeProject: async () => {},
     openRecentProject: async (path) => ({ status: 'opened', project: recent(path), git: { isGitRepo: true } }),
     getActiveSection: typeof saved === 'function' ? saved : async () => saved,
     getProjectScope: async () => ({ includedPaths: scope }),
@@ -285,6 +286,10 @@ describe('App: the remembered section (replaces the P4-4i App source pins)', () 
 
     fireEvent.click(screen.getByRole('button', { name: 'Close project' }));
     await screen.findByRole('button', { name: 'Open a folder' }, FIND);
+    // W-032: Close reaches main, once — it used to stop in the renderer, so
+    // main kept treating the project as open and the Graph Service kept
+    // generating for it.
+    assert.equal(fake.calls.closeProject.length, 1, 'Close told main');
     const fetchesBefore = fake.calls.getCodeMap.length;
     await openFolder(fake);
     reportIndexed(fake);

@@ -118,6 +118,7 @@ export function createFakeDrillerApi(initialStubs: DrillerStubs = {}): FakeDrill
 
   const api = {
     openFolder: method('openFolder'),
+    closeProject: method('closeProject'),
     openRecentProject: method('openRecentProject'),
     listRecentProjects: method('listRecentProjects'),
     restartGraphService: method('restartGraphService'),

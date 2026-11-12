@@ -1279,6 +1279,31 @@ export interface GraphServiceScopeChangedRequest {
   includedPaths: string[];
 }
 
+/**
+ * W-032: the user closed `path` (Close project). Before this, Close was
+ * renderer-only: main kept treating the project as open — so a window refocus
+ * could still re-index it on a HEAD move — and the Graph Service kept
+ * generating summaries and judgments through every remaining Node of a
+ * project nobody had open, which under Cloud is one paid request per Node.
+ *
+ * The Graph Service stops generating for that project: queued summary,
+ * judgment and staleness work for it is superseded, and the one request
+ * already in flight is left to finish. The indexed map itself stays served —
+ * `lookup_node` and the other agent tools keep answering for the last indexed
+ * project — since whether closing the human's view should also close the
+ * agent's is a product call this message does not make. A later
+ * `graphService:index` for the same path starts generation again.
+ *
+ * Posts no status and no reply. A `path` that is not the active project's is
+ * ignored: a late close for a project already replaced must not stop the one
+ * that replaced it.
+ */
+export interface GraphServiceProjectClosedRequest {
+  type: 'graphService:projectClosed';
+  /** Absolute, OS-native project root that was closed. */
+  path: string;
+}
+
 // ---------------------------------------------------------------------------
 // Story 2.3 (Phase 2): ingest CodeRabbit findings via the CodeRabbit CLI.
 //
@@ -1581,6 +1606,7 @@ export interface GraphServiceDiffScopeCarryResultMessage {
 export const IpcChannels = {
   projectOpen: 'project:open',
   projectOpenPath: 'project:openPath',
+  projectClose: 'project:close',
   projectListRecent: 'project:listRecent',
   graphServiceStatus: 'graphService:status',
   graphServiceRestart: 'graphService:restart',
@@ -1633,6 +1659,13 @@ export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];
 export interface DrillerApi {
   /** Shows a native folder picker, then runs the full open-folder flow. */
   openFolder: () => Promise<ProjectOpenResult>;
+  /**
+   * W-032: tells main the open project was closed (Close project), so main
+   * stops treating it as open — no focus-time HEAD re-index, no key-change or
+   * backend-switch re-kick — and the Graph Service stops generating for it.
+   * Resolves once main has forgotten the project; a no-op with none open.
+   */
+  closeProject: () => Promise<void>;
   /** Re-opens a known path from the Recent Projects list. */
   openRecentProject: (path: string) => Promise<ProjectOpenResult>;
   /** Lists persisted recent projects, most-recently-opened first. */

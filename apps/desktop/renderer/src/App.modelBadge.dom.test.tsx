@@ -34,6 +34,7 @@ function appFake(activeBackend: BackendConfig['activeBackend']): FakeDrillerApi 
     listRecentProjects: async () => [recent],
     getBackendConfig: async () => ({ activeBackend, hasCloudKey: activeBackend === 'cloud', isLinuxInsecureBackend: false }),
     openFolder: async () => ({ status: 'opened', project: recent, git: { isGitRepo: true } }),
+    closeProject: async () => {},
     getActiveSection: async () => null,
     getProjectScope: async () => ({ includedPaths: [] }),
     getCodeMap: async () => sectionedMap(null),

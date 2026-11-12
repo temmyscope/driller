@@ -66,6 +66,9 @@ const drillerApi: DrillerApi = {
   openFolder: (): Promise<ProjectOpenResult> =>
     ipcRenderer.invoke(IpcChannels.projectOpen),
 
+  // W-032: Close project reaches main (it used to stop in the renderer).
+  closeProject: (): Promise<void> => ipcRenderer.invoke(IpcChannels.projectClose),
+
   openRecentProject: (path: string): Promise<ProjectOpenResult> =>
     ipcRenderer.invoke(IpcChannels.projectOpenPath, path),
 

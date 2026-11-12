@@ -782,6 +782,13 @@ export function App() {
    * `indexed`.
    */
   const handleCloseProject = useCallback(() => {
+    // W-032: Close used to stop here, in the renderer. main went on treating
+    // the project as open and the Graph Service went on generating for it.
+    // Fire-and-forget: the view has closed whatever main answers, so a
+    // rejection is logged, never surfaced as a failed Close.
+    window.driller.closeProject().catch((error: unknown) => {
+      console.error('Failed to tell main the project was closed.', error instanceof Error ? error.message : String(error));
+    });
     currentProjectPathRef.current = null;
     openProjectPathRef.current = null;
     setCurrentProjectPath(null);

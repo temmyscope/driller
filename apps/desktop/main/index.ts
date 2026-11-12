@@ -121,6 +121,7 @@ import {
 import { createDiffScopeCarryRelay, isDiffScopeCarryResultMessage } from './diff-scope-carry-relay';
 import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, type PendingHeadMove } from './head-drift';
 import { relayKeyChange } from './key-change-relay';
+import { closeProject } from './project-close';
 import { getPrBotConfig, setPrBotEnabled } from './pr-bot-settings';
 import { resolveProjectScopeSave } from './project-scope-save';
 import { getProjectScope, setProjectScope } from './project-scope-settings';
@@ -1888,6 +1889,23 @@ async function handleOpenFolder(): Promise<ProjectOpenResult> {
 
 function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.projectOpen, () => handleOpenFolder());
+
+  // W-032: Close project reaches main. Clearing `currentProjectPath` is what
+  // stops the focus-time HEAD check and the key-change / backend-switch
+  // relays — each is already gated on it — and the returned message stops the
+  // Graph Service generating for the closed project (project-close.ts).
+  ipcMain.handle(IpcChannels.projectClose, (): void => {
+    const closed = closeProject({
+      currentProjectPath,
+      pendingHeadMove,
+      serviceRunning: graphService !== null && !isGraphServiceShuttingDown,
+    });
+    if (closed.message !== null) {
+      graphService?.postMessage(closed.message);
+    }
+    currentProjectPath = closed.currentProjectPath;
+    pendingHeadMove = closed.pendingHeadMove;
+  });
 
   ipcMain.handle(IpcChannels.projectOpenPath, (_event, folderPath: unknown): ProjectOpenResult => {
     // The renderer-supplied path crosses the contextBridge boundary as an

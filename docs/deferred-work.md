@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**158 open items**, last reconciled against the code on 2026-11-09.
+**157 open items**, last reconciled against the code on 2026-11-09.
 
 ## How this is prioritized
 
@@ -104,11 +104,9 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
 | **W-027** | Removing or replacing the cloud key doesn't cancel summary or judgment requests already in flight, so they finish, and are billed, with the old key. *(was p2-6a)* | P2 · 0·2·1 | S | `services/graph-service/index.ts:2619` |
-| **W-028** | No cancel or abort affordance exists for an in-flight index, now that a legitimate run can take up to 30 minutes: opening another project discards the stale result client-side without stopping the backend call. *(was 1-2p2a)* | P2 · 1·1·1 | M | `services/graph-service/index.ts:249` |
+| **W-028** | No cancel or abort exists for an in-flight index, now that a legitimate run can take up to 30 minutes: opening another project discards the stale result without stopping the backend call. Sharper than waste: a second `graphService:index` for a *different* project starts its own backend call while the first is still running, and the dispatcher's own comment says a concurrent call "would just collide with the first" on this backend's single-instance lock — so opening project B mid-index of A may fail until A finishes. Reasoned from the code, not seen. Whether closing the MCP transport actually stops the backend's index needs a live run. *(was 1-2p2a)* | P2 · 1·1·1 | M | `services/graph-service/index.ts:4019` (the dispatcher), `:249` ("MCP calls aren't cancelable") |
 | **W-029** | No cancellation channel exists for an in-flight diff-scope computation: once main's timeout gives up waiting, the git subprocess work keeps running and its result is merely ignored. *(was 3-1p1b)* | P2 · 1·1·1 | M | `services/graph-service/index.ts:249` |
 | **W-030** | The PR Review trigger makes the missing cancel channel reachable in ordinary use — a user can start a slow diff-scope computation and only wait out the ~70 s outer timeout. *(was 3-1p2a)* | P2 · 1·1·1 | M | `apps/desktop/renderer/src/CodeMap.tsx` (the PR Review trigger), against `services/graph-service/index.ts:249` |
-| **W-031** | `expandBlastRadius` is never cancelled when superseded; only its reply is discarded by the request-id guard, so rapid diff-scope re-triggers pile up abandoned BFS computations with no back-pressure. *(was 3-2p2c)* | P2 · 1·1·1 | M | `services/graph-service/index.ts:913` (the guard exists; the compute does not stop) |
-| **W-032** | Close project is renderer-only — main and the Graph Service keep indexing or serving the closed project. *(was p0-3f)* | P3 · 0·1·1 | S | `packages/ipc-contracts/src/index.ts` |
 
 ### Summary and judgment generation: honesty and queueing
 
@@ -274,6 +272,7 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | **W-134** | prd.md asserts two things the code does not do: FR14 still says the agent surface is "five distinct operations" (six shipped, entry candidates being the sixth), and UJ-2 still says driller "indexes progressively", which arc42 §11 records as deliberately not built. *(was G-P3-4)* | P3 · 0·1·1 | S | `docs/prd.md` (FR14, UJ-2) |
 | **W-135** | Founder decisions surfaced by the doc sweep: (1) AD-18 names Ollama, which is not built: build it, or drop it from AD-18? (2) AD-3 names shadcn/ui, which is not used: formally drop it? (3) AD-17 and Qodo: is PR-Agent writing then… *(was p3-1-4b)* | P3 · 0·1·1 | S | `docs/arc42.md:61` |
 | **W-136** | Small code and doc leftovers: - the stale tree-sitter comment at `apps/desktop/forge.config.ts:200-202` (a code edit, out of the doc-only sweep); - arc42 §3 names OpenAI as an example provider, but only `@anthropic-ai/sdk` is… *(was p3-1-4c)* | P3 · 0·1·0 | S | `apps/desktop/forge.config.ts:203-205` |
+| **W-167** | After Close project the Graph Service stops generating for the project but keeps its indexed map served: `lookup_node` and the other agent tools still answer for a project the human has closed. FR15 says agents see what humans see, and the human now sees nothing — but an agent mid-task may be relying on it, and reopening is one click. Whether closing the human's view should close the agent's too is a product call, left as it was by `W-032`. | P3 · 0·1·1 | S | `services/graph-service/index.ts` (`handleProjectClosedRequest` leaves the caches alone) |
 
 ### Dev fixtures and instrumentation
 
@@ -345,8 +344,8 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 1 | `W-001` |
 | **P1** | 1 | `W-012` |
-| **P2** | 48 | `W-006`, `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-027`, `W-028`, `W-029`, `W-030`, `W-031`, `W-033`, `W-034`, `W-035`, `W-036`, `W-037`, `W-038`, `W-047`, `W-048`, `W-049`, `W-050`, `W-058`, `W-059`, `W-060`, `W-061`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-076`, `W-082`, `W-083`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
-| **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-032`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154` |
+| **P2** | 47 | `W-006`, `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-027`, `W-028`, `W-029`, `W-030`, `W-033`, `W-034`, `W-035`, `W-036`, `W-037`, `W-038`, `W-047`, `W-048`, `W-049`, `W-050`, `W-058`, `W-059`, `W-060`, `W-061`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-076`, `W-082`, `W-083`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
+| **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 19 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-164`, `W-165`, `W-166` |
 

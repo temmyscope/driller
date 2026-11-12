@@ -125,6 +125,13 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-12
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-032` | Close project was renderer-only. main's `currentProjectPath` was set on open and never cleared, so a window refocus could still find HEAD moved and re-index a project nobody had open, and a key save or backend switch was still relayed as a re-kick for it; and nothing told the Graph Service, so a summary run in flight carried on through every remaining Node — one paid request each, under Cloud. | ✅ | A `project:close` channel. main forgets the project (`apps/desktop/main/project-close.ts`), which stops the HEAD check and both relays through the gates they already had, and posts `graphService:projectClosed`; the Graph Service bumps the generation, so every queued summary, judgment and staleness job stops through its own `isSuperseded()` check and the one request in flight finishes. Reopening generates again. The indexed map stays served to agents — that is `W-167`, a product call. 9 tests, the service half against the real `index.ts` with a held cloud summarizer; three mutations each fail. |
+| `W-031` | `expandBlastRadius` is never cancelled when superseded, so rapid re-triggers "pile up abandoned BFS computations with no back-pressure". | **S** | Measured, and there is nothing to pile up. The computation is synchronous, so Node runs each one to completion before it reads the next message — no two ever overlap — and it is small: the unbounded hop BFS takes **0.6 ms at 1,300 Nodes and 4.2 ms at 10,000** (three edges per Node, 50 and 500 seeds alike), with adjacency built in 5–8 ms. Ten abandoned re-triggers cost about 40 ms at target scale. The request-id guard that discards the stale replies is the right amount of machinery. |
+
 ## Closed 2026-11-10
 
 | Was | What it was | | Closed by |

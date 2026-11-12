@@ -153,6 +153,7 @@ import type {
   GraphServiceGetCodeMapRequest,
   GraphServiceHeadChangedMessage,
   GraphServiceIndexRequest,
+  GraphServiceProjectClosedRequest,
   GraphServiceListEntryCandidatesRequest,
   GraphServiceListEntryCandidatesResultMessage,
   GraphServicePathTraceRequest,
@@ -1728,6 +1729,36 @@ async function handleDiffScopeCarryRequest(request: GraphServiceDiffScopeCarryRe
 /** True for a recognized `CloudBackend` value — shared by both message-shape guards below. */
 function isCloudBackendValue(value: unknown): value is CloudBackend {
   return value === 'local' || value === 'cloud';
+}
+
+/** W-032: a `graphService:projectClosed` with a non-empty string `path`. */
+function isProjectClosedRequest(data: unknown): data is GraphServiceProjectClosedRequest {
+  if (typeof data !== 'object' || data === null) {
+    return false;
+  }
+  const { type, path: projectPath } = data as { type?: unknown; path?: unknown };
+  return type === 'graphService:projectClosed' && typeof projectPath === 'string' && projectPath.length > 0;
+}
+
+/**
+ * W-032: the user closed `projectPath`. Supersedes every summary, judgment
+ * and staleness job still queued for it by bumping the generation — the same
+ * lever a new index or a backend switch pulls, so each job's own
+ * `isSuperseded()` check does the stopping and nothing new has to learn about
+ * closing. The request already in flight finishes; with the queue at
+ * concurrency 1 that is at most one.
+ *
+ * Deliberately leaves the indexed map, its caches and the MCP tools alone
+ * (see `GraphServiceProjectClosedRequest`), and leaves an index still in
+ * flight to finish — the backend call cannot be cancelled from here (W-028).
+ * Ignores a path that is neither the active project nor the one being
+ * indexed, so a late close cannot stop the project that replaced it.
+ */
+function handleProjectClosedRequest(projectPath: string): void {
+  if (projectPath !== activeProjectPath && projectPath !== activeIndexPath) {
+    return;
+  }
+  activeSummaryGenerationId += 1;
 }
 
 function isIndexRequest(data: unknown): data is GraphServiceIndexRequest {
@@ -4025,6 +4056,10 @@ process.parentPort?.on('message', (event) => {
       event.data.includedPaths ?? [],
       sanitizeEntryPins((event.data as { entryPins?: unknown }).entryPins),
     );
+    return;
+  }
+  if (!isShuttingDown && isProjectClosedRequest(event.data)) {
+    handleProjectClosedRequest(event.data.path);
     return;
   }
   if (!isShuttingDown && isCheckHeadRequest(event.data)) {
