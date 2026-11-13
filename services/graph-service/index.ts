@@ -3825,7 +3825,8 @@ function rekickGenerationOverCachedMap(nodes: CodeMapNode[], edges: CodeMapEdge[
  * Handles a `graphService:backendSwitched` request (Story 1.6, Phase 2) —
  * sent by main when Settings' backend choice changes while a project is
  * already open. Updates `activeBackendConfig` to the new choice, clears
- * every persisted summary for the current project via `node-record-store.
+ * every persisted summary and LLM judgment (W-035) for the current project
+ * via `node-record-store.
  * ts`'s existing per-Node merge-write API (`mergeNodeRecord(id, {summary:
  * undefined})` for every currently-recorded id — AD-20: a per-signal-family
  * write, never a full-record wipe of any other family), and re-kicks
@@ -3924,10 +3925,13 @@ async function handleBackendSwitchedRequest(backendConfig: {
       // recorded, or no summary at all"), so leaving a stray `stale: true`
       // here would report staleness for a Node that no longer has a summary
       // to be stale/fresh relative to at all.
-      mergeNodeRecord(id, { summary: undefined, stale: undefined });
+      // W-035 (founder decision 2026-11-13): `llmJudgment` too — it comes
+      // from the backend just abandoned exactly as the summary does, so
+      // keeping it would show a mixed-backend result set.
+      mergeNodeRecord(id, { summary: undefined, stale: undefined, llmJudgment: undefined });
     } catch (error) {
       console.error(
-        `[graph-service] failed to clear summary for ${id} during backend switch: ${
+        `[graph-service] failed to clear summary and judgment for ${id} during backend switch: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

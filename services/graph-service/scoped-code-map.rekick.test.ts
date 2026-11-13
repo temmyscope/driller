@@ -98,3 +98,72 @@ describe('P5-b review round 1: a backend switch restarts judgment and staleness 
     }
   });
 });
+
+/**
+ * W-035 (founder decision 2026-11-13): a judgment comes from the backend
+ * that wrote it just as a summary does, so a genuine switch clears both —
+ * never a map or `lookup_node` still showing the abandoned backend's
+ * judgments. A same-backend re-affirm (a key saved or removed) clears
+ * neither: regenerating them would spend real calls on work that exists.
+ */
+describe('W-035: a backend switch clears the judgments with the summaries', () => {
+  const SUMMARY = {
+    text: 'Starts the API server.',
+    model: 'fixture-model',
+    generatedAt: '2026-10-15T00:00:00.000Z',
+    sourceHash: 'h',
+    sourceMtimeMs: 1,
+    sourceSize: 1,
+  };
+  const JUDGMENT = { text: 'Owns the server lifecycle.', model: 'fixture-model', generatedAt: '2026-10-15T00:00:00.000Z' };
+
+  async function seedBothFor(id: string) {
+    const store = await import('./node-record-store');
+    store.mergeNodeRecord(id, { summary: SUMMARY, llmJudgment: JUDGMENT });
+    return store;
+  }
+
+  it('a genuine switch leaves the Node with neither its summary nor its judgment', { timeout: 20_000 }, async () => {
+    const store = await seedBothFor('s1');
+    const current = indexModule?.peekGenerationRunsForTests().generation ?? 0;
+    // The suite above leaves Local active, so Cloud is a genuine switch.
+    send({ type: 'graphService:backendSwitched', activeBackend: 'cloud' });
+    await waitFor(
+      () => ((indexModule?.peekGenerationRunsForTests().generation ?? 0) > current ? true : undefined),
+      'the switch to be handled',
+    );
+    const record = store.getNodeRecord('s1');
+    assert.equal(record?.summary, undefined, 'the summary is cleared, as before');
+    assert.equal(record?.llmJudgment, undefined, 'and so is the judgment from the abandoned backend');
+    // And the map the renderer refetches after the switch shows none either.
+    const reply = await requestMap();
+    const s1 = (reply.nodes as { id: string; riskSignals: { family: string }[] }[]).find((node) => node.id === 's1');
+    assert.ok(s1, 's1 is on the refetched map');
+    assert.deepEqual(
+      s1.riskSignals.filter((signal) => signal.family === 'llm-judgment'),
+      [],
+      'no judgment from the abandoned backend on the refetched map',
+    );
+  });
+
+  it('a re-affirm of the same backend keeps both', { timeout: 20_000 }, async () => {
+    const store = await seedBothFor('s1');
+    const current = indexModule?.peekGenerationRunsForTests().generation ?? 0;
+    // Cloud again, still with no key: a re-affirm that starts no cloud call.
+    send({ type: 'graphService:backendSwitched', activeBackend: 'cloud' });
+    await waitFor(
+      () => ((indexModule?.peekGenerationRunsForTests().generation ?? 0) > current ? true : undefined),
+      'the re-affirm to be handled',
+    );
+    const record = store.getNodeRecord('s1');
+    assert.deepEqual(record?.summary, SUMMARY);
+    assert.deepEqual(record?.llmJudgment, JUDGMENT);
+    const reply = await requestMap();
+    const s1 = (reply.nodes as { id: string; riskSignals: { family: string; judgment?: string }[] }[]).find((node) => node.id === 's1');
+    assert.deepEqual(
+      s1?.riskSignals.filter((signal) => signal.family === 'llm-judgment').map((signal) => signal.judgment),
+      [JUDGMENT.text],
+      'the kept judgment is on the refetched map',
+    );
+  });
+});
