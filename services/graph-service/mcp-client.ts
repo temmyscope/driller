@@ -28,6 +28,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { findRunningCbmDaemon, parseBuildConflict } from './cbm-attach';
 import { IMPORT_RESOLVED_CALL_STRATEGIES, TEST_CALLER_PATH_FRAGMENTS } from './test-evidence-strategies';
 import type { ImplementsLink } from './fold-types';
 import { SIMILAR_TO_MIN_JACCARD } from '@driller/graph-contracts';
@@ -290,6 +291,44 @@ function resolveBackendCommand(): { command: string; args: string[] } {
   };
 }
 
+/** A backend to spawn: the command and its arguments. */
+export interface BackendCommand {
+  command: string;
+  args: string[];
+}
+
+/**
+ * W-083: the running codebase-memory-mcp daemon driller attached to (its own
+ * executable, spawned as the client), or `null` while driller runs its own
+ * bundled backend. Set by `indexRepository` on a same-version build
+ * conflict; every later call goes through it; cleared when it fails, so
+ * the next call starts driller's own again.
+ */
+let attachedBackend: BackendCommand | null = null;
+
+/** W-083: the daemon driller is attached to, or `null` when it runs its own. */
+export function attachedCbmBackend(): BackendCommand | null {
+  return attachedBackend;
+}
+
+/**
+ * W-083: whether the running CBM daemon is driller's to stop on shutdown —
+ * not when driller attached to one the user's own tooling started.
+ */
+export function ownsCbmDaemon(): boolean {
+  return attachedBackend === null;
+}
+
+/** W-083: test-only — back to driller's own backend. */
+export function resetAttachedCbmBackendForTests(): void {
+  attachedBackend = null;
+}
+
+/** The backend every call spawns: the attached daemon's, else driller's own. */
+function currentBackend(): BackendCommand {
+  return attachedBackend ?? resolveBackendCommand();
+}
+
 /**
  * Best-effort, fire-and-forget request for CBM to retire its own background
  * daemon (Bug fix, 2026-09-23).
@@ -323,6 +362,11 @@ function resolveBackendCommand(): { command: string; args: string[] } {
  * so it's logged and swallowed rather than surfaced as an error anywhere.
  */
 export function stopCbmDaemon(): void {
+  if (!ownsCbmDaemon()) {
+    // W-083: that daemon is the user's own (their editor tooling started
+    // it); driller only attached to it, so it is never driller's to stop.
+    return;
+  }
   try {
     const { command, args } = resolveBackendCommand();
     const child = spawn(command, [...args, 'daemon', 'stop'], {
@@ -369,30 +413,74 @@ export async function indexRepository(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   options: IndexRepositoryOptions = {},
 ): Promise<IndexRepositoryResult> {
-  const { command, args } = options.backend ?? resolveBackendCommand();
-  // FIX-6: stderr is piped (not inherited) so a failure can quote the
-  // backend's own explanation — CBM's start-up refusals go only there. Each
-  // chunk is still echoed to this process's stderr, as before.
-  const transport = new StdioClientTransport({ command, args, env: cbmEnvironment(), stderr: 'pipe' });
-  const stderr = captureBackendStderr(transport.stderr);
-  const client = new Client(CLIENT_INFO);
-  const connectTimeoutMs = options.connectTimeoutMs ?? BACKEND_CONNECT_TIMEOUT_MS;
+  const attempt = async (backend: BackendCommand): Promise<IndexRepositoryResult> => {
+    // FIX-6: stderr is piped (not inherited) so a failure can quote the
+    // backend's own explanation — CBM's start-up refusals go only there. Each
+    // chunk is still echoed to this process's stderr, as before.
+    const transport = new StdioClientTransport({ command: backend.command, args: backend.args, env: cbmEnvironment(), stderr: 'pipe' });
+    const stderr = captureBackendStderr(transport.stderr);
+    const client = new Client(CLIENT_INFO);
+    const connectTimeoutMs = options.connectTimeoutMs ?? BACKEND_CONNECT_TIMEOUT_MS;
+    try {
+      return await withTimeout(
+        runIndex(client, transport, repoPath, connectTimeoutMs, timeoutMs),
+        timeoutMs,
+        `index_repository (${repoPath})`,
+      );
+    } catch (error) {
+      throw new BackendCallError(withBackendExplanation(error, stderr.lastLine()), stderr.lastLine());
+    } finally {
+      // Best-effort: the transport's child process may already be gone (e.g.
+      // it crashed before/during connect, or the call above timed out), in
+      // which case close() rejecting is not itself an error worth surfacing
+      // over the original failure/result.
+      await client.close().catch(() => {});
+    }
+  };
 
+  const backend = options.backend ?? currentBackend();
+  const usingAttached = options.backend === undefined && attachedBackend !== null;
   try {
-    return await withTimeout(
-      runIndex(client, transport, repoPath, connectTimeoutMs, timeoutMs),
-      timeoutMs,
-      `index_repository (${repoPath})`,
-    );
+    return await attempt(backend);
   } catch (error) {
-    throw withBackendExplanation(error, stderr.lastLine());
-  } finally {
-    // Best-effort: the transport's child process may already be gone (e.g.
-    // it crashed before/during connect, or the call above timed out), in
-    // which case close() rejecting is not itself an error worth surfacing
-    // over the original failure/result.
-    await client.close().catch(() => {});
+    const failure = error as BackendCallError;
+    if (usingAttached) {
+      // The daemon driller attached to is gone or broken: let it go, so the
+      // next call starts driller's own backend again.
+      attachedBackend = null;
+      throw failure.error;
+    }
+    // W-083: CBM refused a client of another build while one of the same
+    // version is running — the developer's own tooling, typically. Attach
+    // through that daemon's own executable instead (once), and keep using it.
+    const conflict = parseBuildConflict(failure.backendLine);
+    if (conflict === undefined || conflict.activeVersion !== conflict.requestedVersion) {
+      throw failure.error;
+    }
+    const daemon = await (options.findDaemon ?? findRunningCbmDaemon)();
+    if (daemon === undefined) {
+      throw failure.error;
+    }
+    console.warn(
+      `[graph-service] another codebase-memory-mcp ${conflict.activeVersion} is already running; attaching to it (${daemon.command}). ` +
+        "driller's indexes now live in that daemon's store, shared with whatever else uses it.",
+    );
+    attachedBackend = daemon;
+    try {
+      return await attempt(daemon);
+    } catch (retryError) {
+      attachedBackend = null;
+      throw (retryError as BackendCallError).error;
+    }
   }
+}
+
+/** A failed backend call: the error to surface, and the backend's own last stderr line. */
+class BackendCallError {
+  constructor(
+    readonly error: Error,
+    readonly backendLine: string | undefined,
+  ) {}
 }
 
 /**
@@ -703,7 +791,8 @@ export async function fetchCodeMap(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   options: FetchCodeMapOptions = {},
 ): Promise<CodeMapFetchResult> {
-  const { command, args } = resolveBackendCommand();
+  // W-083: through the daemon `indexRepository` attached to, when it did.
+  const { command, args } = currentBackend();
   const transport = new StdioClientTransport({ command, args, env: cbmEnvironment() });
   const client = new Client(CLIENT_INFO);
 
@@ -1494,7 +1583,13 @@ async function fetchCoverage(
 /** FIX-6: `indexRepository`'s test seams. */
 export interface IndexRepositoryOptions {
   /** The backend to spawn instead of `codebase-memory-mcp` (a stub, in tests). */
-  backend?: { command: string; args: string[] };
+  backend?: BackendCommand;
+  /**
+   * W-083: finds this user's running CBM daemon to attach to after a
+   * same-version build conflict; `findRunningCbmDaemon` when omitted (a
+   * stub, in tests).
+   */
+  findDaemon?: () => Promise<BackendCommand | undefined>;
   /** The handshake bound; `BACKEND_CONNECT_TIMEOUT_MS` when omitted. */
   connectTimeoutMs?: number;
 }

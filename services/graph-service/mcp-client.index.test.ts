@@ -6,9 +6,21 @@
  * as the `error` status) that says why, never an endless "Indexing…".
  */
 import assert from 'node:assert/strict';
-import { describe, it, mock } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, it, mock } from 'node:test';
 
-import { captureBackendStderr, indexRepository, runCodeMapQueries, withBackendExplanation, type QueryGraphClient } from './mcp-client';
+import {
+  attachedCbmBackend,
+  captureBackendStderr,
+  indexRepository,
+  ownsCbmDaemon,
+  resetAttachedCbmBackendForTests,
+  runCodeMapQueries,
+  withBackendExplanation,
+  type QueryGraphClient,
+} from './mcp-client';
 
 /** Real timers, kept before any test mocks them. */
 const realSetTimeout = globalThis.setTimeout;
@@ -116,6 +128,141 @@ describe('indexRepository against a stub backend (FIX-6)', () => {
     const message = (outcome.result as PromiseRejectedResult).reason.message as string;
     assert.match(message, /^index_repository \(\/repo\) timed out after 1500ms/);
     assert.match(message, /— codebase-memory-mcp said: waiting for the account daemon$/);
+  });
+});
+
+/** CBM's refusal of a client from another build of the same (or another) version. */
+const buildConflict = (active: string, requested: string) =>
+  `CBM could not start because a conflicting CBM process is active (build; active version ${active}, build 996bad5f; requested version ${requested}, build 2412e017). Close all CBM sessions and commands, then retry.`;
+const REFUSES_BUILD = (active: string, requested: string) =>
+  stub(`process.stderr.write('codebase-memory-mcp: ${buildConflict(active, requested)}\\n'); process.exit(1);`);
+
+/** The running daemon's own client: answers the handshake and indexes. */
+const ATTACHED = stub(`
+const rl = require('node:readline').createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  const reply = (result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');
+  if (msg.method === 'initialize') {
+    reply({ protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'attached', version: '0' } });
+  } else if (msg.method === 'tools/call') {
+    reply({ content: [{ type: 'text', text: JSON.stringify({ nodes: 7, edges: 5 }) }] });
+  }
+});
+`);
+
+/**
+ * W-083 (founder decision 2026-11-13): a codebase-memory-mcp already running
+ * (the developer's own editor tooling) used to stop driller indexing until
+ * it was closed. On CBM's build-conflict refusal at the same version,
+ * driller now attaches through the running daemon's own executable.
+ */
+describe('W-083: attaching to a codebase-memory-mcp that is already running', () => {
+  afterEach(resetAttachedCbmBackendForTests);
+
+  it('a build conflict at the same version: indexes through the running daemon, and keeps using it', async () => {
+    let looked = 0;
+    const { result } = await withStderrCaptured(() =>
+      indexRepository('/repo', 30_000, {
+        backend: REFUSES_BUILD('0.10.8', '0.10.8'),
+        findDaemon: async () => {
+          looked += 1;
+          return ATTACHED;
+        },
+      }),
+    );
+    assert.deepEqual([result.nodes, result.edges], [7, 5]);
+    assert.equal(looked, 1);
+    assert.deepEqual(attachedCbmBackend(), ATTACHED, 'later calls go through the running daemon too');
+    assert.equal(ownsCbmDaemon(), false, "the user's daemon is never driller's to stop on quit");
+  });
+
+  it('a build conflict across versions: no attach — the refusal is the error, as before', async () => {
+    let looked = 0;
+    const { result: outcome } = await withStderrCaptured(() =>
+      settlesWithin(
+        indexRepository('/repo', 30_000, {
+          backend: REFUSES_BUILD('0.11.0', '0.10.8'),
+          findDaemon: async () => {
+            looked += 1;
+            return ATTACHED;
+          },
+        }),
+        10_000,
+      ),
+    );
+    assert.equal(outcome.status, 'rejected');
+    assert.match((outcome as PromiseRejectedResult).reason.message, /conflicting CBM process is active/);
+    assert.equal(looked, 0, 'a daemon of another version is never attached to');
+    assert.equal(attachedCbmBackend(), null);
+    assert.equal(ownsCbmDaemon(), true, 'driller still stops its own on quit');
+  });
+
+  it('any other refusal: no attach', async () => {
+    let looked = 0;
+    const { result: outcome } = await withStderrCaptured(() =>
+      settlesWithin(
+        indexRepository('/repo', 30_000, {
+          backend: REFUSING,
+          findDaemon: async () => {
+            looked += 1;
+            return ATTACHED;
+          },
+        }),
+        10_000,
+      ),
+    );
+    assert.equal(outcome.status, 'rejected');
+    assert.equal(looked, 0);
+    assert.equal(attachedCbmBackend(), null);
+  });
+
+  it('a build conflict with no running daemon to be found: the refusal is the error', async () => {
+    const { result: outcome } = await withStderrCaptured(() =>
+      settlesWithin(
+        indexRepository('/repo', 30_000, { backend: REFUSES_BUILD('0.10.8', '0.10.8'), findDaemon: async () => undefined }),
+        10_000,
+      ),
+    );
+    assert.equal(outcome.status, 'rejected');
+    assert.match((outcome as PromiseRejectedResult).reason.message, /conflicting CBM process is active/);
+    assert.equal(attachedCbmBackend(), null);
+  });
+
+  it('a daemon attached earlier that later fails is let go too', async () => {
+    // Serves once (the attach), then refuses — the user closed their tooling.
+    const marker = path.join(mkdtempSync(path.join(os.tmpdir(), 'driller-attach-')), 'served');
+    const servesOnce = stub(`
+const fs = require('node:fs');
+if (fs.existsSync(${JSON.stringify(marker)})) { process.stderr.write('codebase-memory-mcp: gone\\n'); process.exit(1); }
+fs.writeFileSync(${JSON.stringify(marker)}, '');
+${ATTACHED.args[1]!.slice(EXIT_ON_STDIN_END.length + 1)}
+`);
+    try {
+      await withStderrCaptured(() =>
+        indexRepository('/repo', 30_000, { backend: REFUSES_BUILD('0.10.8', '0.10.8'), findDaemon: async () => servesOnce }),
+      );
+      assert.deepEqual(attachedCbmBackend(), servesOnce);
+
+      // No `backend` override: this call goes through the attached daemon.
+      const { result: outcome } = await withStderrCaptured(() => settlesWithin(indexRepository('/repo', 30_000), 10_000));
+
+      assert.equal(outcome.status, 'rejected');
+      assert.equal(attachedCbmBackend(), null, 'let go, so the next call starts driller’s own again');
+    } finally {
+      rmSync(path.dirname(marker), { recursive: true, force: true });
+    }
+  });
+
+  it('an attached daemon that fails is let go, so the next call starts driller’s own again', async () => {
+    const { result: outcome } = await withStderrCaptured(() =>
+      settlesWithin(
+        indexRepository('/repo', 30_000, { backend: REFUSES_BUILD('0.10.8', '0.10.8'), findDaemon: async () => REFUSING }),
+        10_000,
+      ),
+    );
+    assert.equal(outcome.status, 'rejected');
+    assert.equal(attachedCbmBackend(), null);
   });
 });
 
