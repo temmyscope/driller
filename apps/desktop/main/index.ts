@@ -123,6 +123,7 @@ import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, 
 import { relayKeyChange } from './key-change-relay';
 import { cancelPendingDiffScope } from './diff-scope-cancel';
 import { closeProject } from './project-close';
+import { installedJetBrainsProducts, jetbrainsOpenUrl } from './jetbrains-editor';
 import { getPrBotConfig, setPrBotEnabled } from './pr-bot-settings';
 import { resolveProjectScopeSave } from './project-scope-save';
 import { getProjectScope, setProjectScope } from './project-scope-settings';
@@ -1720,9 +1721,10 @@ function encodePathForEditorUri(absolutePath: string): string {
  * uses, then:
  * - `vscode` builds `vscode://file/{absolutePath}:{startLine}` and dispatches
  *   it via `shell.openExternal` (exact-line-jump).
- * - `jetbrains` builds `idea://open?file={absolutePath}&line={startLine}`
- *   (IntelliJ IDEA's own scheme, user-confirmed — a product sub-selector is
- *   out of scope for this phase) via `shell.openExternal`.
+ * - `jetbrains` builds `<scheme>://open?file={absolutePath}&line={startLine}`
+ *   for the JetBrains IDE that is installed (`jetbrains-editor.ts`, W-047:
+ *   IntelliJ IDEA's `idea://` first, else `webstorm://`, `pycharm://`, …)
+ *   via `shell.openExternal`.
  * - `system-default` calls `shell.openPath(absolutePath)` — the OS's generic
  *   file-open mechanism, no line-jump.
  *
@@ -1772,7 +1774,11 @@ async function requestOpenInEditor(
     }
     if (preference === 'jetbrains') {
       const encodedPath = encodePathForEditorUri(resolved.absolutePath);
-      await shell.openExternal(`idea://open?file=${encodedPath}&line=${startLine}`);
+      // W-047: the scheme of the JetBrains IDE actually installed (looked up
+      // per open, so an IDE installed or removed mid-session is seen),
+      // `idea://` when none can be detected.
+      const installed = installedJetBrainsProducts((url) => app.getApplicationNameForProtocol(url));
+      await shell.openExternal(jetbrainsOpenUrl(installed, encodedPath, startLine));
       return { status: 'ok' };
     }
     // 'system-default': the OS's generic file-open mechanism, no line-jump.
