@@ -44,7 +44,11 @@ function holdFirstSummary(): void {
 
 const settle = (ms = 80): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The project the most recent scenario opened, closed again in `after`. */
+let lastOpened: string | null = null;
+
 async function openWithGenerationInFlight(project: string): Promise<void> {
+  lastOpened = project;
   holdFirstSummary();
   await index(project, true, { activeBackend: 'cloud', cloudApiKey: KEY });
   const from = posted.length;
@@ -60,6 +64,13 @@ afterEach(() => {
 });
 
 after(async () => {
+  // The last scenario leaves its run live; closing it stops generation, so
+  // no record is written into the userData dir after it has been removed.
+  if (lastOpened !== null) {
+    send({ type: 'graphService:projectClosed', path: lastOpened });
+  }
+  release?.();
+  await settle();
   harness.__harnessCloudSummarize = undefined;
   harness.__harnessCloudJudge = undefined;
   await removeHarnessTempDirs();

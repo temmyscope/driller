@@ -21,6 +21,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import type { CodeMapNode, StalenessProgressUpdate } from '@driller/ipc-contracts';
 
 import {
+  flushNodeRecordStore,
   getNodeRecord,
   initNodeRecordStore,
   mergeNodeRecord,
@@ -65,7 +66,10 @@ before(() => {
   initNodeRecordStore(userData);
 });
 
-after(() => {
+after(async () => {
+  // The store's debounced write would otherwise re-create `userData` once
+  // it fires, after the directory is gone.
+  await flushNodeRecordStore();
   for (const dir of [userData, project]) {
     rmSync(dir, { recursive: true, force: true });
   }
