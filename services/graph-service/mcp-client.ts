@@ -45,6 +45,12 @@ export interface IndexRepositoryResult {
   nodes: number;
   edges: number;
   /**
+   * W-083: `true` when this index ran through a codebase-memory-mcp daemon
+   * the user already had running (driller attached to it), so it lives in
+   * that daemon's store; absent for driller's own backend.
+   */
+  attached?: true;
+  /**
    * Sourced from the backend's own `index_repository`/`index_status`
    * responses; omitted when the best-effort `index_status` follow-up call
    * fails (see `fetchCoverage`'s doc comment) — never re-derived or
@@ -441,7 +447,8 @@ export async function indexRepository(
   const backend = options.backend ?? currentBackend();
   const usingAttached = options.backend === undefined && attachedBackend !== null;
   try {
-    return await attempt(backend);
+    const result = await attempt(backend);
+    return usingAttached ? { ...result, attached: true } : result;
   } catch (error) {
     const failure = error as BackendCallError;
     if (usingAttached) {
@@ -467,7 +474,7 @@ export async function indexRepository(
     );
     attachedBackend = daemon;
     try {
-      return await attempt(daemon);
+      return { ...(await attempt(daemon)), attached: true };
     } catch (retryError) {
       attachedBackend = null;
       throw (retryError as BackendCallError).error;

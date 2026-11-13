@@ -56,6 +56,7 @@ export async function indexRepository() {
     edges: FIXTURE.edges.length,
     project: 'stub-project',
     coverage: { skippedCount: 0, parsePartialCount: GAPS.length, gapPaths: GAPS.map((path) => ({ path, reason: 'parse-partial' })) },
+    ...(globalThis.__harnessIndexAttached ? { attached: true } : {}),
   };
 }
 export async function fetchCodeMap() {

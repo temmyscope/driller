@@ -145,7 +145,11 @@ export function statusLineText(
         statusLineMapNodes(status.nodes, mapNodes, availability),
       );
       const coverage = status.coverage ? ` · ${formatCoverage(status.coverage, status.nodes, status.edges)}` : '';
-      return `Indexed — ${counts} · ${formatElapsedMs(status.elapsedMs)}${coverage}`;
+      // W-083: an index driller made through the user's own running backend.
+      const shared = status.sharedBackend
+        ? ' · through the codebase-memory-mcp you already run (its index store is shared with your other tools)'
+        : '';
+      return `Indexed — ${counts} · ${formatElapsedMs(status.elapsedMs)}${coverage}${shared}`;
     }
     case 'exited':
       return 'Graph Service exited';

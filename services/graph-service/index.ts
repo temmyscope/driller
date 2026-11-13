@@ -2025,7 +2025,7 @@ async function handleIndexRequest(
     // runs leaves `indexedHead` at the older commit and the next check
     // re-indexes. Never throws (`undefined` on any failure).
     const headAtStart = await readHeadCommit(projectPath);
-    const { nodes, edges, coverage, project } = await indexRepository(projectPath);
+    const { nodes, edges, coverage, project, attached } = await indexRepository(projectPath);
     if (activeIndexPath !== projectPath) {
       // A request for a different project superseded this one while it was
       // in flight — this result is stale, discard rather than apply.
@@ -2076,6 +2076,8 @@ async function handleIndexRequest(
       edges,
       elapsedMs: Date.now() - startedAt,
       ...(coverage ? { coverage } : {}),
+      // W-083: said where the index is reported, never silently.
+      ...(attached ? { sharedBackend: true as const } : {}),
     });
   } catch (error) {
     if (activeIndexPath !== projectPath) {

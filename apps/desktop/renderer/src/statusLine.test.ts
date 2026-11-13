@@ -67,6 +67,26 @@ describe('statusLineText: indexed (FIX-3)', () => {
   });
 });
 
+/**
+ * W-083 (founder decision 2026-11-13): when driller indexed through a
+ * codebase-memory-mcp the user already had running, its indexes live in
+ * that daemon's store, shared with whatever else uses it — said where the
+ * index is reported, never silently.
+ */
+describe('statusLineText: indexed through a backend the user already runs (W-083)', () => {
+  it('says the index came from that backend and that its store is shared', () => {
+    const status = { ...indexed(), sharedBackend: true } as GraphServiceStatusMessage;
+    assert.equal(
+      statusLineText(status, null, 'live'),
+      'Indexed — 1,550 Nodes, 5,763 edges · 2m 03s · through the codebase-memory-mcp you already run (its index store is shared with your other tools)',
+    );
+  });
+
+  it('says nothing of the kind for driller’s own backend', () => {
+    assert.doesNotMatch(statusLineText(indexed(), null, 'live'), /already run/);
+  });
+});
+
 describe('statusLineText: other states', () => {
   it('reads each state', () => {
     assert.equal(statusLineText({ state: 'starting', at: AT }, null, 'refreshing'), 'Graph Service starting…');

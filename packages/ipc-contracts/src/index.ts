@@ -249,6 +249,12 @@ export type GraphServiceStatusMessage =
       coverage?: IndexCoverageSummary;
       /** P5-a review round 1: set by main on a HEAD-triggered re-index. */
       headMoved?: HeadMove;
+      /**
+       * W-083: the index ran through a codebase-memory-mcp the user already
+       * had running (their own tooling's), so it lives in that daemon's
+       * store, shared with whatever else uses it. Absent for driller's own.
+       */
+      sharedBackend?: true;
     }
   | {
       state: 'exited';

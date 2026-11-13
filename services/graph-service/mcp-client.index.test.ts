@@ -172,9 +172,15 @@ describe('W-083: attaching to a codebase-memory-mcp that is already running', ()
       }),
     );
     assert.deepEqual([result.nodes, result.edges], [7, 5]);
+    assert.equal(result.attached, true, 'the result says it came through the running daemon');
     assert.equal(looked, 1);
     assert.deepEqual(attachedCbmBackend(), ATTACHED, 'later calls go through the running daemon too');
     assert.equal(ownsCbmDaemon(), false, "the user's daemon is never driller's to stop on quit");
+  });
+
+  it('driller’s own backend answering: the result says nothing of attaching', async () => {
+    const { result } = await withStderrCaptured(() => indexRepository('/repo', 30_000, { backend: ATTACHED }));
+    assert.deepEqual([result.nodes, result.edges, result.attached], [7, 5, undefined]);
   });
 
   it('a build conflict across versions: no attach — the refusal is the error, as before', async () => {
