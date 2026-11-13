@@ -238,6 +238,19 @@ function prBotDisclosureText(bot: PrBotId): string {
 }
 
 /**
+ * W-049 (founder decision 2026-11-13: "the utmost transparency"): what the
+ * Cloud backend sends, and to whom. AD-16 promises no *driller-operated*
+ * server; this is the user's own key to a third party, so it is said
+ * plainly, before Cloud is chosen and for as long as it stays chosen.
+ */
+export const CLOUD_DISCLOSURE_TEXT =
+  "Cloud sends the source code of each function on the map to Anthropic's API, with your key, to write its summary and AI judgment. That transfer is outside driller's control and is not covered by driller's own no-server privacy guarantee.";
+
+/** W-049: the confirming action, and the close control that keeps the current backend. */
+export const CLOUD_DISCLOSURE_CONFIRM = 'Send code to Cloud';
+export const CLOUD_DISCLOSURE_KEEP = 'Keep Local';
+
+/**
  * P2-1: the one confirmation sentence the indexing-scope group shows after a
  * successful save — what the map now shows when main applied it, or when it
  * will apply when it couldn't (Graph Service not running).
@@ -1144,10 +1157,27 @@ export function Settings({
     [onBackendSwitched],
   );
 
+  // W-049: picking Cloud while it isn't the backend opens the disclosure
+  // first; only its confirming action switches. A retry of a failed switch
+  // to Cloud was already confirmed, so it never asks again.
+  const [cloudDisclosureOpen, setCloudDisclosureOpen] = useState(false);
+  const confirmedBackend = config?.activeBackend;
   const handleBackendRadioChange = useCallback(
-    (backend: CloudBackend) => attemptBackendSwitch(backend, 'radio'),
-    [attemptBackendSwitch],
+    (backend: CloudBackend) => {
+      if (backend === 'cloud' && confirmedBackend !== 'cloud') {
+        setCloudDisclosureOpen(true);
+        return;
+      }
+      setCloudDisclosureOpen(false);
+      attemptBackendSwitch(backend, 'radio');
+    },
+    [attemptBackendSwitch, confirmedBackend],
   );
+  const handleConfirmCloud = useCallback(() => {
+    setCloudDisclosureOpen(false);
+    attemptBackendSwitch('cloud', 'radio');
+  }, [attemptBackendSwitch]);
+  const handleKeepCurrentBackend = useCallback(() => setCloudDisclosureOpen(false), []);
   const handleRetryBackendSwitch = useCallback(
     (backend: CloudBackend) => attemptBackendSwitch(backend, 'retry'),
     [attemptBackendSwitch],
@@ -1406,6 +1436,35 @@ export function Settings({
               <p className="settings-panel__hint" id={SETTINGS_BACKEND_HINT_ID}>
                 Switching regenerates summaries only — the graph index is untouched.
               </p>
+              {cloudDisclosureOpen && config.activeBackend !== 'cloud' ? (
+                <div className="settings-panel__indent">
+                  <ActionableNotice
+                    tone="warning"
+                    role="alert"
+                    className="settings-panel__disclosure-notice"
+                    action={
+                      <>
+                        <button
+                          type="button"
+                          className="settings-panel__disclosure-action"
+                          onClick={handleConfirmCloud}
+                        >
+                          {CLOUD_DISCLOSURE_CONFIRM}
+                        </button>
+                        <button type="button" aria-label={CLOUD_DISCLOSURE_KEEP} onClick={handleKeepCurrentBackend}>
+                          ×
+                        </button>
+                      </>
+                    }
+                  >
+                    {CLOUD_DISCLOSURE_TEXT}
+                  </ActionableNotice>
+                </div>
+              ) : (
+                (pendingBackend ?? config.activeBackend) === 'cloud' && (
+                  <p className="settings-panel__hint">{CLOUD_DISCLOSURE_TEXT}</p>
+                )
+              )}
 
               <BackendConfigNotices
                 config={config}

@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**151 open items**, last reconciled against the code on 2026-11-09.
+**150 open items**, last reconciled against the code on 2026-11-09.
 
 ## How this is prioritized
 
@@ -130,7 +130,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | --- | --- | --- | --- | --- |
 | **W-047** | JetBrains always targets IntelliJ IDEA's `idea://` scheme regardless of which JetBrains product is installed, so a WebStorm- or PyCharm-only user falls through to "Editor not found". A product sub-selector in Settings is the asked-for fix. **Decided 2026-11-13:** fix it so a JetBrains user's file just opens. Detect which product schemes are registered (`app.getApplicationNameForProtocol` for `idea://`, `webstorm://`, `pycharm://`, …) and use the installed one; offer the sub-selector only when more than one is installed. *(was 1-10p2a)* | P2 · 1·1·1 | S | `apps/desktop/main/index.ts:1694,1744` |
 | **W-048** | `getBackendConfig()` never surfaces whether `safeStorage` encryption is available, so the UI only learns it is not when a save fails — after the user has typed a key. `BackendConfig` has no field for it. *(was 1-6p1a)* | P2 · 1·1·1 | S | `packages/ipc-contracts/src/index.ts:850-856` |
-| **W-049** | Choosing the Cloud backend carries no disclosure that source code leaves the machine: the radio reads only "Cloud · bring your own key" while each Node's full source goes to the Anthropic API. AD-16 is not violated — it promises about *driller-operated* servers — but the PR-bot opt-in two groups above has the full disclosure-then-confirm flow to copy. **Decided 2026-11-13:** disclose it, plainly and before the choice takes effect — the founder asked for the utmost transparency. The PR-bot opt-in's disclosure is the pattern to follow. *(was 1-6p2d)* | P2 · 0·2·2 | S | `apps/desktop/renderer/src/Settings.tsx:290` |
 | **W-050** | The `review-md-present` refusal renders as neutral `role="status"` text, indistinguishable from "Ran — no findings.", although it is the one ingestion state that needs user action before ingestion can ever work. It is also Settings-local, so dismissing the panel discards it, and it offers no resolution action. *(was p0b1i)* | P2 · 1·1·1 | S | `apps/desktop/renderer/src/Settings.tsx` |
 | **W-051** | The new editor-preference radio group's optimistic-update-plus-rollback flow has a rapid-double-click race (a first request's late rejection can roll back over a second, already-succeeded selection), no `disabled` guard on the radios… *(was 1-10p1a)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/Settings.tsx:1173-1190` |
 | **W-052** | `requestOpenInEditor` doesn't validate `startLine` against the file's actual line count the way `handleReadSourceRange` does (a stale Node whose source shrank since indexing could hand a past-EOF line number straight into the… *(was 1-10p2b)* | P3 · 0·1·1 | S | `apps/desktop/main/index.ts:1687-1700` |
@@ -340,7 +339,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 1 | `W-001` |
 | **P1** | 0 | — |
-| **P2** | 42 | `W-006`, `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-028`, `W-033`, `W-034`, `W-036`, `W-037`, `W-038`, `W-047`, `W-048`, `W-049`, `W-050`, `W-058`, `W-059`, `W-060`, `W-061`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-082`, `W-083`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
+| **P2** | 41 | `W-006`, `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-028`, `W-033`, `W-034`, `W-036`, `W-037`, `W-038`, `W-047`, `W-048`, `W-050`, `W-058`, `W-059`, `W-060`, `W-061`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-082`, `W-083`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
 | **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 19 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-164`, `W-165`, `W-166` |
