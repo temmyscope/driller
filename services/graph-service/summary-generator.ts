@@ -327,10 +327,14 @@ export function classifyNode(
   coverageGapFiles: ReadonlySet<string>,
   getRecord: (id: string) => NodeRecord | undefined = getNodeRecord,
 ): { summaryStatus: SummaryStatus; summary?: string; stale?: boolean } {
-  if (coverageGapFiles.has(node.file)) {
-    return { summaryStatus: 'coverage-gap' };
-  }
   const record = getRecord(node.id);
+  if (coverageGapFiles.has(node.file)) {
+    // W-033: a summary written before the file fell into the coverage gap
+    // still describes the function's source (a partial parse doesn't change
+    // it), so it is kept — under 'coverage-gap', never 'ready', and with no
+    // staleness verdict, since a gap Node is never evaluated or regenerated.
+    return record?.summary ? { summaryStatus: 'coverage-gap', summary: record.summary.text } : { summaryStatus: 'coverage-gap' };
+  }
   if (record?.summary) {
     // Story 1.8 Phase 3: thread the record's `stale` flag through the same
     // classification step that already threads `summary` — `record.stale`

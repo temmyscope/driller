@@ -374,6 +374,26 @@ describe('NodeDetailBody: Summary', () => {
   });
 });
 
+// W-033: a summary written before the file fell into the coverage gap is shown, with the gap said beside it.
+describe('NodeDetailBody: a coverage-gap Node that has a summary', () => {
+  it('shows the summary and says the file is only partly indexed', () => {
+    const summary = section(
+      renderBody({ node: makeNode({ summaryStatus: 'coverage-gap', summary: 'Charges the card.' }) }),
+      NODE_DETAIL_SECTION_HEADING_IDS.summary,
+    );
+    assert.equal(textOf(byClass(summary, 'code-map__node-detail-summary')), 'Charges the card.');
+    assert.equal(
+      textOf(byClass(summary, 'code-map__node-summary code-map__node-summary--coverage-gap')),
+      '⚠ Coverage gap — this file is only partly indexed',
+    );
+  });
+
+  it('says its staleness is not checked, never "No summary yet." under a summary that is there', () => {
+    const status = stalenessStatus(renderBody({ node: makeNode({ summaryStatus: 'coverage-gap', summary: 'Charges the card.' }) }));
+    assert.equal(textOf(status), 'Not checked — this file is in the coverage gap.');
+  });
+});
+
 describe('NodeDetailBody: Risk Overlay', () => {
   it('renders the shared signal sections when a signal is visible', () => {
     const risk = section(renderBody({ node: makeNode({ riskSignals: [BLAST] }) }), NODE_DETAIL_SECTION_HEADING_IDS.riskOverlay);

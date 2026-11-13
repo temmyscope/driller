@@ -1476,6 +1476,12 @@ export function NodeDetailBody({
     };
   } else if (node.summaryStatus === 'ready') {
     staleness = { className: 'code-map__node-detail-staleness', content: 'Not stale.' };
+  } else if (node.summaryStatus === 'coverage-gap' && node.summary !== undefined) {
+    // W-033: a summary kept through a coverage gap is never checked for staleness.
+    staleness = {
+      className: 'code-map__node-detail-staleness code-map__node-detail-staleness--none',
+      content: 'Not checked — this file is in the coverage gap.',
+    };
   } else {
     staleness = {
       className: 'code-map__node-detail-staleness code-map__node-detail-staleness--none',
@@ -1499,9 +1505,14 @@ export function NodeDetailBody({
             renders — same classes, same icons, same copy as the card: a Node
             that reads "Coverage gap — no summary" on the map must not read as
             a silent blank when opened. */}
+        {/* W-033: as on the card — a summary kept through a coverage gap is shown, the gap said beside it. */}
+        {node.summaryStatus === 'coverage-gap' && node.summary !== undefined && (
+          <p className="code-map__node-detail-summary">{node.summary}</p>
+        )}
         {node.summaryStatus === 'coverage-gap' && (
           <p className="code-map__node-summary code-map__node-summary--coverage-gap">
-            <span aria-hidden="true">⚠</span> Coverage gap — no summary
+            <span aria-hidden="true">⚠</span>{' '}
+            {node.summary !== undefined ? 'Coverage gap — this file is only partly indexed' : 'Coverage gap — no summary'}
           </p>
         )}
         {node.summaryStatus === 'pending' && cloudSelectedNoKey && (

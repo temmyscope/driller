@@ -157,14 +157,15 @@ export const SCOPED_MAP_FIXTURE: CodeMapFetchResult = {
 
 /**
  * Node record-store states the map reads: summarized (`s1`), summarized and
- * stale (`s2`), summarized but blocked by a coverage gap (`d1`, in
+ * stale (`s2`), summarized before its file fell into a coverage gap (`d1`,
+ * shown under `coverage-gap` since W-033, in
  * `docs/c.ts`), and record-backed signals (`w1`: an LLM judgment and an
  * ingested finding). No staleness baseline, so detection never rewrites them.
  */
 export const FIXTURE_RECORDS: Readonly<Record<string, NodeRecord>> = {
   s1: { summary: { text: 'Starts the API server.', model: 'fixture-model', generatedAt: '2026-09-01T00:00:00.000Z' } },
   s2: { summary: { text: 'Routes requests.', model: 'fixture-model', generatedAt: '2026-09-01T00:00:00.000Z' }, stale: true },
-  d1: { summary: { text: 'Never shown: its file has a coverage gap.', model: 'fixture-model', generatedAt: '2026-09-01T00:00:00.000Z' } },
+  d1: { summary: { text: 'Written before its file fell into a coverage gap.', model: 'fixture-model', generatedAt: '2026-09-01T00:00:00.000Z' } },
   w1: {
     llmJudgment: { text: 'Does too much in one place.', model: 'fixture-model', generatedAt: '2026-09-01T00:00:00.000Z' },
     ingestedFindings: [

@@ -3256,9 +3256,15 @@ export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data
           Summary pending…
         </p>
       )}
+      {/* W-033: a summary written before the file fell into the coverage
+          gap is still shown, with the gap said beside it. */}
+      {summaryStatus === 'coverage-gap' && node.summary !== undefined && (
+        <p className="code-map__node-summary">{node.summary}</p>
+      )}
       {summaryStatus === 'coverage-gap' && (
         <p className="code-map__node-summary code-map__node-summary--coverage-gap">
-          <span aria-hidden="true">⚠</span> Coverage gap — no summary
+          <span aria-hidden="true">⚠</span>{' '}
+          {node.summary !== undefined ? 'Coverage gap — this file is only partly indexed' : 'Coverage gap — no summary'}
         </p>
       )}
       {/* P0-1 (2026-09-24): every risk-signal section this card can show is

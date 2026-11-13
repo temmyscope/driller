@@ -51,6 +51,21 @@ interface GoldenScope {
   cachedFoldedTypes: unknown;
 }
 
+/**
+ * W-033 (2026-11-13), a deliberate change since the golden: a coverage-gap
+ * Node keeps a summary recorded before its file fell into the gap. That
+ * `summary` alone is left out of the comparison (pinned by
+ * `live-node.test.ts`), as `scoped-code-map.golden.test.ts` does.
+ */
+function withoutKeptGapSummaries<T>(nodes: readonly T[]): T[] {
+  return nodes.map((node) => {
+    const record = node as Record<string, unknown>;
+    if (record.summaryStatus !== 'coverage-gap') return node;
+    const { summary: _summary, ...rest } = record;
+    return rest as T;
+  });
+}
+
 const noRecords = (): NodeRecord | undefined => undefined;
 /** The golden's record store: `FIXTURE_RECORDS`, seeded into the real store before capture. */
 const fixtureRecords = (id: string): NodeRecord | undefined => FIXTURE_RECORDS[id];
@@ -104,8 +119,8 @@ describe('buildScopedCodeMap', () => {
       const map = buildScopedCodeMap(raw, keepFileForScope(scope), fixtureRecords);
       const same = (actual: unknown, wanted: unknown, what: string) =>
         assert.equal(goldenStringify(actual), goldenStringify(wanted), `${what} for scope ${JSON.stringify(scope)}`);
-      same(map.nodes, expected.reply.nodes, 'Nodes (summary state, severities, LCOV flags, links)');
-      same(map.nodes, expected.cachedNodes, 'cached Nodes');
+      same(withoutKeptGapSummaries(map.nodes), expected.reply.nodes, 'Nodes (summary state, severities, LCOV flags, links)');
+      same(withoutKeptGapSummaries(map.nodes), expected.cachedNodes, 'cached Nodes');
       same(map.edges, expected.reply.edges, 'edges');
       same(map.hiddenByScope, expected.reply.hiddenByScope, 'hiddenByScope');
       same(capFoldedTypeUsedBy(map.foldedTypes, FOLDED_TYPE_IPC_MAX_USED_BY), expected.reply.foldedTypes, 'folded types (reply)');

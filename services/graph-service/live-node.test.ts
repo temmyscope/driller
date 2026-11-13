@@ -105,9 +105,21 @@ describe('deriveLiveNode', () => {
     assert.deepStrictEqual(live.riskSignals, deterministic);
   });
 
-  it('coverage-gap Node: coverage-gap with no summary, even when the record has one', () => {
+  // W-033: a summary written before the file fell into the coverage gap
+  // describes the function's source, which a partial parse does not change,
+  // so it is still shown — under the coverage-gap status, never as 'ready',
+  // and never with a staleness verdict (a gap Node is not evaluated).
+  it('coverage-gap Node with a recorded summary: coverage-gap, and the summary is kept', () => {
     const cached = cachedNode({ summaryStatus: 'ready', summary: 'Old.' });
-    const live = deriveLiveNode(cached, sourcesFor({ summary: summary('Text.') }, [location.file]));
+    const live = deriveLiveNode(cached, sourcesFor({ summary: summary('Text.'), stale: true }, [location.file]));
+    assert.equal(live.summaryStatus, 'coverage-gap');
+    assert.equal(live.summary, 'Text.');
+    assert.deepEqual(Object.keys(live).sort(), [...BASE_KEYS, 'summary'].sort());
+  });
+
+  it('coverage-gap Node with no summary recorded: coverage-gap alone', () => {
+    const cached = cachedNode({ summaryStatus: 'ready', summary: 'Old.' });
+    const live = deriveLiveNode(cached, sourcesFor({}, [location.file]));
     assert.equal(live.summaryStatus, 'coverage-gap');
     assert.deepEqual(Object.keys(live).sort(), BASE_KEYS);
   });
