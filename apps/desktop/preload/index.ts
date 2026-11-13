@@ -25,6 +25,7 @@ import {
   type EditorPreference,
   type GraphServiceStatusMessage,
   type HardwareAdvisoryMessage,
+  type JetBrainsProducts,
   type LlmJudgmentProgressMessage,
   type McpServerStatusMessage,
   type ModelRetryResult,
@@ -188,6 +189,9 @@ const drillerApi: DrillerApi = {
 
   setEditorPreference: (value: EditorPreference): Promise<void> =>
     ipcRenderer.invoke(IpcChannels.settingsSetEditorPreference, value),
+  getJetBrainsProducts: (): Promise<JetBrainsProducts> => ipcRenderer.invoke(IpcChannels.settingsGetJetBrainsProducts),
+  setJetBrainsProduct: (scheme: string): Promise<void> =>
+    ipcRenderer.invoke(IpcChannels.settingsSetJetBrainsProduct, scheme),
 
   getPrBotConfig: (projectPath: string): Promise<PrBotConfig> =>
     ipcRenderer.invoke(IpcChannels.settingsGetPrBotConfig, projectPath),

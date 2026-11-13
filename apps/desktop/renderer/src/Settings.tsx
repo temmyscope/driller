@@ -48,6 +48,7 @@ import type {
   ClearCloudApiKeyResult,
   CloudBackend,
   EditorPreference,
+  JetBrainsProducts,
   PrBotConfig,
   PrBotId,
   PrBotIngestionResult,
@@ -577,6 +578,63 @@ export function CloudKeyBlock({
   );
 }
 
+export interface JetBrainsProductChoiceProps {
+  /** `null` while main's answer is pending. */
+  products: JetBrainsProducts | null;
+  error: string | null;
+  onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+}
+
+/**
+ * W-047: which JetBrains IDE a file opens in. A picker only when there is a
+ * choice to make (more than one installed); otherwise one sentence saying
+ * what will open. Hookless.
+ */
+export function JetBrainsProductChoice({ products, error, onChange }: JetBrainsProductChoiceProps) {
+  let body = null;
+  if (products !== null) {
+    const { installed, chosen } = products;
+    if (installed.length > 1) {
+      const value = installed.some((product) => product.scheme === chosen) ? chosen! : installed[0]!.scheme;
+      body = (
+        <div className="settings-panel__field">
+          <label className="settings-panel__field-label">
+            <span className="settings-panel__field-text">JetBrains IDE</span>
+            <select value={value} onChange={onChange}>
+              {installed.map((product) => (
+                <option key={product.scheme} value={product.scheme}>
+                  {product.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      );
+    } else if (installed.length === 1) {
+      body = <p className="settings-panel__hint">{`Opens in ${installed[0]!.name}.`}</p>;
+    } else {
+      body = (
+        <p className="settings-panel__hint">
+          No JetBrains IDE was detected; driller will try IntelliJ IDEA.
+        </p>
+      );
+    }
+  }
+  if (body === null && error === null) {
+    return null;
+  }
+  return (
+    <div className="settings-panel__indent">
+      {body}
+      {error !== null && (
+        <ActionableNotice tone="error" role="alert">
+          {error}
+        </ActionableNotice>
+      )}
+    </div>
+  );
+}
+
 export interface BackendRadiosProps {
   /** The pending backend while a switch is in flight, else the confirmed one. */
   selected: CloudBackend;
@@ -746,6 +804,10 @@ export function Settings({
   const [editorPreference, setEditorPreferenceState] = useState<EditorPreference | null>(null);
   const [editorPreferenceLoadError, setEditorPreferenceLoadError] = useState<string | null>(null);
   const [editorPreferenceSaveError, setEditorPreferenceSaveError] = useState<string | null>(null);
+  // W-047: the JetBrains IDEs main detected and the one chosen — read once
+  // JetBrains is the editor, never before.
+  const [jetbrainsProducts, setJetbrainsProducts] = useState<JetBrainsProducts | null>(null);
+  const [jetbrainsError, setJetbrainsError] = useState<string | null>(null);
   const editorPreferenceRef = useRef<EditorPreference | null>(null);
   useEffect(() => {
     editorPreferenceRef.current = editorPreference;
@@ -1200,6 +1262,45 @@ export function Settings({
   // applied immediately and confirmed/corrected by a refetch, rolled back to
   // the pre-click value with an inline error on failure (I/O & Edge-Case
   // Matrix: "Write to the store fails").
+  useEffect(() => {
+    if (editorPreference !== 'jetbrains' || jetbrainsProducts !== null) {
+      return;
+    }
+    let cancelled = false;
+    window.driller.getJetBrainsProducts().then(
+      (products) => {
+        if (!cancelled) {
+          setJetbrainsProducts(products);
+          setJetbrainsError(null);
+        }
+      },
+      (error: unknown) => {
+        if (!cancelled) {
+          setJetbrainsError(ipcErrorMessage(error));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [editorPreference, jetbrainsProducts]);
+
+  // W-047: applied at once, rolled back with an inline error on failure —
+  // the editor radios' own discipline.
+  const handleJetBrainsProductChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
+    const scheme = event.target.value;
+    setJetbrainsError(null);
+    let previous: string | null = null;
+    setJetbrainsProducts((current) => {
+      previous = current?.chosen ?? null;
+      return current === null ? current : { ...current, chosen: scheme };
+    });
+    window.driller.setJetBrainsProduct(scheme).catch((error: unknown) => {
+      setJetbrainsError(ipcErrorMessage(error));
+      setJetbrainsProducts((current) => (current === null ? current : { ...current, chosen: previous }));
+    });
+  }, []);
+
   const handleEditorPreferenceChange = useCallback(
     (value: EditorPreference) => {
       const previousEditorPreference = editorPreferenceRef.current;
@@ -1537,6 +1638,13 @@ export function Settings({
                 />
                 JetBrains
               </label>
+              {editorPreference === 'jetbrains' && (
+                <JetBrainsProductChoice
+                  products={jetbrainsProducts}
+                  error={jetbrainsError}
+                  onChange={handleJetBrainsProductChange}
+                />
+              )}
               <label className="settings-panel__radio">
                 <input
                   type="radio"

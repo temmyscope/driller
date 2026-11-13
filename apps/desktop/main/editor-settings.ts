@@ -25,8 +25,12 @@
 import Store from 'electron-store';
 import type { EditorPreference } from '@driller/ipc-contracts';
 
+import { coerceJetBrainsProduct } from './jetbrains-editor';
+
 interface EditorSettingsSchema {
   editorPreference: EditorPreference;
+  /** W-047: the chosen JetBrains IDE's scheme, `null` for none chosen. */
+  jetbrainsProduct: string | null;
 }
 
 const DEFAULT_EDITOR_PREFERENCE: EditorPreference = 'system-default';
@@ -50,6 +54,8 @@ function coerceEditorPreference(value: unknown): EditorPreference {
 interface EditorSettingsStore {
   getEditorPreferenceValue(): EditorPreference;
   setEditorPreferenceValue(value: EditorPreference): void;
+  getJetBrainsProductValue(): string | null;
+  setJetBrainsProductValue(value: string): void;
 }
 
 /**
@@ -64,6 +70,7 @@ function createStore(): EditorSettingsStore {
       name: 'driller-editor-settings',
       defaults: {
         editorPreference: DEFAULT_EDITOR_PREFERENCE,
+        jetbrainsProduct: null,
       },
     });
     return {
@@ -90,6 +97,17 @@ function createStore(): EditorSettingsStore {
           );
         }
       },
+      getJetBrainsProductValue: () => coerceJetBrainsProduct(store.get('jetbrainsProduct', null)),
+      setJetBrainsProductValue: (value) => {
+        try {
+          store.set('jetbrainsProduct', value);
+        } catch (error) {
+          console.error(
+            'Failed to persist the JetBrains IDE choice.',
+            error instanceof Error ? error.message : 'Unknown error',
+          );
+        }
+      },
     };
   } catch (error) {
     console.error(
@@ -97,10 +115,15 @@ function createStore(): EditorSettingsStore {
       error instanceof Error ? error.message : 'Unknown error',
     );
     let inMemoryEditorPreference: EditorPreference = DEFAULT_EDITOR_PREFERENCE;
+    let inMemoryJetBrainsProduct: string | null = null;
     return {
       getEditorPreferenceValue: () => inMemoryEditorPreference,
       setEditorPreferenceValue: (value) => {
         inMemoryEditorPreference = value;
+      },
+      getJetBrainsProductValue: () => inMemoryJetBrainsProduct,
+      setJetBrainsProductValue: (value) => {
+        inMemoryJetBrainsProduct = value;
       },
     };
   }
@@ -128,4 +151,22 @@ export function setEditorPreference(value: EditorPreference): void {
     return;
   }
   store.setEditorPreferenceValue(value);
+}
+
+/** W-047: the chosen JetBrains IDE's scheme, or `null` when none was chosen. */
+export function getJetBrainsProduct(): string | null {
+  return store.getJetBrainsProductValue();
+}
+
+/**
+ * W-047: chooses the JetBrains IDE files open in. A value that is not a
+ * known JetBrains scheme crosses the contextBridge untyped and is ignored,
+ * as `setEditorPreference` ignores an unknown preference.
+ */
+export function setJetBrainsProduct(value: unknown): void {
+  const scheme = coerceJetBrainsProduct(value);
+  if (scheme === null) {
+    return;
+  }
+  store.setJetBrainsProductValue(scheme);
 }

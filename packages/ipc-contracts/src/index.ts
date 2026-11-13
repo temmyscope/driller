@@ -1180,6 +1180,26 @@ export type DiagnosticLogEntry =
  */
 export type EditorPreference = 'vscode' | 'jetbrains' | 'system-default';
 
+/**
+ * W-047: one JetBrains IDE registered on this machine — its URL scheme
+ * (without `://`, e.g. `webstorm`) and the display name the OS reports.
+ */
+export interface JetBrainsProduct {
+  scheme: string;
+  name: string;
+}
+
+/**
+ * W-047: the JetBrains IDEs main detected (IntelliJ IDEA first), and the
+ * scheme the user chose among them (`null`: none chosen, so the first
+ * installed one opens). A chosen IDE no longer installed is still reported;
+ * the open falls back to an installed one.
+ */
+export interface JetBrainsProducts {
+  installed: JetBrainsProduct[];
+  chosen: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Story 2.3 (Phase 1): PR-bot opt-in settings + privacy disclosure.
 //
@@ -1626,6 +1646,8 @@ export const IpcChannels = {
   settingsClearCloudApiKey: 'settings:clearCloudApiKey',
   settingsGetEditorPreference: 'settings:getEditorPreference',
   settingsSetEditorPreference: 'settings:setEditorPreference',
+  settingsGetJetBrainsProducts: 'settings:getJetBrainsProducts',
+  settingsSetJetBrainsProduct: 'settings:setJetBrainsProduct',
   settingsGetPrBotConfig: 'settings:getPrBotConfig',
   settingsSetPrBotEnabled: 'settings:setPrBotEnabled',
   settingsGetProjectScope: 'settings:getProjectScope',
@@ -1828,6 +1850,10 @@ export interface DrillerApi {
   getEditorPreference: () => Promise<EditorPreference>;
   /** Sets the external editor preference choice. */
   setEditorPreference: (value: EditorPreference) => Promise<void>;
+  /** W-047: the JetBrains IDEs installed on this machine, and the one chosen. */
+  getJetBrainsProducts: () => Promise<JetBrainsProducts>;
+  /** W-047: chooses the JetBrains IDE files open in, by its scheme; an unknown scheme is ignored. */
+  setJetBrainsProduct: (scheme: string) => Promise<void>;
   /**
    * Fetches the current PR-bot opt-in config for one project (Story 2.3,
    * Phase 1) — driller's first per-project settings read. Returns

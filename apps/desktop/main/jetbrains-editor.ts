@@ -70,3 +70,13 @@ export function jetbrainsOpenUrl(
     installed.find((product) => product.scheme === preferred)?.scheme ?? installed[0]?.scheme ?? 'idea';
   return `${scheme}://open?file=${encodedPath}&line=${line}`;
 }
+
+/**
+ * A JetBrains choice that crossed the contextBridge or was read back from
+ * the hand-editable settings file: one of `JETBRAINS_SCHEMES`, else `null`
+ * (none chosen) — never an arbitrary string that would end up as the
+ * scheme of a URL handed to the OS.
+ */
+export function coerceJetBrainsProduct(value: unknown): string | null {
+  return typeof value === 'string' && (JETBRAINS_SCHEMES as readonly string[]).includes(value) ? value : null;
+}

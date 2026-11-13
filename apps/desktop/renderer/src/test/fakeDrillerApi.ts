@@ -140,6 +140,8 @@ export function createFakeDrillerApi(initialStubs: DrillerStubs = {}): FakeDrill
     clearCloudApiKey: method('clearCloudApiKey'),
     getEditorPreference: method('getEditorPreference'),
     setEditorPreference: method('setEditorPreference'),
+    getJetBrainsProducts: method('getJetBrainsProducts'),
+    setJetBrainsProduct: method('setJetBrainsProduct'),
     getPrBotConfig: method('getPrBotConfig'),
     setPrBotEnabled: method('setPrBotEnabled'),
     getProjectScope: method('getProjectScope'),

@@ -35,6 +35,7 @@ import {
   type DiffScopeCarryResult,
   type DiffScopeResult,
   type EditorPreference,
+  type JetBrainsProducts,
   type EntryCandidatesResult,
   type EntryPinUpdateResult,
   type GitDetectionResult,
@@ -95,7 +96,7 @@ import {
 import { appendDiagnosticLogEntry } from './diagnostic-log';
 import { isHardwareAdvisoryPost, toRelayableHardwareAdvisory } from './hardware-advisory';
 import { saveActiveBackend } from './backend-switch-save';
-import { getEditorPreference, setEditorPreference } from './editor-settings';
+import { getEditorPreference, getJetBrainsProduct, setEditorPreference, setJetBrainsProduct } from './editor-settings';
 import { detectGitRepo } from './git-detect';
 import {
   buildBackendSwitchedRequest,
@@ -1775,10 +1776,11 @@ async function requestOpenInEditor(
     if (preference === 'jetbrains') {
       const encodedPath = encodePathForEditorUri(resolved.absolutePath);
       // W-047: the scheme of the JetBrains IDE actually installed (looked up
-      // per open, so an IDE installed or removed mid-session is seen),
-      // `idea://` when none can be detected.
+      // per open, so an IDE installed or removed mid-session is seen) — the
+      // one chosen in Settings when it still is — `idea://` when none can be
+      // detected.
       const installed = installedJetBrainsProducts((url) => app.getApplicationNameForProtocol(url));
-      await shell.openExternal(jetbrainsOpenUrl(installed, encodedPath, startLine));
+      await shell.openExternal(jetbrainsOpenUrl(installed, encodedPath, startLine, getJetBrainsProduct() ?? undefined));
       return { status: 'ok' };
     }
     // 'system-default': the OS's generic file-open mechanism, no line-jump.
@@ -2116,6 +2118,20 @@ function registerIpcHandlers(): void {
       return;
     }
     setEditorPreference(value);
+  });
+
+  // W-047: the JetBrains IDEs installed here (detected fresh on each read)
+  // and the one chosen among them. `setJetBrainsProduct` ignores anything
+  // that is not a known JetBrains scheme.
+  ipcMain.handle(
+    IpcChannels.settingsGetJetBrainsProducts,
+    (): JetBrainsProducts => ({
+      installed: installedJetBrainsProducts((url) => app.getApplicationNameForProtocol(url)),
+      chosen: getJetBrainsProduct(),
+    }),
+  );
+  ipcMain.handle(IpcChannels.settingsSetJetBrainsProduct, (_event, value: unknown): void => {
+    setJetBrainsProduct(value);
   });
 
   // -------------------------------------------------------------------------

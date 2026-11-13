@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { installedJetBrainsProducts, jetbrainsOpenUrl } from './jetbrains-editor';
+import { coerceJetBrainsProduct, installedJetBrainsProducts, jetbrainsOpenUrl } from './jetbrains-editor';
 
 /** A machine with exactly these apps registered for their schemes. */
 function machineWith(handlers: Record<string, string>): (url: string) => string {
@@ -66,5 +66,17 @@ describe('W-047: the JetBrains IDE that opens a file', () => {
       return url === 'phpstorm://' ? 'PhpStorm' : '';
     });
     assert.deepEqual(installed, [{ scheme: 'phpstorm', name: 'PhpStorm' }]);
+  });
+});
+
+describe('W-047: a saved JetBrains choice', () => {
+  it('keeps a known JetBrains scheme', () => {
+    assert.equal(coerceJetBrainsProduct('webstorm'), 'webstorm');
+  });
+
+  it('never lets anything else through to become the scheme of an opened URL', () => {
+    for (const value of ['javascript', 'file', 'WEBSTORM', 'webstorm://', '', null, undefined, 42, { scheme: 'idea' }]) {
+      assert.equal(coerceJetBrainsProduct(value), null, `rejects ${JSON.stringify(value)}`);
+    }
   });
 });
