@@ -591,12 +591,15 @@ export interface JetBrainsProductChoiceProps {
  * what will open. Hookless.
  */
 export function JetBrainsProductChoice({ products, error, onChange }: JetBrainsProductChoiceProps) {
-  let body = null;
+  // A plain sentence is a hint, which carries its own indent; the picker
+  // and an error sit in the indented block, as the backend group's do.
+  let hint = null;
+  let picker = null;
   if (products !== null) {
     const { installed, chosen } = products;
     if (installed.length > 1) {
       const value = installed.some((product) => product.scheme === chosen) ? chosen! : installed[0]!.scheme;
-      body = (
+      picker = (
         <div className="settings-panel__field">
           <label className="settings-panel__field-label">
             <span className="settings-panel__field-text">JetBrains IDE</span>
@@ -611,27 +614,29 @@ export function JetBrainsProductChoice({ products, error, onChange }: JetBrainsP
         </div>
       );
     } else if (installed.length === 1) {
-      body = <p className="settings-panel__hint">{`Opens in ${installed[0]!.name}.`}</p>;
+      hint = <p className="settings-panel__hint">{`Opens in ${installed[0]!.name}.`}</p>;
     } else {
-      body = (
+      hint = (
         <p className="settings-panel__hint">
           No JetBrains IDE was detected; driller will try IntelliJ IDEA.
         </p>
       );
     }
   }
-  if (body === null && error === null) {
-    return null;
-  }
   return (
-    <div className="settings-panel__indent">
-      {body}
-      {error !== null && (
-        <ActionableNotice tone="error" role="alert">
-          {error}
-        </ActionableNotice>
+    <>
+      {hint}
+      {(picker !== null || error !== null) && (
+        <div className="settings-panel__indent">
+          {picker}
+          {error !== null && (
+            <ActionableNotice tone="error" role="alert">
+              {error}
+            </ActionableNotice>
+          )}
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
