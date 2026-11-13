@@ -128,6 +128,7 @@ export function createFakeDrillerApi(initialStubs: DrillerStubs = {}): FakeDrill
     onSummaryProgress: event('onSummaryProgress'),
     onLlmJudgmentProgress: event('onLlmJudgmentProgress'),
     onStalenessProgress: event('onStalenessProgress'),
+    onCloudKeyRejected: event('onCloudKeyRejected'),
     onHardwareAdvisory: event('onHardwareAdvisory'),
     onMcpServerStatus: event('onMcpServerStatus'),
     onMenuOpenFolder: event('onMenuOpenFolder'),

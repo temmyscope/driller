@@ -215,6 +215,15 @@ async function callCloud(
  * user had just taken away. With the signal it is cut instead. Optional, so a
  * caller with no run to tie it to behaves exactly as before.
  */
+/**
+ * W-037: whether `error` is Anthropic refusing the key itself (HTTP 401,
+ * `AuthenticationError`) — an invalid, revoked or expired key — as opposed
+ * to any other failure of one request.
+ */
+export function isCloudAuthenticationError(error: unknown): boolean {
+  return error instanceof Anthropic.AuthenticationError;
+}
+
 export function createCloudSummarizer(apiKey: string, signal?: AbortSignal): SummarizeFn {
   const client = new Anthropic({ apiKey, maxRetries: CLOUD_MAX_RETRIES });
   // See this module's doc comment — tripped on the first classified

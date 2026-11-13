@@ -71,6 +71,7 @@ import {
   type RegenerateNodeResult,
   type SetCloudApiKeyResult,
   type StalenessProgressMessage,
+  type CloudKeyRejectedMessage,
   type SummaryProgressMessage,
 } from '@driller/ipc-contracts';
 import {
@@ -603,6 +604,21 @@ function isSummaryProgressMessage(message: unknown): message is SummaryProgressM
   return (message as { type?: unknown }).type === 'graphService:summaryProgress';
 }
 
+/** W-037: relays a rejected-cloud-key report to the renderer, same guard as `sendStalenessProgress`. */
+function sendCloudKeyRejected(message: CloudKeyRejectedMessage): void {
+  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send(IpcChannels.cloudKeyRejected, message);
+  }
+}
+
+/** True for a `graphService:cloudKeyRejected` post (W-037), by `type`, same convention as the progress streams. */
+function isCloudKeyRejectedMessage(message: unknown): message is CloudKeyRejectedMessage {
+  if (typeof message !== 'object' || message === null) {
+    return false;
+  }
+  return (message as { type?: unknown }).type === 'graphService:cloudKeyRejected';
+}
+
 /**
  * True for a `graphService:stalenessProgress` post (W-005) — distinguished
  * from the other message shapes on this same `parentPort` channel by `type`,
@@ -965,6 +981,10 @@ function spawnGraphService(): void {
       }
       if (isStalenessProgressMessage(message)) {
         sendStalenessProgress(message);
+        return;
+      }
+      if (isCloudKeyRejectedMessage(message)) {
+        sendCloudKeyRejected(message);
         return;
       }
       // W-114: an advisory whose `reason` this build cannot word is dropped

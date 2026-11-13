@@ -443,6 +443,8 @@ export function App() {
   // loaded map is refetched through P0-3's `dataVersion` path so the human
   // sees the cleared (`pending`) state, same as `lookup_node`.
   const handleBackendSwitched = useCallback(() => {
+    // W-037: a new key or backend — the rejection was about the old one.
+    setCloudKeyRejectedFor(null);
     commitSessionMap(applyBackendSwitchedToSessionMap(sessionMapRef.current));
     // P5-c review round 1: the model badge follows the backend at once
     // (hidden under Cloud), not only when Settings closes.
@@ -506,6 +508,18 @@ export function App() {
   useEffect(() => {
     const unsubscribe = window.driller.onMcpServerStatus((message) => {
       setMcpServerStatus(message);
+    });
+    return unsubscribe;
+  }, []);
+
+  // W-037: the project a run was refused for because Anthropic rejected the
+  // saved cloud key — `null` when none was. Cleared when Settings reports a
+  // backend or key change (`handleBackendSwitched`); the next run reports
+  // again if the new key is refused too.
+  const [cloudKeyRejectedFor, setCloudKeyRejectedFor] = useState<string | null>(null);
+  useEffect(() => {
+    const unsubscribe = window.driller.onCloudKeyRejected((message) => {
+      setCloudKeyRejectedFor(message.path);
     });
     return unsubscribe;
   }, []);
@@ -981,7 +995,10 @@ export function App() {
   // has no key to generate with, regardless of whether local happens to be
   // usable (Boundaries & Constraints: cloud being selected means the user
   // wants cloud, not a silent local fallback).
-  const cloudSelectedNoKey = backendConfig?.activeBackend === 'cloud' && !hasCloudKey;
+  // W-037: a saved key Anthropic rejected is no working key either — the
+  // flag keeps its older name. Only this project's report counts.
+  const cloudKeyRejected = cloudKeyRejectedFor !== null && cloudKeyRejectedFor === currentProjectPath;
+  const cloudSelectedNoKey = backendConfig?.activeBackend === 'cloud' && (!hasCloudKey || cloudKeyRejected);
   // "the local model is unavailable" (the flag keeps its older name) — the
   // backend that would summarize can't: Local is what's selected (or no
   // config was read) and its model failed. W-034: whether a cloud key is
@@ -1375,6 +1392,12 @@ export function App() {
             <span aria-hidden="true">☁</span> {formatHardwareAdvisory(reason)}
           </p>
         ))}
+        {/* W-037: the same always-mounted cloud-backend notice region. */}
+        {cloudKeyRejected && backendConfig?.activeBackend === 'cloud' && (
+          <p className="hardware-advisory__notice">
+            <span aria-hidden="true">☁</span> Anthropic rejected the saved Cloud API key — replace it in Settings.
+          </p>
+        )}
       </footer>
 
       {/* Story 2.3 (Phase 4): the PR-bot "tool not found" Actionable Notice

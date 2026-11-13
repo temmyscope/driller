@@ -169,6 +169,7 @@ import type {
   GraphServiceStatusMessage,
   HardwareAdvisoryMessage,
   HardwareAdvisoryReason,
+  CloudKeyRejectedMessage,
   LlmJudgmentProgressMessage,
   McpServerStatusMessage,
   ModelStatusMessage,
@@ -183,7 +184,7 @@ import type {
 // without adding a runtime dependency on the `electron` package.
 import type {} from 'electron';
 import { backendSwitchKind, nextBackendConfig, type BackendConfigState } from './backend-switch';
-import { CLOUD_SUMMARY_MODEL, createCloudSummarizer } from './cloud-summary-generator';
+import { CLOUD_SUMMARY_MODEL, createCloudSummarizer, isCloudAuthenticationError } from './cloud-summary-generator';
 import { CODERABBIT_SOURCE_TOOL, runCodeRabbitIngestion } from './coderabbit-adapter';
 import { computeDiffScope, decideDiffScopeCarry, readHeadCommit, resolveGitToplevel } from './git-diff-scope';
 import { assessHeadDrift, autoReindexHeadAfterSuccess, headDriftErrorMessage, REINDEX_REQUEST_GRACE_MS } from './head-drift';
@@ -1171,6 +1172,41 @@ function postStalenessProgress(message: StalenessProgressMessage): void {
  */
 function postLlmJudgmentProgress(message: LlmJudgmentProgressMessage): void {
   process.parentPort?.postMessage(message);
+}
+
+/**
+ * W-037: the run (by generation id) a rejected cloud key was already
+ * reported for — once per run, however many of its Nodes fail.
+ */
+let cloudKeyRejectedReportedFor: number | null = null;
+
+/**
+ * W-037: `step` (a cloud summarizer or judge for one run) reporting Anthropic
+ * rejecting the key as `graphService:cloudKeyRejected` for `projectRoot` —
+ * once per run, and only while that run is still the current one. The
+ * failure itself still propagates, exactly as before.
+ */
+function reportingKeyRejection<Args extends unknown[], Result>(
+  step: (...args: Args) => Promise<Result>,
+  generationId: number,
+  projectRoot: string,
+): (...args: Args) => Promise<Result> {
+  return async (...args) => {
+    try {
+      return await step(...args);
+    } catch (error) {
+      if (
+        isCloudAuthenticationError(error) &&
+        generationId === activeSummaryGenerationId &&
+        cloudKeyRejectedReportedFor !== generationId
+      ) {
+        cloudKeyRejectedReportedFor = generationId;
+        const message: CloudKeyRejectedMessage = { type: 'graphService:cloudKeyRejected', path: projectRoot, at: now() };
+        process.parentPort?.postMessage(message);
+      }
+      throw error;
+    }
+  };
 }
 
 /**
@@ -3561,6 +3597,9 @@ async function startSummaryGenerationForProject(
         return;
       }
       summarize = createCloudSummarizer(backendConfig.cloudApiKey, generationAbort.signal);
+      if (projectRoot) {
+        summarize = reportingKeyRejection(summarize, generationId, projectRoot);
+      }
       modelName = CLOUD_SUMMARY_MODEL;
     } else {
       // P5-c review round 1: joins an attempt in flight, never starts one —
@@ -3675,6 +3714,9 @@ async function startJudgmentGenerationForProject(nodes: CodeMapNode[]): Promise<
         return;
       }
       judge = createCloudJudge(backendConfig.cloudApiKey, generationAbort.signal);
+      if (projectRoot) {
+        judge = reportingKeyRejection(judge, generationId, projectRoot);
+      }
       // Review round (patch): was `CLOUD_SUMMARY_MODEL` — the wrong constant
       // (harmless today, since both name the same model, but `judgment-
       // generator.ts` has its own `CLOUD_JUDGMENT_MODEL` for exactly this

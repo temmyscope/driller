@@ -1517,7 +1517,7 @@ export function NodeDetailBody({
         )}
         {node.summaryStatus === 'pending' && cloudSelectedNoKey && (
           <p className="code-map__node-summary code-map__node-summary--notice" role="status">
-            <span aria-hidden="true">☁</span> Cloud is selected but no API key is set — add one in Settings.
+            <span aria-hidden="true">☁</span> Cloud is selected but has no working API key — add or replace it in Settings.
           </p>
         )}
         {node.summaryStatus === 'pending' && !cloudSelectedNoKey && noSummaryBackendAvailable && (

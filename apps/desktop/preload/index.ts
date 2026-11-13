@@ -12,6 +12,7 @@ import {
   IpcChannels,
   type BackendConfig,
   type ClearCloudApiKeyResult,
+  type CloudKeyRejectedMessage,
   type BlastRadiusExpansionResult,
   type EntryCandidatesResult,
   type EntryPinUpdateResult,
@@ -124,6 +125,15 @@ const drillerApi: DrillerApi = {
     ipcRenderer.on(IpcChannels.stalenessProgress, listener);
     return () => {
       ipcRenderer.removeListener(IpcChannels.stalenessProgress, listener);
+    };
+  },
+
+  // W-037: the cloud key was rejected during a run, same one-line subscription shape.
+  onCloudKeyRejected: (callback: (message: CloudKeyRejectedMessage) => void) => {
+    const listener = (_event: IpcRendererEvent, message: CloudKeyRejectedMessage) => callback(message);
+    ipcRenderer.on(IpcChannels.cloudKeyRejected, listener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.cloudKeyRejected, listener);
     };
   },
 

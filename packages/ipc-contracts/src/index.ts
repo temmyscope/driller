@@ -800,6 +800,19 @@ export interface StalenessProgressMessage {
   updated: StalenessProgressUpdate[];
 }
 
+/**
+ * W-037: Anthropic rejected the stored cloud key (an `AuthenticationError`)
+ * during this project's summary or judgment run — posted once per run. A
+ * rejected key fails every Node, so without this the map read "Summary
+ * pending…" forever: the "no key" notice needs the key to be absent.
+ */
+export interface CloudKeyRejectedMessage {
+  type: 'graphService:cloudKeyRejected';
+  /** Absolute, OS-native path of the project whose run was refused. */
+  path: string;
+  at: string;
+}
+
 // ---------------------------------------------------------------------------
 // Story 1.5 (Phase 3): hardware-adequacy advisory (Intent, Boundaries &
 // Constraints).
@@ -1644,6 +1657,7 @@ export const IpcChannels = {
   summaryProgress: 'summary:progress',
   llmJudgmentProgress: 'llmJudgment:progress',
   stalenessProgress: 'staleness:progress',
+  cloudKeyRejected: 'cloudKey:rejected',
   hardwareAdvisory: 'hardware:advisory',
   mcpServerStatus: 'mcp:status',
   settingsGetBackendConfig: 'settings:getBackendConfig',
@@ -1757,6 +1771,8 @@ export interface DrillerApi {
    * function.
    */
   onStalenessProgress: (callback: (message: StalenessProgressMessage) => void) => () => void;
+  /** W-037: subscribes to the Graph Service's report that the cloud key was rejected. Returns an unsubscribe function. */
+  onCloudKeyRejected: (callback: (message: CloudKeyRejectedMessage) => void) => () => void;
   /**
    * Subscribes to the hardware-adequacy advisory stream (Story 1.5 Phase 3)
    * — a non-blocking, informational-only nudge toward the cloud path
