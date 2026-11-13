@@ -3248,7 +3248,7 @@ export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data
       )}
       {summaryStatus === 'pending' && !cloudSelectedNoKey && noSummaryBackendAvailable && (
         <p className="code-map__node-summary code-map__node-summary--notice" role="status">
-          <span aria-hidden="true">⚠</span> No summary backend is available — check Settings.
+          <span aria-hidden="true">⚠</span> The local model is unavailable — check Settings.
         </p>
       )}
       {summaryStatus === 'pending' && !cloudSelectedNoKey && !noSummaryBackendAvailable && (

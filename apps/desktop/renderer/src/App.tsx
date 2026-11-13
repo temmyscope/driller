@@ -982,12 +982,16 @@ export function App() {
   // usable (Boundaries & Constraints: cloud being selected means the user
   // wants cloud, not a silent local fallback).
   const cloudSelectedNoKey = backendConfig?.activeBackend === 'cloud' && !hasCloudKey;
-  // "no summary backend available" — neither backend can produce anything at
-  // all (local unusable AND no cloud key to fall back to), independent of
-  // which one is currently selected. The more specific `cloudSelectedNoKey`
-  // takes priority when both technically apply (UX-DR17) — resolved here,
-  // once, rather than leaving CodeMap to re-derive the same priority rule.
-  const noSummaryBackendAvailable = !cloudSelectedNoKey && localUnusable && !hasCloudKey;
+  // "the local model is unavailable" (the flag keeps its older name) — the
+  // backend that would summarize can't: Local is what's selected (or no
+  // config was read) and its model failed. W-034: whether a cloud key is
+  // saved doesn't matter — the Graph Service never falls back to Cloud on its
+  // own, so with a key saved this used to read "Summary pending…" forever.
+  // With Cloud selected, Local's state is irrelevant. The more specific
+  // `cloudSelectedNoKey` takes priority when both apply (UX-DR17) — resolved
+  // here, once, rather than leaving CodeMap to re-derive the same rule.
+  const noSummaryBackendAvailable =
+    !cloudSelectedNoKey && localUnusable && backendConfig?.activeBackend !== 'cloud';
 
   // P3-10: the clock the footer's "synced …" age is measured against.
   // Re-read in a layout effect the moment PR Review starts showing a sync
