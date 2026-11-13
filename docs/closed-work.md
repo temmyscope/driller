@@ -125,6 +125,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-13
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-012` | PR Review silently read 0 changed Nodes when the opened folder was a subfolder of its git repository: git named changed files from the repository root (`app/src/x.ts`), the Nodes from the opened folder (`src/x.ts`), and the match is exact-string — so UJ-1 could not be walked in a monorepo layout, and nothing said why. | ✅ | `computeDiffScope` passes `--relative` to both of its diffs (the changed-file list and the `-U0` changed-line ranges), so git names files from the project root and leaves out every file outside it; at the repository root it changes nothing. A branch that changed only files outside the project now reads as no changes rather than as a list nothing on the map matches. Two tests against a real repository opened at its `app/` subfolder; removing either flag fails one. |
+
 ## Closed 2026-11-12
 
 | Was | What it was | | Closed by |

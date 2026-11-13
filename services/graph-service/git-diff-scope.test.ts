@@ -183,6 +183,74 @@ describe('parseChangedLines', () => {
       }
     },
   );
+
+  describe('W-012: a project opened at a subfolder of its repository', () => {
+    // A monorepo: the project is `app/`, a sibling `other/` is outside it.
+    // Nodes carry paths relative to the opened folder (`src/x.ts`), so the
+    // diff must name files the same way, and must not name `other/` at all.
+    const withMonorepo = async (
+      t: { skip: (reason: string) => void },
+      featureEdits: (repo: string) => void,
+      check: (project: string) => Promise<void>,
+    ) => {
+      if (spawnSync('git', ['--version']).status !== 0) {
+        t.skip('git is not installed.');
+        return;
+      }
+      const repo = mkdtempSync(path.join(os.tmpdir(), 'driller-subfolder-'));
+      try {
+        const git = (...args: string[]) =>
+          execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+            cwd: repo,
+            stdio: 'pipe',
+          });
+        mkdirSync(path.join(repo, 'app', 'src'), { recursive: true });
+        mkdirSync(path.join(repo, 'other'), { recursive: true });
+        writeFileSync(path.join(repo, 'app', 'src', 'x.ts'), 'a\nb\nc\n');
+        writeFileSync(path.join(repo, 'other', 'y.ts'), 'q\n');
+        git('init', '-q', '-b', 'main');
+        git('add', '.');
+        git('commit', '-q', '-m', 'base');
+        git('checkout', '-q', '-b', 'feature');
+        featureEdits(repo);
+        git('add', '.');
+        git('commit', '-q', '-m', 'feature');
+        await check(path.join(repo, 'app'));
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
+      }
+    };
+
+    it('names a changed file and its changed lines by their path inside the project', { timeout: 30_000 }, async (t) => {
+      await withMonorepo(
+        t,
+        (repo) => {
+          writeFileSync(path.join(repo, 'app', 'src', 'x.ts'), 'a\nB\nc\n');
+          writeFileSync(path.join(repo, 'other', 'y.ts'), 'Q\n');
+        },
+        async (project) => {
+          const result = await computeDiffScope(project, 'main');
+          assert.equal(result.status, 'resolved');
+          assert.deepEqual(result.status === 'resolved' ? [result.changedFiles, result.changedLines] : undefined, [
+            ['src/x.ts'],
+            { 'src/x.ts': [{ start: 2, end: 2 }] },
+          ]);
+        },
+      );
+    });
+
+    it('reads a branch that changed only files outside the project as no changes', { timeout: 30_000 }, async (t) => {
+      await withMonorepo(
+        t,
+        (repo) => {
+          writeFileSync(path.join(repo, 'other', 'y.ts'), 'Q\n');
+        },
+        async (project) => {
+          assert.deepEqual(await computeDiffScope(project, 'main'), { status: 'no-changes' });
+        },
+      );
+    });
+  });
 });
 
 describe('P5-a: readHeadCommit', { skip: spawnSync('git', ['--version']).status !== 0 && 'git is not installed' }, () => {

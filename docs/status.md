@@ -76,9 +76,10 @@ section says what it means for the build, not what to do about it.
   `W-002`) are both patched in place as they arrive. Winston's original
   item — "generation-checked across every operation *and every outgoing UI
   result, renderer included*" — is met.
-- **PR Review reads 0 changed Nodes for a subfolder of its git repository**
-  (`W-012`) — silently, which makes UJ-1 unwalkable for that layout. Founder
-  accepted root-level diffing for now and asked that it be tracked.
+- ~~**PR Review reads 0 changed Nodes for a subfolder of its git repository.**~~
+  **Closed 2026-11-13** (`W-012`): the diff now names files from the opened
+  folder, so a project opened inside a monorepo diffs like one at its root.
+  No P1 remains open.
 - **The only overview driller offers cannot be read at fit** (`W-023`), and half
   the edge-crossing win is unrealized with no way back to it from the stable
   version (`W-025`).

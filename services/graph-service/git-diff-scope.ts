@@ -263,10 +263,16 @@ export async function computeDiffScope(
   // any path containing non-ASCII or other "unusual" characters in
   // `--name-only` output — without disabling it, such a path would never
   // exact-string-match `node.file` in `findChangedNodeIds`, silently
-  // excluding that Node from the diff-scoped result.
+  // excluding that Node from the diff-scoped result. `--relative` (W-012):
+  // a project opened at a SUBFOLDER of its repository has Nodes whose
+  // `file` is relative to that folder, while git names files from the
+  // repository root (`app/src/x.ts` for a Node's `src/x.ts`), so nothing
+  // ever matched. `--relative` names them from `cwd` (the project root) and
+  // leaves out every file outside it; at the repository root it changes
+  // nothing.
   const diffResult = await runSafeSubprocess(
     'git',
-    ['-c', 'core.quotePath=false', 'diff', '--name-only', resolvedBaseRef, 'HEAD'],
+    ['-c', 'core.quotePath=false', 'diff', '--relative', '--name-only', resolvedBaseRef, 'HEAD'],
     { cwd: projectRoot, timeoutMs: GIT_SUBPROCESS_TIMEOUT_MS },
   );
   if (!('stdout' in diffResult)) {
@@ -290,6 +296,7 @@ export async function computeDiffScope(
   // `-U0` so each hunk header is exactly the changed lines. Explicit
   // prefixes and no external diff/color, so a user's `diff.noprefix`/
   // `diff.external`/`color.ui` config can't change the shape parsed.
+  // `--relative` names files the way the changed-file list above does.
   // Best-effort: a failure leaves `changedLines` out.
   const hunksResult = await runSafeSubprocess(
     'git',
@@ -297,6 +304,7 @@ export async function computeDiffScope(
       '-c',
       'core.quotePath=false',
       'diff',
+      '--relative',
       '--no-color',
       '--no-ext-diff',
       '--unified=0',
