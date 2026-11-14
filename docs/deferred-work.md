@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**145 open items**, last reconciled against the code on 2026-11-09.
+**144 open items**, last reconciled against the code on 2026-11-09.
 
 ## How this is prioritized
 
@@ -69,7 +69,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-006** | `handleGetCodeMapRequest` posts its reply after the fetch `await` without re-checking the active project, so a project switch racing an in-flight fetch can post a map for a project that is no longer open. Main drops a reply only on a section mismatch, never a project one. *(was 1-7d)* | P2 · 1·2·1 | S | `services/graph-service/index.ts:2144-2146` |
 | **W-007** | `captureSourceBaseline` re-reads the source independently from `summarize()`'s own internal read rather than reusing the exact text fed to the model, so in a narrow window (wider for cloud generation given multi-second/minute API… *(was 1-8p1a)* | P3 · 0·1·1 | S | `services/graph-service/summary-generator.ts:473` |
 | **W-008** | Inside `captureSourceBaseline`, `stat()` and the source re-read run concurrently (`Promise.all`), so `sourceMtimeMs`/`sourceSize` and `sourceHash` aren't guaranteed to describe the exact same instant of the file if it changes between… *(was 1-8p1b)* | P3 · 0·1·1 | S | `services/graph-service/summary-generator.ts:473` |
 | **W-009** | `detectStaleness` and `generateSummaries`/`captureSourceBaseline` are two independent fire-and-forget passes that can read/write the same `NodeRecord`s concurrently — `detectStaleness` could compare against a `summary` baseline that… *(was 1-8p2a)* | P3 · 0·1·1 | S | `services/graph-service/index.ts:432` |
@@ -334,7 +333,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 1 | `W-001` |
 | **P1** | 0 | — |
-| **P2** | 36 | `W-006`, `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-050`, `W-058`, `W-059`, `W-060`, `W-061`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-082`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
+| **P2** | 35 | `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-050`, `W-058`, `W-059`, `W-060`, `W-061`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-082`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
 | **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 19 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-164`, `W-165`, `W-166` |

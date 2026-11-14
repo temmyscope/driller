@@ -509,7 +509,14 @@ describe('P4-4 phase 1a: activeRawCodeMap', () => {
       } finally {
         gate.release();
       }
-      await waitFor(() => posted.slice(from).find((message) => message.type === 'graphService:codeMap'), 'the stale fetch to land');
+      // W-006: after a switch to another project the stale fetch is answered
+      // with an error, never the map; after a re-index of the same project it
+      // still lands as the map.
+      const landed = await waitFor(
+        () => posted.slice(from).find((message) => message.type === 'graphService:codeMap' || message.type === 'graphService:codeMapError'),
+        'the stale fetch to land',
+      );
+      assert.equal(landed.type, target === 'another project' ? 'graphService:codeMapError' : 'graphService:codeMap');
       await new Promise((resolve) => setTimeout(resolve, 10));
       assert.equal(storedRaw(), undefined, 'the stale fetch is never stored');
       assert.equal(activeRaw(), null, 'the stale fetch is not the raw map');

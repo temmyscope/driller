@@ -337,15 +337,28 @@ describe('P4-7c review round 1: a stale fetch landing after an index', () => {
       } finally {
         gate.release();
       }
-      await waitFor(() => posted.slice(from).find((m) => m.type === 'graphService:codeMap'), 'the stale fetch to land');
+      // W-006: after a switch to another project the stale fetch is answered
+      // with an error (and nothing of it cached); after a re-index of the same
+      // project it still lands as the map.
+      const landed = await waitFor(
+        () => posted.slice(from).find((m) => m.type === 'graphService:codeMap' || m.type === 'graphService:codeMapError'),
+        'the stale fetch to land',
+      );
+      assert.equal(landed.type, target === 'another project' ? 'graphService:codeMapError' : 'graphService:codeMap');
       await new Promise((resolve) => setTimeout(resolve, 10));
-      // The stale fetch's Nodes are cached, but no current raw cache stamps them.
+      // No current raw cache stamps whatever Nodes are cached. After a switch
+      // (W-006) nothing of the stale fetch is cached at all, so the new
+      // project reads as not yet indexed — its own map has not been fetched.
       assert.equal(module.getActiveRawCodeMap(), null);
+      const expected =
+        target === 'another project'
+          ? { status: 'error', message: 'No project has finished indexing yet.' }
+          : { ...module.MAP_REFRESHING_RESULT };
       for (const section of [undefined, 'api']) {
-        assert.deepEqual(module.computeEntryCandidatesResult(indexed, section), { ...module.MAP_REFRESHING_RESULT }, `${target} / ${section}`);
+        assert.deepEqual(module.computeEntryCandidatesResult(indexed, section), expected, `${target} / ${section}`);
       }
-      assert.deepEqual((await viaIpc(indexed)).result, { ...module.MAP_REFRESHING_RESULT });
-      assert.deepEqual(JSON.parse(await viaMcp({ projectPath: indexed })), { ...module.MAP_REFRESHING_RESULT });
+      assert.deepEqual((await viaIpc(indexed)).result, expected);
+      assert.deepEqual(JSON.parse(await viaMcp({ projectPath: indexed })), expected);
       assert.equal(module.peekEntryCandidatesMemoForTests().whole, undefined, 'never memoized');
       // The next index and fetch of the project are listed again.
       await index(PROJECT);

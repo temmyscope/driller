@@ -2243,7 +2243,20 @@ async function handleGetCodeMapRequest(section?: string, force = false): Promise
     // P5-b (founder decision 2.1): the raw fetch this reply is built from —
     // the raw cache when it is current and was built under the live scope,
     // otherwise a fresh CBM fetch with its LCOV load (today's path).
+    const requestedProjectPath = activeProjectPath;
     const resolved = await resolveRawForRequest(activeProject, activeProjectPath, force);
+    // W-006: another project was opened while this fetch ran. Its map is
+    // never posted (main shares an in-flight whole-map request with any later
+    // one, so the new project's request could be answered with it), cached,
+    // or generated over — an explicit error settles the request instead.
+    if (activeProjectPath !== requestedProjectPath) {
+      postCodeMapMessage({
+        type: 'graphService:codeMapError',
+        message: 'The project changed while its map was loading; that map was discarded.',
+        section: section ?? null,
+      });
+      return;
+    }
     servedFrom = resolved.cached ? resolved.source : undefined;
     const whole = postCodeMapReply(resolved.raw, resolved.appliedScope, section);
     if (resolved.cached) {
