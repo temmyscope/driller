@@ -13,6 +13,8 @@ export interface HeadMoveNotice {
   /** `reindexing` while it runs; `reindexed` / `failed` once it ended (cleared on the next user action). */
   phase: 'reindexing' | 'reindexed' | 'failed';
   text: string;
+  /** W-059: the move it is about, so the shown phase can follow the map (`shownHeadMoveNotice`). */
+  move: HeadMove;
 }
 
 const moved = ({ indexedHead, currentHead }: HeadMove): string =>
@@ -42,7 +44,7 @@ export function nextHeadMoveNotice(current: HeadMoveNotice | null, status: Graph
     const move = status.headMoved;
     if (move !== undefined) {
       const phase = status.state === 'indexing' ? 'reindexing' : status.state === 'indexed' ? 'reindexed' : 'failed';
-      return { phase, text: headMoveNoticeText(phase, move) };
+      return { phase, text: headMoveNoticeText(phase, move), move };
     }
     if (status.state !== 'error') {
       return null;
@@ -59,3 +61,16 @@ export function nextHeadMoveNotice(current: HeadMoveNotice | null, status: Graph
 /** Whether the next user action clears it (only once the re-index has ended). */
 export const headMoveNoticeClearsOnUserAction = (notice: HeadMoveNotice | null): boolean =>
   notice !== null && notice.phase !== 'reindexing';
+
+/**
+ * W-059: the notice as shown. `indexed` arrives before the refetched map
+ * lands, and until it does Compute is disabled (W-004: the session stays
+ * `refreshing`) — so a `reindexed` notice reads as still re-indexing while
+ * `mapLags`, rather than telling the user to compute a diff they cannot yet.
+ */
+export function shownHeadMoveNotice(notice: HeadMoveNotice | null, mapLags: boolean): HeadMoveNotice | null {
+  if (notice === null || notice.phase !== 'reindexed' || !mapLags) {
+    return notice;
+  }
+  return { phase: 'reindexing', text: headMoveNoticeText('reindexing', notice.move), move: notice.move };
+}

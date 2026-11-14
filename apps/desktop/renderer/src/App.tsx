@@ -11,7 +11,7 @@ import type {
   RecentProject,
 } from '@driller/ipc-contracts';
 import { ActionableNotice } from './ActionableNotice';
-import { headMoveNoticeClearsOnUserAction, nextHeadMoveNotice, type HeadMoveNotice } from './headMoveNotice';
+import { headMoveNoticeClearsOnUserAction, nextHeadMoveNotice, shownHeadMoveNotice, type HeadMoveNotice } from './headMoveNotice';
 import { formatElapsedMs, hasCoverageGap, statusLineText } from './statusLine';
 import {
   INITIAL_FRAME_MAP_STATE,
@@ -827,7 +827,12 @@ export function App() {
   // notice row on `pointerdown` moved everything below it up mid-press, so
   // the release landed on another element and the press never became a
   // click (live pass 2026-10-19: "Compute diff scope" did nothing).
-  const headMoveNoticeClears = headMoveNoticeClearsOnUserAction(headMoveNotice);
+  // W-004: whether the map on screen still lags the latest `indexed`.
+  const mapLagsIndex = mapShowsPreviousIndex(frameMapFor(frameMap, currentProjectPath), sessionMap.dataVersion);
+  // W-059: a "re-indexed; compute the diff again" notice waits for the map
+  // to catch up, as Compute does — and is not cleared while it waits.
+  const shownHeadMove = shownHeadMoveNotice(headMoveNotice, mapLagsIndex);
+  const headMoveNoticeClears = headMoveNoticeClearsOnUserAction(shownHeadMove);
   useEffect(() => {
     if (!headMoveNoticeClears) {
       return undefined;
@@ -962,11 +967,9 @@ export function App() {
     // notice up and Graph-Service-backed actions disabled, instead of
     // re-enabling them against a map the service itself would refuse to
     // answer about.
-    mapShowsPreviousIndex: mapShowsPreviousIndex(
-      frameMapFor(frameMap, currentProjectPath),
-      sessionMap.dataVersion,
-    ),
+    mapShowsPreviousIndex: mapLagsIndex,
   });
+
   // P0-3: the Graph Service / model footers belong to a project session. With
   // none current and none opening (e.g. just after Close), a path-less
   // `exited`/`error` would otherwise bring back a footer Retry that restarts
@@ -1258,9 +1261,9 @@ export function App() {
                 announces it. */}
             {notice?.kind === 'error' && <ActionableNotice tone="error">{notice.message}</ActionableNotice>}
             {/* P5-a review round 1: never a silent reset — why it re-indexed. */}
-            {headMoveNotice !== null && (
-              <ActionableNotice tone={headMoveNotice.phase === 'failed' ? 'warning' : headMoveNotice.phase === 'reindexing' ? 'progress' : 'info'}>
-                {headMoveNotice.text}
+            {shownHeadMove !== null && (
+              <ActionableNotice tone={shownHeadMove.phase === 'failed' ? 'warning' : shownHeadMove.phase === 'reindexing' ? 'progress' : 'info'}>
+                {shownHeadMove.text}
               </ActionableNotice>
             )}
           </div>

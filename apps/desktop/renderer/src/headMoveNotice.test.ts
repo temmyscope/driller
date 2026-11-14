@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 
 import type { GraphServiceStatusMessage, HeadMove } from '@driller/ipc-contracts';
 
-import { headMoveNoticeClearsOnUserAction, headMoveNoticeText, nextHeadMoveNotice, type HeadMoveNotice } from './headMoveNotice';
+import { headMoveNoticeClearsOnUserAction, headMoveNoticeText, nextHeadMoveNotice, shownHeadMoveNotice, type HeadMoveNotice } from './headMoveNotice';
 
 const MOVE: HeadMove = { indexedHead: 'abc1234'.padEnd(40, 'f'), currentHead: 'def5678'.padEnd(40, '0') };
 const P = '/p';
@@ -14,7 +14,7 @@ const indexed = (headMoved?: HeadMove): GraphServiceStatusMessage => ({
   state: 'indexed', path: P, at: AT, nodes: 1, edges: 0, elapsedMs: 1, ...(headMoved ? { headMoved } : {}),
 });
 const error = (headMoved?: HeadMove): GraphServiceStatusMessage => ({ state: 'error', at: AT, message: 'x', ...(headMoved ? { path: P, headMoved } : {}) });
-const notice = (phase: HeadMoveNotice['phase']): HeadMoveNotice => ({ phase, text: headMoveNoticeText(phase, MOVE) });
+const notice = (phase: HeadMoveNotice['phase']): HeadMoveNotice => ({ phase, text: headMoveNoticeText(phase, MOVE), move: MOVE });
 
 describe('headMoveNotice', () => {
   it('the three texts, with 7-character SHAs', () => {
@@ -47,5 +47,26 @@ describe('headMoveNotice', () => {
     assert.equal(headMoveNoticeClearsOnUserAction(notice('reindexing')), false);
     assert.equal(headMoveNoticeClearsOnUserAction(notice('reindexed')), true);
     assert.equal(headMoveNoticeClearsOnUserAction(notice('failed')), true);
+  });
+});
+
+// W-059: `indexed` arrives before the refetched map lands; until it does, Compute is disabled.
+describe('shownHeadMoveNotice (W-059)', () => {
+  it('a re-indexed notice reads as still re-indexing while the map lags, and is not cleared by a user action meanwhile', () => {
+    const shown = shownHeadMoveNotice(notice('reindexed'), true);
+    assert.deepEqual(shown, notice('reindexing'));
+    assert.equal(headMoveNoticeClearsOnUserAction(shown), false);
+  });
+
+  it('once the map has caught up, the founder’s re-indexed wording, unchanged', () => {
+    assert.deepEqual(shownHeadMoveNotice(notice('reindexed'), false), notice('reindexed'));
+  });
+
+  it('re-indexing, failed, and none are shown as they are', () => {
+    for (const lags of [true, false]) {
+      assert.deepEqual(shownHeadMoveNotice(notice('reindexing'), lags), notice('reindexing'));
+      assert.deepEqual(shownHeadMoveNotice(notice('failed'), lags), notice('failed'));
+      assert.equal(shownHeadMoveNotice(null, lags), null);
+    }
   });
 });
