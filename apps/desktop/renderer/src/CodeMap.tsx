@@ -293,6 +293,7 @@ import {
   type HeldReveal,
   type HistoryEntry,
   type HistoryMove,
+  historyWithoutMissingNodes,
   type NavigationHistory,
   type RevealHistoryEntry,
   type RevealStep,
@@ -6022,6 +6023,16 @@ export function CodeMap({
           setTypeDetail((current) => foldedTypeStateAfterRefresh(outcome, current, IDLE_TRACE).typeDetail);
           setPathTrace((current) => foldedTypeStateAfterRefresh(outcome, CLOSED_TYPE, current).pathTrace);
           setTypeGone(false);
+          // W-061: history and the edge-click anchor survive a refresh (P0-3),
+          // but never for a Node the re-index deleted — Back/Forward or an
+          // edge click would otherwise resolve to a Node no longer on the map.
+          {
+            const liveIds = new Set(outcome.nodes.map((node) => node.id));
+            setHistory((previous) => historyWithoutMissingNodes(previous, (id) => liveIds.has(id)));
+            if (focusedNodeIdRef.current !== null && !liveIds.has(focusedNodeIdRef.current)) {
+              focusedNodeIdRef.current = null;
+            }
+          }
           if (outcome.nodeDetail.kind === 'close') {
             updateNodeDetail({ status: 'closed' });
             setRegenerateState({ kind: 'idle' });

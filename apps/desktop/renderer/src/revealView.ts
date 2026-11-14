@@ -2028,6 +2028,36 @@ export function historyMove(
 }
 
 /** Review round 1: the history without one stale reveal entry (index and equal neighbours as `historyWithoutReveals`). */
+/**
+ * W-061: the history after a refresh whose re-index deleted Nodes — every
+ * node entry whose id `isLive` rejects is dropped, and two visits of one Node
+ * left side by side by a deletion collapse into one (as `pushHistoryEntry`
+ * would have made them). `index` stays on the same logical entry, or on the
+ * one before it when that entry itself is gone (`-1`: none left before it).
+ * Reveal and community steps are kept: they are rebased or intersected with
+ * the live map on restore. The same object when nothing is dropped. Pure.
+ */
+export function historyWithoutMissingNodes(previous: NavigationHistory, isLive: (id: string) => boolean): NavigationHistory {
+  if (!previous.stack.some((entry) => entry.kind === 'node' && !isLive(entry.id))) {
+    return previous;
+  }
+  const stack: HistoryEntry[] = [];
+  let index = -1;
+  previous.stack.forEach((entry, at) => {
+    const last = stack[stack.length - 1];
+    const dropped =
+      (entry.kind === 'node' && !isLive(entry.id)) ||
+      (entry.kind === 'node' && last?.kind === 'node' && last.id === entry.id);
+    if (!dropped) {
+      stack.push(entry);
+    }
+    if (at <= previous.index) {
+      index = stack.length - 1;
+    }
+  });
+  return { stack, index };
+}
+
 export function historyWithoutEntry(previous: NavigationHistory, entry: RevealHistoryEntry): NavigationHistory {
   return historyWithoutReveals(previous, (candidate) => candidate !== entry);
 }
