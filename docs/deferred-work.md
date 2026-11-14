@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**141 open items**, last reconciled against the code on 2026-11-09.
+**141 open items**, last reconciled against the code on 2026-11-09. `W-164` was settled by a real packaged build on 2026-11-14 and is now the second P0.
 
 ## How this is prioritized
 
@@ -282,6 +282,7 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
+| **W-164** | **Packaged builds cannot start the graph backend — verified 2026-11-14 against a real `electron-forge package` build.** Two independent causes, both of which have to be fixed: (1) `codebase-memory-mcp` is never vendored into the packaged app — `EXTERNAL_RUNTIME_DEPENDENCIES` lists only `node-llama-cpp`, so the backend appears in 0 of the packaged `app.asar`'s 3,362 entries and `require.resolve('codebase-memory-mcp/package.json')` throws `MODULE_NOT_FOUND` from any real install location; (2) even once vendored, the backend is spawned as `process.execPath` + `bin.js`, and in a packaged app `process.execPath` is the Electron binary with `RunAsNode` fused off (read off the built app), so it cannot run `bin.js` as Node — the same probe under the dev Electron binary prints the Node version, which is why `electron-forge start` never showed this. **The check has a trap: a build left in `apps/desktop/out/` satisfies (1) by accident**, because module resolution walks up into the monorepo's own root `node_modules`; it only fails honestly from a location outside the repo. *(was p3-1-4a)* | P0 · 3·1·3 | M | `apps/desktop/forge.config.ts:52`; `services/graph-service/mcp-client.ts:273-296` |
 | **W-145** | The packaging `afterCopy` hook vendors each dependency's entire directory (READMEs, tests, `.ts`/`.map` source files included) with no filtering, bloating the packaged app beyond runtime need. *(was 1-5p1c)* | P4 · 0·0·0 | S | `apps/desktop/forge.config.ts:184-193` |
 | **W-146** | Build the release pipeline AD-22 already documents as shipped: `@electron-forge/publisher-github`, `update-electron-app`, and macOS/Windows code signing. None of it exists (see P3-1 for the evidence). *(was NONE-41)* | P4 · 0·0·0 | L | `apps/desktop/forge.config.ts` |
 
@@ -320,7 +321,6 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **W-161** | Owed in-app check (P2-4): both pills on a well-connected Node; clicking through the neighbours and back via the origin button; a search replacing the trace; a hub with more than 50 neighbours; IMPORTS/USAGE edges lighting up. *(was p2-4a)* | — | S | needs a run |
 | **W-162** | Owed in-app check (P2-6): save, remove and re-save a key; confirm the ciphertext is gone from `driller-backend-settings.json`; the paused-cloud notice. *(was p2-6b)* | — | S | needs a live app run with a real key |
 | **W-163** | Owed in-app check (P2-9): every matrix row; both screens at 80% and 200%; Ctrl+Plus and the numpad keys on Windows/Linux; Ctrl+wheel and pinch staying within the clamp; Cmd+O with no window open on macOS. *(was p2-9a)* | — | S | needs a run |
-| **W-164** | Packaged builds may be unable to start the graph backend. `resolveBackendCommand` launches `codebase-memory-mcp` as `process.execPath` + `bin.js` (`services/graph-service/mcp-client.ts:146-148`) with no `ELECTRON_RUN_AS_NODE`. *(was p3-1-4a)* | — | S | needs a packaged build (`npm run make` plus a launch) |
 | **W-165** | when the canvas container measures 0×0 at mount, React Flow falls back to a 500×500 stand-in. CodeMap's first fit uses that size and never re-fits when the real size arrives, so the map would open mis-fitted. *(was p4-8ca)* | — | S | needs a live app run (open a project with the window minimised or the layout collapsed) |
 | **W-166** | twice in ~12 full e2e runs the app window's page closed mid-journey (Playwright 'close', no renderer 'crash' event, nothing in main's output) — once in p2-1 right after 'Retry the Graph Service', once in p2-5 during the first index. *(was p4-8ia)* | — | S | needs live e2e runs to recur |
 
@@ -328,12 +328,12 @@ that does not exist (`W-132`), which is why they went unmeasured.
 
 | Tier | Count | IDs |
 | --- | --- | --- |
-| **P0** | 1 | `W-001` |
+| **P0** | 2 | `W-001`, `W-164` |
 | **P1** | 0 | — |
 | **P2** | 32 | `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-050`, `W-058`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-082`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
 | **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 19 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
-| **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-164`, `W-165`, `W-166` |
+| **Unscored (needs a run)** | 10 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-165`, `W-166` |
 
 ## Where this came from
 
