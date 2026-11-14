@@ -342,3 +342,36 @@ export function resolveRefreshOutcome({
     nodeDetail,
   };
 }
+
+/** W-060: which of the results a refresh resets were on screen when it reset them. */
+export interface RefreshCleared {
+  pathTrace: boolean;
+  diffScope: boolean;
+  /** Only ever with `diffScope`: a blast radius is computed from a diff scope. */
+  blastRadius: boolean;
+}
+
+/**
+ * W-060: the sentence that says why results vanished on a refresh — a Path
+ * Trace, a diff scope and its blast radius are computed against one index, so
+ * a refresh after a new `indexed` clears them (`refreshCodeMap`). Names only
+ * what was on screen; `null` when nothing was, so a refresh with nothing to
+ * clear says nothing. Pure.
+ */
+export function refreshClearedNote(cleared: RefreshCleared): string | null {
+  const items: string[] = [];
+  if (cleared.pathTrace) {
+    items.push('the Path Trace');
+  }
+  if (cleared.diffScope) {
+    items.push(cleared.blastRadius ? 'the diff scope and its blast radius' : 'the diff scope');
+  }
+  if (items.length === 0) {
+    return null;
+  }
+  const plural = items.length > 1 || (cleared.diffScope && cleared.blastRadius);
+  const named = items.length > 1 ? `${items.slice(0, -1).join(', ')}, ${items[items.length - 1]}` : items[0]!;
+  return plural
+    ? `Re-indexed — ${named} were computed against the previous index, so they were cleared. Run them again.`
+    : `Re-indexed — ${named} was computed against the previous index, so it was cleared. Run it again.`;
+}

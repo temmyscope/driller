@@ -112,7 +112,7 @@ import {
   type ActionableNoticeTone,
 } from './ActionableNotice';
 import { computeLOD, type Cluster, type ComputeLODResult, type LODInputNode } from '../map/lod';
-import { resolveRefreshOutcome, type CodeMapFetchReply } from './sessionView';
+import { refreshClearedNote, resolveRefreshOutcome, type CodeMapFetchReply } from './sessionView';
 import { diffScopeSyncTimeFor, mapFooterState, type MapFooterState } from './appFrame';
 import { EMPTY_ID_SET } from './codeMapSentinels';
 import {
@@ -5544,6 +5544,17 @@ export function CodeMap({
   // a deeper depth from a previous diff scope). Once a result resolves, it is
   // clamped to that result's own max depth via `initialBlastRadiusDepth`.
   const [blastRadiusState, setBlastRadiusState] = useState<BlastRadiusState>({ status: 'idle' });
+  // W-060: why results vanished on a refresh — set when `refreshCodeMap`
+  // clears a trace or diff that was on screen, gone once the user runs one
+  // again, dismisses it, or the map reloads.
+  const [refreshClearedNoteText, setRefreshClearedNoteText] = useState<string | null>(null);
+  const refreshClearableRef = useRef({ pathTrace, diffScopeState, blastRadiusState });
+  refreshClearableRef.current = { pathTrace, diffScopeState, blastRadiusState };
+  useEffect(() => {
+    if (pathTrace.status !== 'idle' || diffScopeState.status !== 'idle') {
+      setRefreshClearedNoteText(null);
+    }
+  }, [pathTrace.status, diffScopeState.status]);
   const [blastRadiusDepth, setBlastRadiusDepth] = useState(BLAST_RADIUS_DEFAULT_HOPS);
   // P4-3d: the metrics table's user sort; `null` is the default order. Reset
   // beside the blast radius at each diff-scope reset point (project change,
@@ -5760,6 +5771,7 @@ export function CodeMap({
     // report names the version the drawn data actually came from.
     const requestedDataVersion = loadedDataVersionRef.current;
     setRefreshError(null);
+    setRefreshClearedNoteText(null);
     setFetchState({ status: 'loading' });
     // Review fix: `history` and `focusedNodeIdRef` are scoped to one
     // fetched map — a Retry (this function is the Retry button's own
@@ -5964,6 +5976,17 @@ export function CodeMap({
     // report names the version the drawn data actually came from.
     const requestedDataVersion = loadedDataVersionRef.current;
     setRefreshError(null);
+    // W-060: say what this reset clears from the screen, and why.
+    {
+      const shown = refreshClearableRef.current;
+      setRefreshClearedNoteText(
+        refreshClearedNote({
+          pathTrace: shown.pathTrace.status === 'found' || shown.pathTrace.status === 'neighbors',
+          diffScope: shown.diffScopeState.status === 'resolved',
+          blastRadius: shown.diffScopeState.status === 'resolved' && shown.blastRadiusState.status === 'resolved',
+        }),
+      );
+    }
     setPathTrace({ status: 'idle' });
     pathTraceRequestIdRef.current += 1;
     // P4-4 phase 3b: a refresh resets the diff, so a carry still in flight
@@ -9759,6 +9782,22 @@ export function CodeMap({
               {diffScopeState.message}
             </ActionableNotice>
           )}
+        </div>
+      )}
+
+      {/* W-060: why a trace or diff vanished on a refresh. */}
+      {refreshClearedNoteText !== null && fetchState.status === 'ready' && (
+        <div className="code-map__refresh-error" role="status">
+          <ActionableNotice
+            tone="info"
+            action={
+              <button type="button" aria-label="Dismiss" onClick={() => setRefreshClearedNoteText(null)}>
+                ×
+              </button>
+            }
+          >
+            {refreshClearedNoteText}
+          </ActionableNotice>
         </div>
       )}
 
