@@ -21,6 +21,7 @@ import {
   changedClusterEdges,
   changedMemberCount,
   clusterAriaLabel,
+  reachedMemberCount,
   edgeClickTarget,
   edgeNodeEndpoints,
   edgeNodePairs,
@@ -424,5 +425,42 @@ describe('CodeMapClusterCard', () => {
       hostTree(root).some((el) => el.props.className === 'code-map__cluster-changed'),
       false,
     );
+  });
+});
+
+/**
+ * W-020: a Node folded into a still-collapsed cluster never picks up the
+ * blast-radius highlight, so part of "how far the change reaches" was
+ * invisible. The cluster card now counts its members in the blast radius —
+ * beyond the changed ones, which it already counts — in visible text and in
+ * its accessible name.
+ */
+describe('W-020: a collapsed cluster counts its members in the blast radius', () => {
+  it('counts members reached, never the changed ones twice', () => {
+    const blast = new Set(['a', 'b', 'c', 'x']);
+    const changed = new Set(['a']);
+    assert.equal(reachedMemberCount(['a', 'b', 'c', 'd'], blast, changed), 2);
+    assert.equal(reachedMemberCount(['d'], blast, changed), 0);
+    assert.equal(reachedMemberCount(['a', 'b'], new Set(), changed), 0);
+  });
+
+  it('says it in the accessible name, after the changed count', () => {
+    assert.equal(clusterAriaLabel(4, false, 1, 0, 2), 'Cluster of 4 Nodes, expand, 1 changed, 2 in the blast radius');
+    assert.equal(clusterAriaLabel(4, false, 0, 0, 1), 'Cluster of 4 Nodes, expand, 1 in the blast radius');
+    assert.equal(clusterAriaLabel(4, false, 0, 0, 0), 'Cluster of 4 Nodes, expand');
+  });
+
+  it('shows it on the card, never colour-only', () => {
+    const cluster: Cluster = { id: 'cluster:A', nodeIds: ['a', 'b', 'c', 'd'], position: { x: 0, y: 0 } };
+    const props = { data: { cluster, onExpand: () => {}, changedCount: 0, reachedCount: 3 } } as unknown as Parameters<
+      typeof CodeMapClusterCard
+    >[0];
+    const root = CodeMapClusterCard(props) as unknown;
+    assert.ok(isHostElement(root));
+    assert.ok(String(root.props.className).split(' ').includes('code-map__cluster--blast-radius'));
+    assert.equal(root.props['aria-label'], 'Cluster of 4 Nodes, expand, 3 in the blast radius');
+    const marker = hostTree(root).find((el) => el.props.className === 'code-map__cluster-reached');
+    assert.ok(marker, 'a visible marker');
+    assert.equal(textContent(marker), '3 in blast radius');
   });
 });

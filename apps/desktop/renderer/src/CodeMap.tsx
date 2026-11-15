@@ -2486,6 +2486,27 @@ export function isChangedSource(
 }
 
 /** P3-11: how many of a cluster's members are changed Nodes. `0` outside PR Review (empty set). */
+/**
+ * W-020: a collapsed cluster's members in the blast radius, beyond the
+ * changed ones (hop 0 — the cluster already counts those as changed).
+ */
+export function reachedMemberCount(
+  memberIds: readonly string[],
+  blastRadiusNodeIds: ReadonlySet<string>,
+  changedNodeIds: { has(id: string): boolean },
+): number {
+  if (blastRadiusNodeIds.size === 0) {
+    return 0;
+  }
+  let count = 0;
+  for (const id of memberIds) {
+    if (blastRadiusNodeIds.has(id) && !changedNodeIds.has(id)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 export function changedMemberCount(
   memberIds: readonly string[],
   changedNodeIds: { readonly size: number; has(id: string): boolean },
@@ -3371,6 +3392,8 @@ type CodeMapClusterFlowNode = FlowNode<
     changedCount: number;
     /** P4-2 phase 3c: members that depend on a changed contract (PR Review). Absent or `0`: no marker. */
     affectedCount?: number;
+    /** W-020: members in the blast radius, beyond the changed ones (PR Review). Absent or `0`: no marker. */
+    reachedCount?: number;
   },
   'codeMapCluster'
 >;
@@ -4225,17 +4248,20 @@ export function clusterAriaLabel(
   willZoomInsteadOfExpand: boolean,
   changedCount: number,
   affectedCount = 0,
+  reachedCount = 0,
 ): string {
   const base = willZoomInsteadOfExpand
     ? `Cluster of ${formatCount(nodeCount, 'Node', 'Nodes')}, too many to expand — zoom in`
     : `Cluster of ${formatCount(nodeCount, 'Node', 'Nodes')}, expand`;
   const changed = changedCount > 0 ? `${base}, ${formatCountNumber(changedCount)} changed` : base;
+  // W-020: members the blast radius reaches beyond the changed ones.
+  const reached = reachedCount > 0 ? `${changed}, ${formatCountNumber(reachedCount)} in the blast radius` : changed;
   // P4-2 phase 3c: members that depend on a changed contract.
-  return affectedCount > 0 ? `${changed}, ${formatCountNumber(affectedCount)} affected by changed contracts` : changed;
+  return affectedCount > 0 ? `${reached}, ${formatCountNumber(affectedCount)} affected by changed contracts` : reached;
 }
 
 export function CodeMapClusterCard({ data }: NodeProps<CodeMapClusterFlowNode>) {
-  const { cluster, onExpand, changedCount, affectedCount = 0 } = data;
+  const { cluster, onExpand, changedCount, affectedCount = 0, reachedCount = 0 } = data;
   const willZoomInsteadOfExpand = cluster.nodeIds.length > CLUSTER_EXPAND_MAX;
   const classNames = ['code-map__cluster'];
   if (willZoomInsteadOfExpand) {
@@ -4247,12 +4273,15 @@ export function CodeMapClusterCard({ data }: NodeProps<CodeMapClusterFlowNode>) 
   if (affectedCount > 0) {
     classNames.push('code-map__cluster--contract-dependent');
   }
+  if (reachedCount > 0) {
+    classNames.push('code-map__cluster--blast-radius');
+  }
   return (
     <div
       className={classNames.join(' ')}
       tabIndex={0}
       role="button"
-      aria-label={clusterAriaLabel(cluster.nodeIds.length, willZoomInsteadOfExpand, changedCount, affectedCount)}
+      aria-label={clusterAriaLabel(cluster.nodeIds.length, willZoomInsteadOfExpand, changedCount, affectedCount, reachedCount)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
@@ -4266,6 +4295,11 @@ export function CodeMapClusterCard({ data }: NodeProps<CodeMapClusterFlowNode>) 
       {changedCount > 0 && (
         <span className="code-map__cluster-changed" aria-hidden="true">
           {formatCountNumber(changedCount)} changed
+        </span>
+      )}
+      {reachedCount > 0 && (
+        <span className="code-map__cluster-reached" aria-hidden="true">
+          {formatCountNumber(reachedCount)} in blast radius
         </span>
       )}
       {affectedCount > 0 && (
@@ -8226,11 +8260,19 @@ export function CodeMap({
       const changedCount = changedMemberCount(cluster.nodeIds, renderChangedIds);
       // P4-2 phase 3c: and its changed-contract dependents marker.
       const affectedCount = changedMemberCount(cluster.nodeIds, contractDependentsById);
+      // W-020: and the members the blast radius reaches, beyond the changed ones.
+      const reachedCount = reachedMemberCount(cluster.nodeIds, blastRadiusNodeIds, renderChangedIds);
       const clusterNode: CodeMapClusterFlowNode = {
         id: cluster.id,
         type: 'codeMapCluster',
         position: cluster.position,
-        data: { cluster, onExpand: expandCluster, changedCount, ...(affectedCount > 0 ? { affectedCount } : {}) },
+        data: {
+          cluster,
+          onExpand: expandCluster,
+          changedCount,
+          ...(affectedCount > 0 ? { affectedCount } : {}),
+          ...(reachedCount > 0 ? { reachedCount } : {}),
+        },
       };
       nodes.push(clusterNode);
     }

@@ -2163,6 +2163,19 @@ code,
   color: var(--text);
 }
 
+/* W-020: a cluster holding members in the blast radius — the same dashed
+   border a single blast-radius card gets, plus the visible "N in blast
+   radius" text and its accessible name (never colour-only). */
+.code-map__cluster--blast-radius {
+  border-style: dashed;
+  border-color: var(--accent-dim);
+}
+
+.code-map__cluster-reached {
+  font-size: 9.5px;
+  color: var(--text);
+}
+
 .code-map__cluster-changed {
   font-size: 9.5px;
   font-weight: 700;
