@@ -58,9 +58,9 @@ export default defineConfig({
     ssr: true,
     modulePreload: false,
     rollupOptions: {
-      // mcp-client.ts resolves codebase-memory-mcp's own installed `bin`
-      // entry at runtime via Node's module resolution (require.resolve) to
-      // spawn it directly — that needs the real package on disk, not an
+      // mcp-client.ts resolves codebase-memory-mcp's package at runtime via
+      // Node's module resolution (require.resolve) to spawn its native
+      // binary directly (W-164) — that needs the real package on disk, not an
       // inlined copy of its (large, native-binary-downloading) code.
       //
       // node-llama-cpp (Story 1.5 Phase 1, AD-18) ships real platform-specific

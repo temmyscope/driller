@@ -22,9 +22,8 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 // verification pass: a real `electron-forge package` build's `app.asar`
 // (extracted via `npx asar extract` + `find`) contained no `node_modules`
 // directory whatsoever — every dependency Vite left as a genuine `require()`/
-// `import()` (`vite.graph-service.config.ts`'s `external` list — currently
-// just `node-llama-cpp`; `codebase-memory-mcp` is a separate, pre-existing
-// gap of the same shape, out of this story's scope) would have been silently
+// `import()` (`vite.graph-service.config.ts`'s `external` list:
+// `node-llama-cpp` and, since W-164, `codebase-memory-mcp`) would have been silently
 // absent from the shipped app, hard-failing the very first real download
 // attempt with `MODULE_NOT_FOUND`. Everything else (react, electron-store,
 // etc.) is unaffected because Vite inlines those into main.js/preload.js
@@ -49,7 +48,18 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 // its own dependencies queued in turn.
 // ---------------------------------------------------------------------------
 
-const EXTERNAL_RUNTIME_DEPENDENCIES = ['node-llama-cpp'];
+// W-164: `codebase-memory-mcp` is the graph backend itself. Left out, a
+// packaged app could not index at all (verified 2026-11-14: 0 of the asar's
+// 3,362 entries, MODULE_NOT_FOUND from any real install location). Only its
+// own directory is needed — it has no dependencies — and that directory holds
+// the native binary its postinstall downloaded, for this build machine's
+// platform and architecture only.
+const EXTERNAL_RUNTIME_DEPENDENCIES = ['node-llama-cpp', 'codebase-memory-mcp'];
+
+// W-164: nothing inside an asar can be executed, so the backend's native
+// binary is unpacked beside it; `backend-binary.ts` runs it from there. The
+// auto-unpack-natives plugin adds its own `*.node` glob to this one.
+const ASAR_UNPACK = '**/node_modules/codebase-memory-mcp/bin/**';
 
 /**
  * Finds the on-disk directory for `name`, searching the same `node_modules`
@@ -177,7 +187,7 @@ function vendorExternalDependencies(buildPath: string): void {
 
 const config: ForgeConfig = {
   packagerConfig: {
-    asar: true,
+    asar: { unpack: ASAR_UNPACK },
     // P4-1: app icon. Forge picks icon.icns (macOS) / icon.ico (Windows);
     // generated from the founder's icon/logo.png mark.
     icon: 'assets/icon/icon',
