@@ -54,6 +54,11 @@ export type MapFooterState =
        * one before it".
        */
       servedDataVersion: number;
+      /**
+       * W-018: Nodes the indexing scope hides (`CodeMapResult.hiddenByScope`,
+       * whole-scope); absent or 0 for none.
+       */
+      hiddenByScope?: number;
     };
 
 /**
@@ -75,6 +80,7 @@ export function mapFooterState(
         sections?: readonly SectionNodeCount[];
         section?: string | null;
         crossSectionEdges?: readonly CrossSectionEdgeCount[];
+        hiddenByScope?: number;
       },
   /** W-004: the `dataVersion` the drawn map was fetched for — see `MapFooterState`. */
   servedDataVersion = 0,
@@ -93,6 +99,7 @@ export function mapFooterState(
         appliedScope: fetchState.appliedScope,
         sections: fetchState.sections ?? [],
         section: fetchState.section ?? null,
+        ...(fetchState.hiddenByScope !== undefined && fetchState.hiddenByScope > 0 ? { hiddenByScope: fetchState.hiddenByScope } : {}),
         ...(fetchState.crossSectionEdges !== undefined && fetchState.crossSectionEdges.length > 0
           ? { crossSectionEdges: fetchState.crossSectionEdges }
           : {}),
@@ -152,6 +159,7 @@ export function sameMapFooterState(a: MapFooterState, b: MapFooterState): boolea
       a.nodes === b.nodes &&
       a.edges === b.edges &&
       a.section === b.section &&
+      (a.hiddenByScope ?? 0) === (b.hiddenByScope ?? 0) &&
       sameStrings(a.appliedScope, b.appliedScope) &&
       sameSections(a.sections, b.sections) &&
       sameCrossSectionEdges(a.crossSectionEdges, b.crossSectionEdges))
@@ -862,7 +870,12 @@ export function deriveFooterBar({
   const right = footerBarRight(mode, lastSyncedAt, now);
   if (map?.status === 'ready') {
     // A map is on screen: its counts stay visible whatever the service is doing.
-    const counts = formatMapCounts(map.nodes, map.edges);
+    // W-018: and how many Nodes the indexing scope keeps off it.
+    const hidden = map.hiddenByScope ?? 0;
+    const counts =
+      hidden > 0
+        ? `${formatMapCounts(map.nodes, map.edges)} · ${formatCount(hidden, 'Node', 'Nodes')} outside the indexing scope`
+        : formatMapCounts(map.nodes, map.edges);
     switch (availability) {
       case 'live':
         return { left: counts, right };

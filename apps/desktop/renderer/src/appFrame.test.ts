@@ -986,3 +986,32 @@ describe('P4-4i review round 1', () => {
     assert.equal(isDifferentProjectOpen('/p', '/p'), false);
   });
 });
+
+/**
+ * W-018: a non-empty map never said how many Nodes the indexing scope hides,
+ * though the reply carries `hiddenByScope` — a scope hiding most of a project
+ * gave no hint. The footer bar now says it, beside the counts.
+ */
+describe('W-018: the footer says what the indexing scope hides', () => {
+  const scoped: MapFooterState = { ...READY, appliedScope: ['web'], hiddenByScope: 4021 };
+
+  it('beside the counts, whatever the session is doing', () => {
+    assert.equal(deriveFooterBar({ ...OPEN, availability: 'live', map: scoped }).left, '229 Nodes · 359 edges · 4,021 Nodes outside the indexing scope');
+    assert.equal(
+      deriveFooterBar({ ...OPEN, availability: 'refreshing', map: scoped }).left,
+      '229 Nodes · 359 edges · 4,021 Nodes outside the indexing scope · re-indexing…',
+    );
+    assert.equal(deriveFooterBar({ ...OPEN, availability: 'live', map: { ...scoped, hiddenByScope: 1 } }).left, '229 Nodes · 359 edges · 1 Node outside the indexing scope');
+  });
+
+  it('nothing hidden: nothing said', () => {
+    assert.equal(deriveFooterBar({ ...OPEN, availability: 'live', map: { ...scoped, hiddenByScope: 0 } }).left, '229 Nodes · 359 edges');
+    assert.equal(deriveFooterBar({ ...OPEN, availability: 'live', map: READY }).left, '229 Nodes · 359 edges');
+  });
+
+  it('the map report carries the count, and a change to it is a change', () => {
+    const report = mapFooterState({ status: 'ready', nodes: [1], edges: [], appliedScope: ['web'], hiddenByScope: 7 }, 1);
+    assert.equal(report.status === 'ready' ? report.hiddenByScope : undefined, 7);
+    assert.equal(sameMapFooterState(scoped, { ...scoped, hiddenByScope: 4020 }), false);
+  });
+});
