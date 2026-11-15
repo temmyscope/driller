@@ -24,10 +24,11 @@
  */
 
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { backendBinaryCommand } from './backend-binary';
 import { findRunningCbmDaemon, parseBuildConflict } from './cbm-attach';
 import { IMPORT_RESOLVED_CALL_STRATEGIES, TEST_CALLER_PATH_FRAGMENTS } from './test-evidence-strategies';
 import type { ImplementsLink } from './fold-types';
@@ -238,24 +239,6 @@ export function requestOptions(budgetMs: number): { timeout: number } {
 const BACKEND_STDERR_TAIL_CHARS = 4_000;
 
 /**
- * Resolves `codebase-memory-mcp`'s own installed `bin` entry via Node's
- * module resolution (starting from this module's location, so it always
- * finds the exact version pinned in `services/graph-service/package.json`
- * — never a different version npx might resolve from elsewhere on PATH).
- * Returns a `{command, args}` pair that runs it via the current Node
- * executable rather than relying on the file's shebang (which Windows
- * doesn't support) or a shell.
- *
- * Uses the ambient CJS `require.resolve` (like `main/index.ts`'s use of
- * `__dirname`) rather than `createRequire(import.meta.url)`: this module
- * ships as a CJS bundle (forge.config.ts's 'main' build target), and
- * `import.meta.url` is not reliably populated under CJS output — some
- * bundlers leave it `undefined`, which makes `createRequire` throw at
- * module load. The resolved package.json's content is then read directly
- * (`readFileSync` + `JSON.parse`) rather than via a second `require(...)`,
- * which the lint config forbids as an import pattern.
- */
-/**
  * The `CBM_*` variables of this process, passed to the CBM backend child.
  * The MCP SDK's stdio transport otherwise gives the child only a small
  * fixed set (HOME, PATH, …), which silently drops settings such as
@@ -270,31 +253,25 @@ export function cbmEnvironment(env: NodeJS.ProcessEnv = process.env): Record<str
   return picked;
 }
 
-function resolveBackendCommand(): { command: string; args: string[] } {
-  const packageJsonPath = require.resolve('codebase-memory-mcp/package.json');
-  const packageDir = path.dirname(packageJsonPath);
-  const pkg = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
-    bin?: string | Record<string, string>;
-  };
-
-  const binField = pkg.bin;
-  let binRelativePath: string | undefined;
-  if (typeof binField === 'string') {
-    binRelativePath = binField;
-  } else if (binField && typeof binField === 'object') {
-    binRelativePath = binField['codebase-memory-mcp'] ?? Object.values(binField)[0];
-  }
-
-  if (!binRelativePath) {
-    throw new Error(
-      "codebase-memory-mcp's package.json has no usable \"bin\" entry to resolve.",
-    );
-  }
-
-  return {
-    command: process.execPath,
-    args: [path.join(packageDir, binRelativePath)],
-  };
+/**
+ * driller's own backend: the native binary of the `codebase-memory-mcp`
+ * pinned in `services/graph-service/package.json`, found by module resolution
+ * from this module's location (never a different copy on PATH), and run
+ * directly — W-164, see `backend-binary.ts` for why not its npm shim.
+ *
+ * Uses the ambient CJS `require.resolve` (like `main/index.ts`'s use of
+ * `__dirname`) rather than `createRequire(import.meta.url)`: this module
+ * ships as a CJS bundle (forge.config.ts's 'main' build target), and
+ * `import.meta.url` is not reliably populated under CJS output — some
+ * bundlers leave it `undefined`, which makes `createRequire` throw at
+ * module load.
+ */
+function resolveBackendCommand(): BackendCommand {
+  return backendBinaryCommand({
+    packageDir: path.dirname(require.resolve('codebase-memory-mcp/package.json')),
+    platform: process.platform,
+    exists: existsSync,
+  });
 }
 
 /** A backend to spawn: the command and its arguments. */
@@ -343,17 +320,17 @@ function currentBackend(): BackendCommand {
  * is deliberately ephemeral per-call and only ever closes its own immediate
  * MCP transport (`client.close()`) — which, per a live investigation of a
  * "conflicting CBM process is active" startup failure, SIGTERMs only the
- * directly-spawned Node wrapper (`resolveBackendCommand`'s `bin.js` shim),
- * not the native daemon it launches underneath via a blocking `spawnSync`.
+ * directly-spawned client (then the `bin.js` shim; since W-164 the native
+ * binary itself), not the daemon that client starts underneath.
  * That daemon is designed to outlive any single client session — CBM's own
  * CLI help says as much ("it survives idle periods and session ends; run
  * `daemon stop` first if you want a permanent one" / "`codebase-memory-mcp
  * daemon stop` retires it") — so nothing in this module's normal per-call
  * teardown was ever going to stop it. This is the one call site that
- * actually asks CBM to retire it, by forwarding `daemon stop` as extra argv
- * to the same bin shim `resolveBackendCommand` already resolves (confirmed
- * via that shim's own source: it forwards `process.argv.slice(2)` straight
- * through to the native binary).
+ * actually asks CBM to retire it, by passing `daemon stop` as argv to the
+ * native binary `resolveBackendCommand` resolves (the npm shim it replaced
+ * forwarded `process.argv.slice(2)` straight through to that same binary,
+ * so the command CBM receives is unchanged).
  *
  * Deliberately synchronous and detached rather than awaited: this exists to
  * run from `finishShutdown` (index.ts) during the Graph Service subprocess's
