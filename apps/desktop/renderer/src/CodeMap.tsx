@@ -10320,6 +10320,10 @@ export function CodeMap({
                         onClick={() => {
                           // W-016: picked on the grid, a found route is shown on the map.
                           showFoundRouteOnMapRef.current = mode === 'healthAudit';
+                          // W-088: the box names the pick — its id, which is
+                          // unique — so submitting again traces exactly it,
+                          // never the ambiguous text it was picked from.
+                          setPathQuery(candidate.id);
                           runPathTrace(candidate.id);
                         }}
                       >
