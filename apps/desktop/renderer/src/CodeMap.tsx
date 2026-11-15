@@ -5701,6 +5701,15 @@ export function CodeMap({
   // project change re-arms the fit (`initialFitDecision`). `CodeMap` is in
   // practice remounted per project (App's `showMap`), so that is defensive.
   const initialFitRef = useRef<InitialFitState>(INITIAL_FIT_STATE);
+  // W-024: the view the user left when Health Audit took the canvas away, and
+  // the map it was a view of — restored when the canvas comes back for that
+  // same project and section, instead of the remount's whole-map fit.
+  const parkedViewportRef = useRef<{ viewport: Viewport; projectPath: string | null; section: string | null } | null>(null);
+  const viewContextRef = useRef<{ viewport: Viewport; projectPath: string | null; section: string | null }>({
+    viewport: { x: 0, y: 0, zoom: 1 },
+    projectPath: null,
+    section: null,
+  });
   const [canvasInitCount, setCanvasInitCount] = useState(0);
   // FIX-3: the canvas stays `visibility: hidden` from `onInit` until its first
   // fit lands, so React Flow's default viewport (zoom 1 at the origin) never
@@ -5772,6 +5781,8 @@ export function CodeMap({
     const requestedDataVersion = loadedDataVersionRef.current;
     setRefreshError(null);
     setRefreshClearedNoteText(null);
+    // W-024: a parked view belongs to the map it was a view of.
+    parkedViewportRef.current = null;
     setFetchState({ status: 'loading' });
     // Review fix: `history` and `focusedNodeIdRef` are scoped to one
     // fetched map — a Retry (this function is the Retry button's own
@@ -6891,6 +6902,21 @@ export function CodeMap({
 
   const handleInit = useCallback((instance: ReactFlowInstance<CodeMapAnyFlowNode>) => {
     reactFlowInstanceRef.current = instance;
+    // W-024: back from Health Audit to the same map — the view the user left,
+    // not a fresh fit. The first fit counts as done for this mount.
+    const parked = parkedViewportRef.current;
+    parkedViewportRef.current = null;
+    const context = viewContextRef.current;
+    if (parked !== null && parked.projectPath === context.projectPath && parked.section === context.section) {
+      void instance.setViewport(parked.viewport);
+      setViewport(parked.viewport);
+      initialFitRef.current = completeInitialFit(parked.projectPath, parked.section);
+      fullFitMarkRef.current = null;
+      setAwaitingFirstFit(false);
+      setInitialFitRetry(0);
+      setCanvasInitCount((count) => count + 1);
+      return;
+    }
     setViewport(instance.getViewport());
     // FIX-3: this canvas mount owes its first fit (see the effect below).
     initialFitRef.current = armInitialFit(initialFitRef.current);
@@ -8519,6 +8545,7 @@ export function CodeMap({
   // previous section's Nodes are still laid out, and fitting those would
   // spend the fit the new section's Nodes are owed.
   const shownSection = fetchState.status === 'ready' ? (fetchState.section ?? null) : null;
+  viewContextRef.current = { viewport, projectPath, section: shownSection };
   useLayoutEffect(() => {
     const instance = reactFlowInstanceRef.current;
     const size = measuredViewportSize();
@@ -9249,6 +9276,12 @@ export function CodeMap({
   // silently, with not even the warning those guards exist to print.
   useEffect(() => {
     if (!surfaces.canvas) {
+      // W-024: a canvas that was showing a map is parked with its view, so
+      // coming back to it (from Health Audit) restores that view.
+      if (reactFlowInstanceRef.current !== null && initialFitRef.current.fittedProjectPath !== null) {
+        const context = viewContextRef.current;
+        parkedViewportRef.current = { viewport: context.viewport, projectPath: context.projectPath, section: context.section };
+      }
       reactFlowInstanceRef.current = null;
     }
   }, [surfaces.canvas]);

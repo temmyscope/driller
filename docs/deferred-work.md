@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**141 open items**, last reconciled against the code on 2026-11-09. `W-164` was settled by a real packaged build on 2026-11-14 and is now the second P0.
+**140 open items**, last reconciled against the code on 2026-11-09. `W-164` was settled by a real packaged build on 2026-11-14 and is now the second P0.
 
 ## How this is prioritized
 
@@ -95,7 +95,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | **W-021** | No legend exists for the three highlight treatments on the map — changed, path-trace and blast-radius — so a user has to infer the encoding rather than read it. There is a Revealed edge legend to copy. *(was 3-2p2d)* | P2 · 1·1·2 | M | `apps/desktop/renderer/src/CodeMap.tsx:2886` |
 | **W-022** | A cluster's risk-signal count and what the light/medium/strong tint buckets mean are exposed only through `aria-label`: no on-card text, tooltip or legend. Same missing legend as `W-021`. *(was 4-1c)* | P2 · 1·1·2 | M | `apps/desktop/renderer/src/healthAudit.tsx` (count in `aria-label` only) |
 | **W-023** | The only overview driller offers cannot be read at fit: fitting 34 community cards shrinks every label past readability, and at a readable zoom roughly a quarter of the cards are off screen. *(was G2-4)* | P2 · 1·1·2 | M | `apps/desktop/renderer/src/communityLayout.ts` |
-| **W-024** | Every Code Map → Health Audit → Code Map round trip unmounts and remounts `<ReactFlow>`, so pan and zoom reset to the whole-map fit. Health Audit replaces the canvas rather than hiding it, and no viewport is persisted across the swap. *(was p0-2bb)* | P2 · 1·1·2 | M | `apps/desktop/renderer/src/CodeMap.tsx:3465-3468` |
 | **W-025** | Half the edge-crossing win is unrealized and the stable version cannot get it back: measured seating 69 crossings, the shipped partition-only seating 222, none 425. Shaping the nominal grid like the real packer was tried 2026-10-25 and made it worse (260). Needs a different idea, not a better proxy. *(was G2-3)* | P2 · 1·1·2 | L | `apps/desktop/renderer/src/communityLayout.ts` (`relaxBlockSlots`) |
 | **W-026** | No viewport placement for the reverse switch (All Nodes → Grouped), so that direction keeps whatever viewport All Nodes left. Reasoned from the code, not seen. *(was G-P3-3r)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/CodeMap.tsx:7752` (`pendingAllNodesOpenRef` places only the forward switch) |
 
@@ -330,7 +329,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 2 | `W-001`, `W-164` |
 | **P1** | 0 | — |
-| **P2** | 32 | `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-024`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-050`, `W-058`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-082`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
+| **P2** | 31 | `W-013`, `W-014`, `W-015`, `W-016`, `W-017`, `W-018`, `W-019`, `W-020`, `W-021`, `W-022`, `W-023`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-050`, `W-058`, `W-062`, `W-063`, `W-067`, `W-068`, `W-075`, `W-082`, `W-087`, `W-088`, `W-090`, `W-117`, `W-129`, `W-130`, `W-152` |
 | **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 19 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 10 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-165`, `W-166` |

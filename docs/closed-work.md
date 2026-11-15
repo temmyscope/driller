@@ -125,7 +125,13 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-15
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+
 ## Closed 2026-11-13
+| `W-024` | Every Code Map → Health Audit → Code Map round trip unmounted and remounted `<ReactFlow>`, and the remount owed a "first" fit, so pan and zoom reset to the whole-map fit. Health Audit replaces the canvas rather than hiding it, and no viewport was persisted across the swap. | ✅ | Health Audit still replaces the canvas (it is a different surface, and keeping a hidden canvas alive would rebuild every flow node for nothing). The view is persisted instead: when the canvas goes, its viewport is parked with the project and section it was a view of; when it comes back for that same map, `handleInit` restores it and counts the first fit as done. A parked view is dropped on any full map load. Two DOM tests on the real `CodeMap`: a zoomed view survives the round trip (it reset before), and after another project loads meanwhile the new map gets its own fit. Never parking fails the first; restoring onto a different map is also caught upstream — the first-fit check re-fits a map whose project or section differs from the one fitted — so the guard only spares that wrong view being applied at all. |
 
 | Was | What it was | | Closed by |
 | --- | --- | --- | --- |
