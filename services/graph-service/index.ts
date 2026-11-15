@@ -192,6 +192,7 @@ import { CLOUD_JUDGMENT_MODEL, createCloudJudge, createLocalJudge, generateJudgm
 import { ensureLocalModel, type LocalModelReady } from './model-manager';
 import { loadLcovCoverage } from './lcov';
 import { indexRepository, stopCbmDaemon } from './mcp-client';
+import { sameProjectPath } from './same-project-path';
 import { deriveLiveNode } from './live-node';
 import {
   applyScopeChanged,
@@ -921,7 +922,7 @@ export function computeEntryCandidatesResult(projectPath: string, section?: stri
     if (!nodes || !edges || !projectRoot) {
       return { status: 'error', message: 'No project has finished indexing yet.' };
     }
-    if (projectRoot !== projectPath) {
+    if (!sameProjectPath(projectRoot, projectPath)) {
       // Mirrors `computeBlastRadiusExpansionResult`'s own stale-project guard.
       return { status: 'error', message: 'The requested project is not the currently active project.' };
     }
@@ -1745,7 +1746,7 @@ export async function computeDiffScopeCarryResult(
   baseRef: string,
 ): Promise<DiffScopeCarryResult> {
   const projectRoot = activeProjectPath;
-  if (!projectRoot || projectRoot !== projectPath) {
+  if (!projectRoot || !sameProjectPath(projectRoot, projectPath)) {
     return { status: 'error', message: 'The requested project is not the currently active project.' };
   }
   const folderOf = (section: string | null): string | undefined =>
@@ -3154,7 +3155,7 @@ export async function computeDiffScopeResult(
     if (!projectRoot) {
       return { status: 'error', message: 'No project has finished indexing yet.' };
     }
-    if (projectRoot !== projectPath) {
+    if (!sameProjectPath(projectRoot, projectPath)) {
       // Mirrors `computeIngestionResult`'s own stale-project guard: a request
       // for a project that isn't (or is no longer) this process's active one
       // must never silently compute against the wrong project's Nodes.
@@ -3381,7 +3382,7 @@ export function computeBlastRadiusExpansionResult(
     if (!nodes || !edges || !projectRoot) {
       return { status: 'error', message: 'No project has finished indexing yet.' };
     }
-    if (projectRoot !== projectPath) {
+    if (!sameProjectPath(projectRoot, projectPath)) {
       // Mirrors `computeDiffScopeResult`'s own stale-project guard: a request
       // for a project that isn't (or is no longer) this process's active one
       // must never silently compute against the wrong project's Nodes/Edges.
@@ -3464,7 +3465,7 @@ export function getCoverageSummaryResult(projectPath: string): CoverageSummaryRe
   if (!projectRoot) {
     return { status: 'error', message: 'No project has finished indexing yet.' };
   }
-  if (projectRoot !== projectPath) {
+  if (!sameProjectPath(projectRoot, projectPath)) {
     // Mirrors `computeBlastRadiusExpansionResult`'s own stale-project guard:
     // a request for a project that isn't (or is no longer) this process's
     // active one must never silently return a different project's coverage.
