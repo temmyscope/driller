@@ -184,6 +184,45 @@ describe('parseChangedLines', () => {
     },
   );
 
+  // W-013: a renamed file is reported by its new path — the path its Nodes
+  // carry, since the index is of the checked-out tree and a HEAD that moved
+  // since the index re-indexes before any diff (P5-a). Renames detected or
+  // not, the new path is listed; only the old one may be missing.
+  it('a file renamed (and edited) on the branch is reported by its new path', { timeout: 30_000 }, async (t) => {
+    if (spawnSync('git', ['--version']).status !== 0) {
+      t.skip('git is not installed.');
+      return;
+    }
+    const repo = mkdtempSync(path.join(os.tmpdir(), 'driller-rename-'));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+          cwd: repo,
+          stdio: 'pipe',
+        });
+      const body = Array.from({ length: 12 }, (_, i) => `// ${i + 1}`);
+      writeFileSync(path.join(repo, 'old.ts'), `${body.join('\n')}\n`);
+      git('init', '-q', '-b', 'main');
+      git('add', '.');
+      git('commit', '-q', '-m', 'base');
+      git('checkout', '-q', '-b', 'feature');
+      git('mv', 'old.ts', 'new.ts');
+      body[4] = '// edited';
+      writeFileSync(path.join(repo, 'new.ts'), `${body.join('\n')}\n`);
+      git('commit', '-q', '-am', 'rename and edit');
+      for (const renames of ['true', 'false']) {
+        git('config', 'diff.renames', renames);
+        const result = await computeDiffScope(repo, 'main');
+        assert.equal(result.status, 'resolved');
+        const resolved = result as Extract<typeof result, { status: 'resolved' }>;
+        assert.ok(resolved.changedFiles.includes('new.ts'), `diff.renames=${renames}: ${JSON.stringify(resolved.changedFiles)}`);
+        assert.ok(resolved.changedLines?.['new.ts'] !== undefined, `its changed lines are read under the new path too (${renames})`);
+      }
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
   describe('W-012: a project opened at a subfolder of its repository', () => {
     // A monorepo: the project is `app/`, a sibling `other/` is outside it.
     // Nodes carry paths relative to the opened folder (`src/x.ts`), so the
