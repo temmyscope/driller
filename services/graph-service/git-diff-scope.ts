@@ -323,7 +323,31 @@ export async function computeDiffScope(
     return { status: 'resolved', resolvedBaseRef, changedFiles };
   }
 
-  return { status: 'resolved', resolvedBaseRef, changedFiles, changedLines: parseChangedLines(hunksResult.stdout) };
+  // W-015: the map's line numbers come from the checked-out files, these
+  // ranges from the committed ones. A changed file that also differs from
+  // HEAD (uncommitted or staged edits) can have its lines shifted between the
+  // two, so its ranges are dropped: matched whole, its contracts marked
+  // approximate — never against lines that point somewhere else. If the
+  // check itself fails, no ranges are trusted.
+  const changedLines = parseChangedLines(hunksResult.stdout);
+  const dirtyResult = await runSafeSubprocess(
+    'git',
+    ['-c', 'core.quotePath=false', 'diff', '--relative', '--name-only', 'HEAD'],
+    { cwd: projectRoot, timeoutMs: GIT_SUBPROCESS_TIMEOUT_MS },
+  );
+  if (!('stdout' in dirtyResult)) {
+    console.warn(
+      `Could not tell which changed files have uncommitted edits (${describeSubprocessFailure(dirtyResult)}); ` +
+        'every changed file will be matched whole (approximate).',
+    );
+    return { status: 'resolved', resolvedBaseRef, changedFiles };
+  }
+  for (const file of dirtyResult.stdout.split('\n').map((line) => line.trim())) {
+    if (file.length > 0) {
+      delete changedLines[file];
+    }
+  }
+  return { status: 'resolved', resolvedBaseRef, changedFiles, changedLines };
 }
 
 /**

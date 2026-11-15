@@ -117,14 +117,17 @@ describe('parseChangedLines', () => {
         });
       git('init', '-q', '-b', 'main');
       writeFileSync(path.join(repo, 'types.ts'), ['// 1', 'interface A {', '  a: string;', '}', '// 5', ''].join('\n'));
+      writeFileSync(path.join(repo, 'other.ts'), '// untouched by the branch\n');
       git('add', '.');
       git('commit', '-q', '-m', 'base');
       git('checkout', '-q', '-b', 'feature');
       writeFileSync(path.join(repo, 'types.ts'), ['// 1', 'interface A {', '  a: number;', '}', '// 5', ''].join('\n'));
       git('add', '.');
       git('commit', '-q', '-m', 'change a field');
-      // Uncommitted edits are never in scope.
-      writeFileSync(path.join(repo, 'types.ts'), 'changed\n');
+      // Uncommitted edits are never in scope: a file only edited in the
+      // working tree is not a changed file. (W-015: one the branch changed
+      // AND that has uncommitted edits keeps no ranges — see below.)
+      writeFileSync(path.join(repo, 'other.ts'), 'changed\n');
       const result = await computeDiffScope(repo, 'main');
       assert.equal(result.status, 'resolved');
       assert.deepEqual(result.status === 'resolved' ? [result.changedFiles, result.changedLines] : undefined, [
@@ -218,6 +221,48 @@ describe('parseChangedLines', () => {
         assert.ok(resolved.changedFiles.includes('new.ts'), `diff.renames=${renames}: ${JSON.stringify(resolved.changedFiles)}`);
         assert.ok(resolved.changedLines?.['new.ts'] !== undefined, `its changed lines are read under the new path too (${renames})`);
       }
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  // W-015: the map's line numbers come from the checked-out files, the diff's
+  // from the committed ones. A changed file that also has uncommitted edits
+  // can have its lines shifted between the two, so its changed ranges are not
+  // used: it is matched whole (and its contracts marked approximate), never
+  // against lines that point somewhere else.
+  it('a changed file with uncommitted edits has no line ranges; a clean one keeps them', { timeout: 30_000 }, async (t) => {
+    if (spawnSync('git', ['--version']).status !== 0) {
+      t.skip('git is not installed.');
+      return;
+    }
+    const repo = mkdtempSync(path.join(os.tmpdir(), 'driller-dirty-'));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+          cwd: repo,
+          stdio: 'pipe',
+        });
+      const body = Array.from({ length: 10 }, (_, i) => `// ${i + 1}`);
+      writeFileSync(path.join(repo, 'dirty.ts'), `${body.join('\n')}\n`);
+      writeFileSync(path.join(repo, 'clean.ts'), `${body.join('\n')}\n`);
+      git('init', '-q', '-b', 'main');
+      git('add', '.');
+      git('commit', '-q', '-m', 'base');
+      git('checkout', '-q', '-b', 'feature');
+      const edited = [...body];
+      edited[5] = '// edited';
+      writeFileSync(path.join(repo, 'dirty.ts'), `${edited.join('\n')}\n`);
+      writeFileSync(path.join(repo, 'clean.ts'), `${edited.join('\n')}\n`);
+      git('commit', '-q', '-am', 'edit line 6 of both');
+      // Uncommitted: three lines inserted at the top of one of them.
+      writeFileSync(path.join(repo, 'dirty.ts'), `// a\n// b\n// c\n${edited.join('\n')}\n`);
+
+      const result = await computeDiffScope(repo, 'main');
+      assert.equal(result.status, 'resolved');
+      const resolved = result as Extract<typeof result, { status: 'resolved' }>;
+      assert.deepEqual([...resolved.changedFiles].sort(), ['clean.ts', 'dirty.ts'], 'both are changed files');
+      assert.deepEqual(resolved.changedLines, { 'clean.ts': [{ start: 6, end: 6 }] }, 'only the clean file keeps its ranges');
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
