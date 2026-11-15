@@ -78,7 +78,7 @@ const NON_NOTICE_STATES: DiffScopeState[] = [
   { status: 'error', message: 'git failed' },
 ];
 
-const ALL_SURFACES_OFF = { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceResult: false };
+const ALL_SURFACES_OFF = { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceOutcome: false, pathTraceResult: false };
 
 // ---------------------------------------------------------------------------
 // hasShowableMap

@@ -4,7 +4,8 @@
  *
  * The surface mapping is the likeliest regression in this spec: the canvas and
  * the cluster grid are opposites, the Path Trace INPUT agrees with neither, and
- * its RESULT surfaces follow the canvas. Everything about that decision lives
+ * its ROUTE surfaces follow the canvas while its OUTCOME surfaces follow the
+ * input (W-016). Everything about that decision lives
  * in one exported pure function so the whole record can be pinned exhaustively
  * here — a single flipped field fails, rather than needing a test per
  * predicate. Likewise `resolvePathTraceSubmit`: the production handler is only
@@ -43,18 +44,18 @@ describe('resolveCodeMapSurfaces', () => {
     // I/O Matrix: "Other modes" — unchanged; canvas, history toolbar and
     // notices exactly as before this spec, grid absent.
     codeMap: {
-      renderable: { canvas: true, healthAuditGrid: false, pathTraceInput: true, pathTraceResult: true },
-      not: { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceResult: false },
+      renderable: { canvas: true, healthAuditGrid: false, pathTraceInput: true, pathTraceOutcome: true, pathTraceResult: true },
+      not: { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceOutcome: false, pathTraceResult: false },
     },
     prReview: {
-      renderable: { canvas: true, healthAuditGrid: false, pathTraceInput: true, pathTraceResult: true },
-      not: { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceResult: false },
+      renderable: { canvas: true, healthAuditGrid: false, pathTraceInput: true, pathTraceOutcome: true, pathTraceResult: true },
+      not: { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceOutcome: false, pathTraceResult: false },
     },
     // I/O Matrix: "Health Audit, data ready" — card grid renders; no canvas,
     // no history toolbar; Path Trace still present.
     healthAudit: {
-      renderable: { canvas: false, healthAuditGrid: true, pathTraceInput: true, pathTraceResult: false },
-      not: { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceResult: false },
+      renderable: { canvas: false, healthAuditGrid: true, pathTraceInput: true, pathTraceOutcome: true, pathTraceResult: false },
+      not: { canvas: false, healthAuditGrid: false, pathTraceInput: false, pathTraceOutcome: false, pathTraceResult: false },
     },
   };
 
@@ -94,7 +95,18 @@ describe('resolveCodeMapSurfaces', () => {
     assert.notEqual(healthAudit.pathTraceInput, healthAudit.canvas);
   });
 
-  it('ties the Path Trace result surfaces to the canvas, not to the input', () => {
+  // W-016: a search typed on the grid is answered there — a no-path or error
+  // notice, or the candidate list — wherever the input is.
+  it('answers a search wherever it was typed: outcome surfaces follow the input', () => {
+    for (const mode of ALL_MODES) {
+      for (const renderable of [true, false]) {
+        const surfaces = resolveCodeMapSurfaces(mode, renderable);
+        assert.equal(surfaces.pathTraceOutcome, surfaces.pathTraceInput, `${mode} / ${renderable}`);
+      }
+    }
+  });
+
+  it('ties the Path Trace route surfaces to the canvas, not to the input', () => {
     for (const mode of ALL_MODES) {
       const surfaces = resolveCodeMapSurfaces(mode, true);
       assert.equal(surfaces.pathTraceResult, surfaces.canvas, mode);
@@ -107,22 +119,20 @@ describe('resolveCodeMapSurfaces', () => {
 });
 
 describe('resolvePathTraceSubmit', () => {
-  // I/O Matrix: "Trace from Health Audit" — mode switches to `codeMap`, and the
-  // route renders on the canvas there. The ORDER is the assertion: the switch
-  // must be requested before the trace runs, so `setMode` is flushed and
-  // `<ReactFlow>` has mounted by the time the IPC round trip resolves.
-  it('requests Code Map Mode before running the trace', () => {
+  // W-016: a trace submitted from Health Audit runs there — never a mode
+  // switch first, which threw an ambiguous / no-path / error outcome off the
+  // grid. Only a found route is shown on the map.
+  it('from Health Audit: traces there, and shows a found route on the map', () => {
     assert.deepEqual(resolvePathTraceSubmit('healthAudit', 'validateSession'), [
-      { kind: 'requestCodeMapMode' },
-      { kind: 'runPathTrace', query: 'validateSession' },
+      { kind: 'runPathTrace', query: 'validateSession', onFound: 'showOnMap' },
     ]);
   });
 
-  it('does not touch the mode when the trace is submitted from another mode', () => {
+  it('from a mode with a canvas: traces and fits a found route where it is', () => {
     for (const mode of ['codeMap', 'prReview'] as const) {
       assert.deepEqual(
         resolvePathTraceSubmit(mode, 'validateSession'),
-        [{ kind: 'runPathTrace', query: 'validateSession' }],
+        [{ kind: 'runPathTrace', query: 'validateSession', onFound: 'fit' }],
         mode,
       );
     }
@@ -130,7 +140,7 @@ describe('resolvePathTraceSubmit', () => {
 
   it('trims the query it traces', () => {
     assert.deepEqual(resolvePathTraceSubmit('codeMap', '  validateSession \n'), [
-      { kind: 'runPathTrace', query: 'validateSession' },
+      { kind: 'runPathTrace', query: 'validateSession', onFound: 'fit' },
     ]);
   });
 

@@ -3413,23 +3413,30 @@ export interface CodeMapSurfaces {
   healthAuditGrid: boolean;
   /**
    * The Path Trace query input. On in every mode: "search is always
-   * reachable, not mode-gated". Submitting from Health Audit Mode switches the
-   * app to Code Map Mode so the route lands on a canvas (FR-10) — see
-   * `resolvePathTraceSubmit`.
+   * reachable, not mode-gated". W-016: a trace submitted from Health Audit
+   * Mode runs there; only a FOUND route takes the user to Code Map Mode, where
+   * the canvas draws it (FR-10) — see `resolvePathTraceSubmit`.
    */
   pathTraceInput: boolean;
   /**
-   * The Path Trace RESULT surfaces — the found route's step list, P2-4's
-   * neighbour-trace panel, the disambiguation candidate list, and the
-   * no-path/error notices.
+   * W-016: the Path Trace OUTCOME surfaces that are not a route — the
+   * no-path / "is a type" / error notices and the disambiguation candidate
+   * list. On wherever the input is, Health Audit included: they answer the
+   * search where it was typed, and a candidate click runs a trace that, once
+   * found, shows its route on the map.
+   */
+  pathTraceOutcome: boolean;
+  /**
+   * The Path Trace ROUTE surfaces — the found route's step list and P2-4's
+   * neighbour-trace panel.
    *
-   * Tied to `canvas`, NOT to `pathTraceInput`, and that is deliberate: every
-   * one of them describes or acts on a route drawn across the canvas (a
-   * candidate click re-runs the trace and fits the viewport to it), so
-   * offering them with no canvas mounted is offering a control for something
-   * that is not there. Nothing resets `pathTrace` on a mode change, so a user
-   * who traces and then switches to Health Audit really would otherwise be
-   * left holding a live, clickable route list over a grid.
+   * Tied to `canvas`, NOT to `pathTraceInput`, and that is deliberate: each
+   * describes or acts on a route drawn across the canvas (a step row
+   * re-centres it), so offering them with no canvas mounted is offering a
+   * control for something that is not there. Nothing resets `pathTrace` on a
+   * mode change, so a user who traces and then switches to Health Audit
+   * really would otherwise be left holding a live, clickable route list over
+   * a grid.
    */
   pathTraceResult: boolean;
 }
@@ -3467,6 +3474,7 @@ export function resolveCodeMapSurfaces(mode: CodeMapMode, mapIsRenderable: boole
     canvas,
     healthAuditGrid: mapIsRenderable && mode === 'healthAudit',
     pathTraceInput: mapIsRenderable,
+    pathTraceOutcome: mapIsRenderable,
     pathTraceResult: canvas,
   };
 }
@@ -4065,12 +4073,14 @@ export function initialBlastRadiusDepth(maxDepth: number): number {
 }
 
 /**
- * P0-2b: what a Path Trace submit does, in order. An ordered effect list
- * rather than a `{query, switchMode}` record, because the ORDER is the part
- * that matters and the part a test must be able to fail: the mode switch has
- * to be requested BEFORE the trace runs, so `setMode` is flushed and
- * `<ReactFlow>` has mounted and called `onInit` by the time the `tracePath`
- * IPC round trip resolves and `fitViewToPath` reaches for its instance.
+ * P0-2b, reshaped by W-016: what a Path Trace submit does. A trace submitted
+ * from Health Audit Mode used to request Code Map Mode FIRST, so an
+ * ambiguous / no-path / error outcome threw the user off the grid they were
+ * reading. Now the trace runs where the user is, and `onFound` says what a
+ * found route does: `fit` it on the canvas already showing, or `showOnMap` —
+ * switch to Code Map Mode and fit it once that canvas has mounted (the
+ * deferred reveal in `CodeMap`). Anything that is not a route is answered
+ * beside the search, on the grid.
  *
  * `handlePathTraceSubmit` is a dumb interpreter of this list — it decides
  * nothing itself. That is the point: the previous version of this logic lived
@@ -4083,9 +4093,11 @@ export function initialBlastRadiusDepth(maxDepth: number): number {
  * an empty query would match every Node — and an empty submit must not move
  * the user off the surface they are reading either.
  */
-export type PathTraceSubmitEffect =
-  | { readonly kind: 'requestCodeMapMode' }
-  | { readonly kind: 'runPathTrace'; readonly query: string };
+export type PathTraceSubmitEffect = {
+  readonly kind: 'runPathTrace';
+  readonly query: string;
+  readonly onFound: 'fit' | 'showOnMap';
+};
 
 export function resolvePathTraceSubmit(
   mode: CodeMapMode,
@@ -4095,9 +4107,7 @@ export function resolvePathTraceSubmit(
   if (query.length === 0) {
     return [];
   }
-  return mode === 'healthAudit'
-    ? [{ kind: 'requestCodeMapMode' }, { kind: 'runPathTrace', query }]
-    : [{ kind: 'runPathTrace', query }];
+  return [{ kind: 'runPathTrace', query, onFound: mode === 'healthAudit' ? 'showOnMap' : 'fit' }];
 }
 
 
@@ -5196,6 +5206,15 @@ export function CodeMap({
   // resolved to.
   const [pathQuery, setPathQuery] = useState('');
   const [pathTrace, setPathTrace] = useState<PathTraceState>({ status: 'idle' });
+  // W-016: whether the trace in flight was asked for from Health Audit, so a
+  // found route is shown on the map; and that route, waiting for the canvas
+  // to mount so it can be fitted.
+  const showFoundRouteOnMapRef = useRef(false);
+  const pendingRouteRevealRef = useRef<string[] | null>(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const onRequestCodeMapModeRef = useRef(onRequestCodeMapMode);
+  onRequestCodeMapModeRef.current = onRequestCodeMapMode;
   // FIX-1: whether `fitViewToPath` had to clamp the last route fit to
   // `ROUTE_MIN_READABLE_ZOOM`. Keyed by the fitted route's own array (the
   // same `path`/`nodeIds` reference `pathTrace` stores), so it only counts
@@ -5783,6 +5802,8 @@ export function CodeMap({
     setRefreshClearedNoteText(null);
     // W-024: a parked view belongs to the map it was a view of.
     parkedViewportRef.current = null;
+    // W-016: so does a route waiting to be shown on it.
+    pendingRouteRevealRef.current = null;
     setFetchState({ status: 'loading' });
     // Review fix: `history` and `focusedNodeIdRef` are scoped to one
     // fetched map — a Retry (this function is the Retry button's own
@@ -6000,6 +6021,7 @@ export function CodeMap({
     }
     setPathTrace({ status: 'idle' });
     pathTraceRequestIdRef.current += 1;
+    pendingRouteRevealRef.current = null;
     // P4-4 phase 3b: a refresh resets the diff, so a carry still in flight
     // must not re-run it.
     setDiffCarryNote(null);
@@ -9018,8 +9040,18 @@ export function CodeMap({
               // name contains becomes the "is a type" notice (current map's types).
               const state = resolvePathTraceQuery(query, mapNodesForTrace, foldedTypesRef.current, result);
               setPathTrace(state);
+              // W-016: a route found from Health Audit goes to the map, which
+              // fits it once its canvas has mounted (the deferred reveal);
+              // anything else stays where the user searched.
+              const showOnMap = showFoundRouteOnMapRef.current && modeRef.current === 'healthAudit';
+              showFoundRouteOnMapRef.current = false;
               if (result.status === 'found') {
-                fitViewToPath(result.path);
+                if (showOnMap) {
+                  pendingRouteRevealRef.current = result.path;
+                  onRequestCodeMapModeRef.current();
+                } else {
+                  fitViewToPath(result.path);
+                }
               }
             },
             unknownSection: (gone) => {
@@ -9078,14 +9110,11 @@ export function CodeMap({
         return;
       }
       for (const effect of resolvePathTraceSubmit(mode, pathQuery)) {
-        if (effect.kind === 'requestCodeMapMode') {
-          onRequestCodeMapMode();
-        } else {
-          runPathTrace(effect.query);
-        }
+        showFoundRouteOnMapRef.current = effect.onFound === 'showOnMap';
+        runPathTrace(effect.query);
       }
     },
-    [pathQuery, runPathTrace, mode, onRequestCodeMapMode, graphServiceAvailable],
+    [pathQuery, runPathTrace, mode, graphServiceAvailable],
   );
 
   /**
@@ -9285,6 +9314,18 @@ export function CodeMap({
       reactFlowInstanceRef.current = null;
     }
   }, [surfaces.canvas]);
+
+  // W-016: a route found from Health Audit, fitted once the Code Map canvas
+  // it was sent to has mounted and had its first view (a restored one, W-024,
+  // or a fit) — after which the route's fit takes over.
+  useEffect(() => {
+    const path = pendingRouteRevealRef.current;
+    if (path === null || !surfaces.canvas || awaitingFirstFit || reactFlowInstanceRef.current === null) {
+      return;
+    }
+    pendingRouteRevealRef.current = null;
+    fitViewToPath(path);
+  }, [surfaces.canvas, awaitingFirstFit, canvasInitCount, fitViewToPath]);
 
   // P4-4 phase 3b: Node detail's cross-section switch — App switched the
   // section and hands the callee back as `pendingFocusNodeId`. It is applied
@@ -10161,16 +10202,12 @@ export function CodeMap({
             />
           )}
 
-          {/* P0-2b: the RESULT surfaces, gated on `pathTraceResult` — which
-              tracks the canvas, not the input above. Every one of them
-              describes or acts on a route drawn across that canvas (a step row
-              re-centers it, a candidate row re-runs the trace and fits the
-              viewport to it), so with no canvas mounted they would be controls
-              for something that is not there. Nothing resets `pathTrace` on a
-              mode change, so a user who traces and then switches to Health
-              Audit Mode really would otherwise be left holding a live,
-              clickable route list over the cluster grid. See `CodeMapSurfaces`. */}
-          {surfaces.pathTraceResult && (
+          {/* W-016: the OUTCOME surfaces (no-path / "is a type" / error
+              notices, the candidate list) answer the search wherever it was
+              typed, Health Audit included; the ROUTE surfaces below (found
+              steps, neighbour steps) stay gated on `pathTraceResult`, which
+              tracks the canvas they act on (P0-2b). See `CodeMapSurfaces`. */}
+          {surfaces.pathTraceOutcome && (
             <>
             {/* `no-path-found`/`error` use the shared `ActionableNotice`
                 shape (P1-7) — the same one the Node Detail panel's own
@@ -10250,7 +10287,11 @@ export function CodeMap({
                         type="button"
                         className="code-map__path-trace-step code-map__path-trace-candidate"
                         disabled={pathTraceIsSearching}
-                        onClick={() => runPathTrace(candidate.id)}
+                        onClick={() => {
+                          // W-016: picked on the grid, a found route is shown on the map.
+                          showFoundRouteOnMapRef.current = mode === 'healthAudit';
+                          runPathTrace(candidate.id);
+                        }}
                       >
                         {/* Review fix: every candidate in one `ambiguous`
                             result shares the same `name` by construction —
@@ -10285,7 +10326,7 @@ export function CodeMap({
               </div>
             )}
 
-            {pathTrace.status === 'found' && (
+            {surfaces.pathTraceResult && pathTrace.status === 'found' && (
               <FoundTraceSteps
                 path={pathTrace.path}
                 parents={pathTrace.parents}
@@ -10300,7 +10341,7 @@ export function CodeMap({
               />
             )}
 
-            {pathTrace.status === 'neighbors' && (
+            {surfaces.pathTraceResult && pathTrace.status === 'neighbors' && (
               <NeighborTraceSteps
                 originId={pathTrace.originId}
                 originName={mapNodeOf(flowNodesById.get(pathTrace.originId))?.name ?? pathTrace.originId}
