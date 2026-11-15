@@ -73,7 +73,10 @@ function makeGitRepo(): void {
   git('checkout', '-q', '-b', 'feature');
   for (const file of ['web/a.ts', 'api/server.ts']) {
     const content = lines(20);
+    // W-014: a Node is changed only when an edit touches its lines — one
+    // inside each of the file's two Nodes.
     content[1] = '// edited line 2';
+    content[6] = '// edited line 7';
     write(file, content);
   }
   git('commit', '-q', '-am', 'both sides');

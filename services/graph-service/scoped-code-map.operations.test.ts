@@ -106,13 +106,15 @@ function makeGitRepo(): void {
   git('add', '.');
   git('commit', '-q', '-m', 'base');
   git('checkout', '-q', '-b', 'feature');
-  edit('web/a.ts', [2]);
-  edit('api/server.ts', [2]);
+  // W-014: a Node is changed only when an edit touches its lines, so each
+  // two-Node file is edited inside both (w1 1–5 / w2 6–9, s1 1–4 / s2 5–10).
+  edit('web/a.ts', [2, 7]);
+  edit('api/server.ts', [2, 7]);
   edit('web/types.ts', [5]);
   edit('api/types.ts', [4, 15]);
   edit('lib/boot.ts', [1]);
   edit('apps/b.ts', [2]);
-  edit('apps/web/a.ts', [2]);
+  edit('apps/web/a.ts', [2, 7]); // aw1 1–5, aw2 6–9
   git('commit', '-q', '-am', 'both sides');
 }
 

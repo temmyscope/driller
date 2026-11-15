@@ -289,11 +289,12 @@ export interface DiffMatchInputs<TNode extends { id: string; file: string }> {
  *    whose every change lies inside a type (`findContractOnlyChangedFiles`).
  */
 export function summarizeDiffChanges(
-  inputs: DiffMatchInputs<{ id: string; file: string }>,
+  inputs: DiffMatchInputs<{ id: string; file: string; startLine?: number; endLine?: number }>,
   diff: ResolvedDiff,
 ): { nodeIds: string[]; changedContracts: ChangedContract[]; approximate: boolean; topLevelFiles: TopLevelChangedFile[] } {
   const nodes = [...inputs.nodes];
-  const nodeIds = findChangedNodeIds(nodes, diff.changedFiles);
+  // W-014 / W-015: by the lines that changed, where they are known.
+  const nodeIds = findChangedNodeIds(nodes, diff.changedFiles, diff.changedLines);
   const { contracts: changedContracts, approximate } = findChangedContracts(
     inputs.foldedTypes,
     diff.changedFiles,
@@ -306,6 +307,9 @@ export function summarizeDiffChanges(
     nodes,
     inputs.foldedModules,
     diff.changedFiles.filter((file) => !contractOnlyFiles.has(file)),
+    // W-014: a file with map Nodes whose change touches none of them (nor a
+    // type) is a top-level change too.
+    diff.changedLines === undefined ? undefined : { changedLines: diff.changedLines, foldedTypes: inputs.foldedTypes },
   );
   return { nodeIds, changedContracts, approximate, topLevelFiles };
 }

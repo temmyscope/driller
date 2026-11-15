@@ -304,14 +304,14 @@ const write = (file: string, content: string[]): void => {
 
 /** The `feature` commit's edits, by file: the 1-based lines it changes. */
 const EDITS: Readonly<Record<string, number[]>> = {
-  'web/a.ts': [2], // w1, w2
-  'api/server.ts': [2], // s1, s2
+  'web/a.ts': [2, 7], // w1, w2 (W-014: an edit inside each)
+  'api/server.ts': [2, 7], // s1, s2
   'api/db.ts': [2], // s3
   'api/types.ts': [4, 15], // inside A (2–8), and its top-level code (a folded Module, no map Node)
   'lib/util.ts': [2], // u1, in no fixture section
   'lib/boot.ts': [1], // top-level code, in no fixture section
   'apps/b.ts': [2], // p1
-  'apps/web/a.ts': [2], // aw1, aw2
+  'apps/web/a.ts': [2, 7], // aw1, aw2
   'docs/c.ts': [2], // d1 — `docs/` then becomes its own, nested git repository
 };
 

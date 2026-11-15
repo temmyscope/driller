@@ -1293,6 +1293,9 @@ function sortBySortedId(matches: PathTraceNode[]): PathTraceNode[] {
 export interface ChangedFileNodeCandidate {
   id: string;
   file: string;
+  /** W-014: the Node's lines, when known — a Node is then changed only if a changed range touches them. */
+  startLine?: number;
+  endLine?: number;
 }
 
 /**
@@ -1315,15 +1318,48 @@ export interface ChangedFileNodeCandidate {
  * order, the same "no ordering guarantee beyond the input's own" stance
  * `findEnclosingNode` takes for its own iteration.
  */
-export function findChangedNodeIds(nodes: ChangedFileNodeCandidate[], changedFiles: string[]): string[] {
+export function findChangedNodeIds(
+  nodes: ChangedFileNodeCandidate[],
+  changedFiles: string[],
+  changedLines?: ChangedLinesByFile,
+): string[] {
   const changedFileSet = new Set(changedFiles);
+  const rangesFor = lineRangesLookup(changedLines);
   const nodeIds: string[] = [];
   for (const node of nodes) {
-    if (changedFileSet.has(node.file)) {
+    if (!changedFileSet.has(node.file)) {
+      continue;
+    }
+    // W-014 / W-015: with the file's changed ranges known (and not empty, as
+    // for a pure rename), only a Node whose own lines a range touches is
+    // changed — a top-level edit or a type edit in the same file is not a
+    // change to it. Otherwise the whole file counts, as before.
+    const ranges = rangesFor(node.file);
+    if (ranges === null || node.startLine === undefined || node.endLine === undefined) {
+      nodeIds.push(node.id);
+    } else if (touchesSorted(ranges, node.startLine, node.endLine)) {
       nodeIds.push(node.id);
     }
   }
   return nodeIds;
+}
+
+/**
+ * W-014: a file's changed ranges, sorted, or `null` when line-level matching
+ * cannot be used for it — no line information, no entry for the file (it
+ * could not be read), or an empty list (a pure rename, a mode change).
+ */
+function lineRangesLookup(changedLines: ChangedLinesByFile | undefined): (file: string) => SortedRanges | null {
+  const cache = new Map<string, SortedRanges | null>();
+  return (file) => {
+    let sorted = cache.get(file);
+    if (sorted === undefined) {
+      const ranges = changedLines !== undefined && Object.hasOwn(changedLines, file) ? changedLines[file] : undefined;
+      sorted = ranges === undefined || ranges.length === 0 ? null : sortRanges(ranges);
+      cache.set(file, sorted);
+    }
+    return sorted;
+  };
 }
 
 /**
@@ -1339,6 +1375,7 @@ export function findTopLevelOnlyChangedFiles(
   nodes: ChangedFileNodeCandidate[],
   foldedModules: readonly TopLevelChangedFile[],
   changedFiles: string[],
+  lines?: { changedLines: ChangedLinesByFile; foldedTypes: readonly FoldedType[] },
 ): TopLevelChangedFile[] {
   const filesWithNodes = new Set(nodes.map((node) => node.file));
   const foldedByFile = new Map(foldedModules.map((module) => [module.file, module]));
@@ -1346,12 +1383,46 @@ export function findTopLevelOnlyChangedFiles(
   const seen = new Set<string>();
   for (const file of changedFiles) {
     const folded = foldedByFile.get(file);
-    if (!seen.has(file) && folded !== undefined && !filesWithNodes.has(file)) {
+    if (!seen.has(file) && folded !== undefined && (!filesWithNodes.has(file) || touchesTopLevel(file, nodes, lines))) {
       result.push({ file, startLine: folded.startLine, endLine: folded.endLine });
     }
     seen.add(file);
   }
   return result;
+}
+
+/**
+ * W-014: whether a changed file with map Nodes also changed top-level code —
+ * a changed range that touches none of the file's Nodes and none of its
+ * folded types. `false` without line information for the file (unread, or
+ * empty for a pure rename): then its Nodes count as changed whole, as before.
+ */
+function touchesTopLevel(
+  file: string,
+  nodes: readonly ChangedFileNodeCandidate[],
+  lines: { changedLines: ChangedLinesByFile; foldedTypes: readonly FoldedType[] } | undefined,
+): boolean {
+  if (lines === undefined || !Object.hasOwn(lines.changedLines, file)) {
+    return false;
+  }
+  const ranges = lines.changedLines[file]!;
+  if (ranges.length === 0) {
+    return false;
+  }
+  const spans: { start: number; end: number }[] = [];
+  for (const node of nodes) {
+    if (node.file === file && node.startLine !== undefined && node.endLine !== undefined) {
+      spans.push({ start: node.startLine, end: node.endLine });
+    } else if (node.file === file) {
+      return false;
+    }
+  }
+  for (const type of lines.foldedTypes) {
+    if (type.file === file) {
+      spans.push({ start: type.startLine, end: type.endLine });
+    }
+  }
+  return ranges.some((range) => !spans.some((span) => range.start <= span.end && span.start <= range.end));
 }
 
 /**

@@ -235,3 +235,66 @@ describe('findContractOnlyChangedFiles', () => {
     assert.deepEqual([...findContractOnlyChangedFiles(nested, { 'x.ts': [{ start: 49, end: 51 }] })], []);
   });
 });
+
+/**
+ * W-014 / W-015: diff scope matched whole files, so a top-level-only edit —
+ * or an edit to one type — marked every function in the file changed. With
+ * the diff's changed line ranges, a Node is changed only when a range
+ * touches its own lines, and a file whose changes touch no Node and no type
+ * is reported as a top-level change even when it has Nodes. A file whose
+ * ranges are unknown (unread) or empty (a pure rename, a mode change) stays
+ * whole-file, as before.
+ */
+describe('W-014 / W-015: changed Nodes by the lines that changed', () => {
+  const service = [
+    { id: 'svc.load', file: 'src/svc.ts', startLine: 10, endLine: 20 },
+    { id: 'svc.save', file: 'src/svc.ts', startLine: 30, endLine: 40 },
+    { id: 'util.pad', file: 'src/util.ts', startLine: 1, endLine: 5 },
+  ];
+  const svcTop = { file: 'src/svc.ts', startLine: 1, endLine: 60 };
+  const type = (startLine: number, endLine: number): FoldedType =>
+    ({ id: 'svc.Options', name: 'Options', kind: 'Interface', file: 'src/svc.ts', startLine, endLine, usedBy: ['svc.load'] }) as FoldedType;
+
+  it('only the Node whose lines changed', () => {
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts'], { 'src/svc.ts': [{ start: 33, end: 34 }] }), ['svc.save']);
+  });
+
+  it('a change outside every Node marks none of them', () => {
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts'], { 'src/svc.ts': [{ start: 2, end: 3 }] }), []);
+  });
+
+  it('a deletion inside a Node counts; one between two Nodes does not', () => {
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts'], { 'src/svc.ts': [{ start: 15, end: 14 }] }), ['svc.load']);
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts'], { 'src/svc.ts': [{ start: 25, end: 24 }] }), []);
+  });
+
+  it('ranges unknown (unread) or empty (a pure rename): every Node of the file, as before', () => {
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts'], {}), ['svc.load', 'svc.save']);
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts'], { 'src/svc.ts': [] }), ['svc.load', 'svc.save']);
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts']), ['svc.load', 'svc.save'], 'no line information at all');
+  });
+
+  it('a top-level edit in a file with Nodes is reported as top-level, and marks no Node', () => {
+    const changedLines = { 'src/svc.ts': [{ start: 2, end: 3 }] };
+    assert.deepEqual(findTopLevelOnlyChangedFiles(service, [svcTop], ['src/svc.ts'], { changedLines, foldedTypes: [] }), [svcTop]);
+  });
+
+  it('an edit inside a Node, or inside a type, is not a top-level change', () => {
+    for (const ranges of [[{ start: 12, end: 12 }], [{ start: 45, end: 46 }]]) {
+      assert.deepEqual(
+        findTopLevelOnlyChangedFiles(service, [svcTop], ['src/svc.ts'], { changedLines: { 'src/svc.ts': ranges }, foldedTypes: [type(44, 50)] }),
+        [],
+        JSON.stringify(ranges),
+      );
+    }
+  });
+
+  it('editing one type marks no function changed, only the type (a changed contract)', () => {
+    const changedLines = { 'src/svc.ts': [{ start: 45, end: 46 }] };
+    assert.deepEqual(findChangedNodeIds(service, ['src/svc.ts'], changedLines), []);
+    assert.deepEqual(
+      findChangedContracts([type(44, 50)], ['src/svc.ts'], changedLines).contracts.map((contract) => contract.id),
+      ['svc.Options'],
+    );
+  });
+});
