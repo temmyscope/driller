@@ -11,7 +11,7 @@
  * `domEnv` must stay the first import (see its header).
  */
 import './test/domEnv';
-import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
+import { assertSameElement, cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { env } from 'node:process';
@@ -162,5 +162,39 @@ describe('W-016: a Path Trace submitted from Health Audit', () => {
       resizeObservers.resizeAll(elementSize.width, elementSize.height);
       assert.ok(document.querySelector('.react-flow__node.code-map__path-highlight'), 'the route is drawn on the map');
     }, FIND);
+  });
+});
+
+/**
+ * W-017: the grid giving way to the canvas is a whole-surface change; for a
+ * screen-reader user nothing said it happened and focus stayed where the
+ * search was. Now it is said, and focus lands on the route's first card.
+ */
+describe('W-017: the map that replaces the grid is announced and focused', () => {
+  it('a found route: a polite status names it, and focus is on its first card', BUDGET, async () => {
+    let release!: () => void;
+    mountInHealthAudit(
+      () =>
+        new Promise<PathTraceResult>((resolve) => {
+          release = () => resolve(ROUTE);
+        }),
+    );
+    await waitFor(() => assert.ok(grid()), FIND);
+    await trace('handleRequest');
+    await act(async () => {
+      release();
+    });
+    await waitFor(() => {
+      resizeObservers.resizeAll(elementSize.width, elementSize.height);
+      const status = [...document.querySelectorAll('[role="status"]')].find((region) => /Path found/.test(region.textContent ?? ''));
+      assert.ok(status, 'a status region says the route is shown');
+      assert.match(status.textContent ?? '', /3 Nodes, from handleRequest to repository/);
+      assertSameElement(
+        document.activeElement,
+        document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(N.handleRequest.id)}"] .code-map__node`),
+        'focus is on the route’s first card',
+      );
+    }, FIND);
+    await settle();
   });
 });

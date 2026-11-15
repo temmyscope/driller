@@ -4093,6 +4093,22 @@ export function initialBlastRadiusDepth(maxDepth: number): number {
  * an empty query would match every Node — and an empty submit must not move
  * the user off the surface they are reading either.
  */
+/**
+ * W-017: the polite status when a route found from Health Audit replaces the
+ * grid with the map — what was found, and where it now is.
+ */
+export function routeShownAnnouncementText(path: readonly string[], nameOf: (id: string) => string): string {
+  const first = path[0];
+  const last = path[path.length - 1];
+  if (first === undefined || last === undefined) {
+    return 'Path found — showing the route on the Code Map.';
+  }
+  const count = `${path.length} ${path.length === 1 ? 'Node' : 'Nodes'}`;
+  return path.length === 1
+    ? `Path found — showing the route on the Code Map: ${count}, ${nameOf(first)}.`
+    : `Path found — showing the route on the Code Map: ${count}, from ${nameOf(first)} to ${nameOf(last)}.`;
+}
+
 export type PathTraceSubmitEffect = {
   readonly kind: 'runPathTrace';
   readonly query: string;
@@ -5210,6 +5226,8 @@ export function CodeMap({
   // found route is shown on the map; and that route, waiting for the canvas
   // to mount so it can be fitted.
   const showFoundRouteOnMapRef = useRef(false);
+  // W-017: what the polite status says when a found route replaces the grid.
+  const [routeShownAnnouncement, setRouteShownAnnouncement] = useState<string | null>(null);
   const pendingRouteRevealRef = useRef<string[] | null>(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -9024,6 +9042,7 @@ export function CodeMap({
         return;
       }
       setPathTrace({ status: 'searching' });
+      setRouteShownAnnouncement(null);
       // P4-4 phase 2a: the trace stays inside the section on screen.
       const requestedSection = sectionRef.current;
       window.driller
@@ -9315,18 +9334,6 @@ export function CodeMap({
     }
   }, [surfaces.canvas]);
 
-  // W-016: a route found from Health Audit, fitted once the Code Map canvas
-  // it was sent to has mounted and had its first view (a restored one, W-024,
-  // or a fit) — after which the route's fit takes over.
-  useEffect(() => {
-    const path = pendingRouteRevealRef.current;
-    if (path === null || !surfaces.canvas || awaitingFirstFit || reactFlowInstanceRef.current === null) {
-      return;
-    }
-    pendingRouteRevealRef.current = null;
-    fitViewToPath(path);
-  }, [surfaces.canvas, awaitingFirstFit, canvasInitCount, fitViewToPath]);
-
   // P4-4 phase 3b: Node detail's cross-section switch — App switched the
   // section and hands the callee back as `pendingFocusNodeId`. It is applied
   // only once the map of THAT section is ready (and its canvas has had its
@@ -9389,6 +9396,24 @@ export function CodeMap({
     },
     [canvasElement],
   );
+  // W-016: a route found from Health Audit, fitted once the Code Map canvas
+  // it was sent to has mounted and had its first view (a restored one, W-024,
+  // or a fit) — after which the route's fit takes over.
+  // W-017: the grid giving way to the canvas is a whole-surface change, so it
+  // is said (a polite status naming the route) and focus lands on the route's
+  // first card, never left where the search was.
+  useEffect(() => {
+    const path = pendingRouteRevealRef.current;
+    if (path === null || !surfaces.canvas || awaitingFirstFit || reactFlowInstanceRef.current === null) {
+      return;
+    }
+    pendingRouteRevealRef.current = null;
+    fitViewToPath(path);
+    setRouteShownAnnouncement(routeShownAnnouncementText(path, (id) => mapNodeOf(flowNodesById.get(id))?.name ?? id));
+    if (path[0] !== undefined) {
+      focusCardWhenRendered(path[0]);
+    }
+  }, [surfaces.canvas, awaitingFirstFit, canvasInitCount, fitViewToPath, focusCardWhenRendered, flowNodesById]);
   // Carry review: on unmount, a carry check or diff run still in flight must
   // never apply (nor re-run a diff) — their request ids move on.
   useEffect(() => {
@@ -9945,6 +9970,11 @@ export function CodeMap({
             been on the canvas.
           - The dev-fixture `selectionToDetailMs` timer is likewise skipped;
             see `DrillerDevPerfWindow`'s note on what that excludes. */}
+      {/* W-017: always mounted, so its first text is announced. */}
+      <p className="visually-hidden" role="status">
+        {routeShownAnnouncement ?? ''}
+      </p>
+
       {surfaces.healthAuditGrid && healthClusters !== null && (
         <HealthAuditClusterGrid grouping={healthClusters} onActivateNode={openNodeDetail} projectPath={projectPath} />
       )}
