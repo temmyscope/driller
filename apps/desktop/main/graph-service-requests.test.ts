@@ -358,7 +358,7 @@ describe('P4-7c: index.ts uses the relay (source)', () => {
     const preload = readFileSync(fileURLToPath(new URL('../preload/index.ts', import.meta.url)), 'utf8');
     assert.match(
       preload,
-      /listEntryCandidates: \(projectPath: string, section\?: string\)[^=]*=>\s*section === undefined\s*\? ipcRenderer\.invoke\(IpcChannels\.entryCandidatesList, projectPath\)\s*: ipcRenderer\.invoke\(IpcChannels\.entryCandidatesList, projectPath, section\)/,
+      /listEntryCandidates: \(projectPath: string, section\?: string\)[^=]*=>\s*section === undefined\s*\? invoke\(IpcChannels\.entryCandidatesList, projectPath\)\s*: invoke\(IpcChannels\.entryCandidatesList, projectPath, section\)/,
     );
   });
 });
@@ -451,10 +451,10 @@ describe('P4-7g: entry pins over the main → Graph Service boundary', () => {
     assert.match(src, /const logMissingEntryPins = createEntryPinMissingLogger\(\{ append: appendDiagnosticLogEntry \}\);/);
     assert.match(src, /if \(isEntryPinsMissingMessage\(message\)\) \{\s*logMissingEntryPins\(message\.projectPath, message\.nodeIds\);/);
     const preload = readFileSync(fileURLToPath(new URL('../preload/index.ts', import.meta.url)), 'utf8');
-    assert.match(preload, /getEntryPins: \(projectPath: string\): Promise<string\[\]> =>\s*ipcRenderer\.invoke\(IpcChannels\.settingsGetEntryPins, projectPath\)/);
+    assert.match(preload, /getEntryPins: \(projectPath: string\): Promise<string\[\]> =>\s*invoke\(IpcChannels\.settingsGetEntryPins, projectPath\)/);
     assert.match(
       preload,
-      /setEntryPins: \(projectPath: string, nodeId: string, pinned: boolean\): Promise<EntryPinUpdateResult> =>\s*ipcRenderer\.invoke\(IpcChannels\.settingsSetEntryPins, projectPath, nodeId, pinned\)/,
+      /setEntryPins: \(projectPath: string, nodeId: string, pinned: boolean\): Promise<EntryPinUpdateResult> =>\s*invoke\(IpcChannels\.settingsSetEntryPins, projectPath, nodeId, pinned\)/,
     );
   });
 });

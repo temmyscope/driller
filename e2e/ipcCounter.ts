@@ -74,7 +74,8 @@ export function channelToMethod(preloadSource: string, channels: Readonly<Record
   const starts = [...body.matchAll(methodPattern)].map((m) => ({ name: m[1]!, index: m.index }));
   starts.forEach((start, i) => {
     const text = body.slice(start.index, starts[i + 1]?.index ?? body.length);
-    for (const match of text.matchAll(/ipcRenderer\.invoke\(\s*IpcChannels\.(\w+)/g)) {
+    // W-129: requests go through the preload's own `invoke` (it strips IPC error prefixes).
+    for (const match of text.matchAll(/\binvoke\(\s*IpcChannels\.(\w+)/g)) {
       const channel = channels[match[1]!];
       if (channel !== undefined && !map.has(channel)) map.set(channel, start.name);
     }

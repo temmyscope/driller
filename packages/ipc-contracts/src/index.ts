@@ -2058,3 +2058,40 @@ export interface DrillerApi {
     baseRef: string,
   ) => Promise<DiffScopeCarryResult>;
 }
+
+// ---------------------------------------------------------------------------
+// W-129: an IPC failure, read as its cause.
+// ---------------------------------------------------------------------------
+
+/**
+ * Electron wraps an `ipcMain.handle` rejection as "Error invoking remote
+ * method '<channel>': Error: <message>". Strips that wrapper (and the inner
+ * error's own "<Name>Error: " prefix) so the text is the cause only;
+ * anything else passes through unchanged. (P3-5's Settings helper, moved
+ * here so the preload boundary can use it for every call.)
+ */
+export function stripIpcErrorPrefix(message: string): string {
+  return message.replace(/^Error invoking remote method '[^']*': (?:[A-Za-z]*Error: )?/, '');
+}
+
+/**
+ * W-129: `invoke` with Electron's wrapper taken off its rejections — an Error
+ * whose message is the handler's own cause, so a notice built from
+ * `error.message` never shows "Error invoking remote method …". A rejection
+ * with no wrapper is rethrown as it was. Used once, by the preload, around
+ * `ipcRenderer.invoke`.
+ */
+export function withoutIpcErrorPrefix<Args extends unknown[], Result>(
+  invoke: (...args: Args) => Promise<Result>,
+): (...args: Args) => Promise<Result> {
+  return (...args) =>
+    invoke(...args).catch((error: unknown) => {
+      if (error instanceof Error) {
+        const stripped = stripIpcErrorPrefix(error.message);
+        if (stripped !== error.message) {
+          throw new Error(stripped, { cause: error });
+        }
+      }
+      throw error;
+    });
+}

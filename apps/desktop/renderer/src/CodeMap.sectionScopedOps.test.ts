@@ -64,15 +64,15 @@ describe('preload: the section crosses the bridge only when given', () => {
   it('each operation omits the argument for the whole scope and passes it otherwise', () => {
     assert.match(
       src,
-      /tracePath: \(query: string, section\?: string\)[^=]*=>\s*section === undefined\s*\? ipcRenderer\.invoke\(IpcChannels\.pathTrace, query\)\s*: ipcRenderer\.invoke\(IpcChannels\.pathTrace, query, section\)/,
+      /tracePath: \(query: string, section\?: string\)[^=]*=>\s*section === undefined\s*\? invoke\(IpcChannels\.pathTrace, query\)\s*: invoke\(IpcChannels\.pathTrace, query, section\)/,
     );
     assert.match(
       src,
-      /section === undefined\s*\? ipcRenderer\.invoke\(IpcChannels\.diffScopeCompute, projectPath, baseRef\)\s*: ipcRenderer\.invoke\(IpcChannels\.diffScopeCompute, projectPath, baseRef, section\)/,
+      /section === undefined\s*\? invoke\(IpcChannels\.diffScopeCompute, projectPath, baseRef\)\s*: invoke\(IpcChannels\.diffScopeCompute, projectPath, baseRef, section\)/,
     );
     assert.match(
       src,
-      /section === undefined\s*\? ipcRenderer\.invoke\(IpcChannels\.blastRadiusExpand, projectPath, nodeIds\)\s*: ipcRenderer\.invoke\(IpcChannels\.blastRadiusExpand, projectPath, nodeIds, section\)/,
+      /section === undefined\s*\? invoke\(IpcChannels\.blastRadiusExpand, projectPath, nodeIds\)\s*: invoke\(IpcChannels\.blastRadiusExpand, projectPath, nodeIds, section\)/,
     );
   });
 });

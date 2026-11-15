@@ -9,6 +9,7 @@
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
+  withoutIpcErrorPrefix,
   IpcChannels,
   type BackendConfig,
   type ClearCloudApiKeyResult,
@@ -52,6 +53,11 @@ import {
 // effect can still run after that. This listener is registered before any
 // page script runs, and holds one request until a subscriber arrives, so
 // it's never dropped.
+// W-129: every request crosses here, so Electron's "Error invoking remote
+// method '<channel>': Error: …" wrapper comes off once, for every caller —
+// never shown to the user in a notice built from `error.message`.
+const invoke = withoutIpcErrorPrefix((channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args));
+
 const menuOpenFolderSubscribers = new Set<() => void>();
 let menuOpenFolderPending = false;
 ipcRenderer.on(IpcChannels.menuOpenFolder, () => {
@@ -66,22 +72,22 @@ ipcRenderer.on(IpcChannels.menuOpenFolder, () => {
 
 const drillerApi: DrillerApi = {
   openFolder: (): Promise<ProjectOpenResult> =>
-    ipcRenderer.invoke(IpcChannels.projectOpen),
+    invoke(IpcChannels.projectOpen),
 
   // W-032: Close project reaches main (it used to stop in the renderer).
-  closeProject: (): Promise<void> => ipcRenderer.invoke(IpcChannels.projectClose),
+  closeProject: (): Promise<void> => invoke(IpcChannels.projectClose),
 
   openRecentProject: (path: string): Promise<ProjectOpenResult> =>
-    ipcRenderer.invoke(IpcChannels.projectOpenPath, path),
+    invoke(IpcChannels.projectOpenPath, path),
 
   listRecentProjects: (): Promise<RecentProject[]> =>
-    ipcRenderer.invoke(IpcChannels.projectListRecent),
+    invoke(IpcChannels.projectListRecent),
 
   restartGraphService: (forceRespawn?: boolean): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke(IpcChannels.graphServiceRestart, forceRespawn),
+    invoke(IpcChannels.graphServiceRestart, forceRespawn),
 
   retryLocalModel: (): Promise<ModelRetryResult> =>
-    ipcRenderer.invoke(IpcChannels.modelRetry),
+    invoke(IpcChannels.modelRetry),
 
   onGraphServiceStatus: (callback: (status: GraphServiceStatusMessage) => void) => {
     const listener = (_event: IpcRendererEvent, status: GraphServiceStatusMessage) =>
@@ -172,98 +178,98 @@ const drillerApi: DrillerApi = {
   // second argument, only when set; every other call is unchanged.
   getCodeMap: (section?: string, options?: GetCodeMapOptions): Promise<CodeMapResult> =>
     options?.force === true
-      ? ipcRenderer.invoke(IpcChannels.codeMapGet, section, { force: true })
+      ? invoke(IpcChannels.codeMapGet, section, { force: true })
       : section === undefined
-        ? ipcRenderer.invoke(IpcChannels.codeMapGet)
-        : ipcRenderer.invoke(IpcChannels.codeMapGet, section),
+        ? invoke(IpcChannels.codeMapGet)
+        : invoke(IpcChannels.codeMapGet, section),
 
   readSourceRange: (file: string, startLine: number, endLine: number): Promise<ReadSourceRangeResult> =>
-    ipcRenderer.invoke(IpcChannels.sourceReadRange, file, startLine, endLine),
+    invoke(IpcChannels.sourceReadRange, file, startLine, endLine),
 
   openInEditor: (file: string, startLine: number): Promise<OpenInEditorResult> =>
-    ipcRenderer.invoke(IpcChannels.shellOpenInEditor, file, startLine),
+    invoke(IpcChannels.shellOpenInEditor, file, startLine),
 
   getBackendConfig: (): Promise<BackendConfig> =>
-    ipcRenderer.invoke(IpcChannels.settingsGetBackendConfig),
+    invoke(IpcChannels.settingsGetBackendConfig),
 
   setActiveBackend: (backend: CloudBackend): Promise<void> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetActiveBackend, backend),
+    invoke(IpcChannels.settingsSetActiveBackend, backend),
 
   setCloudApiKey: (key: string, acknowledgeInsecureStorage?: boolean): Promise<SetCloudApiKeyResult> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetCloudApiKey, key, acknowledgeInsecureStorage),
+    invoke(IpcChannels.settingsSetCloudApiKey, key, acknowledgeInsecureStorage),
 
-  clearCloudApiKey: (): Promise<ClearCloudApiKeyResult> => ipcRenderer.invoke(IpcChannels.settingsClearCloudApiKey),
+  clearCloudApiKey: (): Promise<ClearCloudApiKeyResult> => invoke(IpcChannels.settingsClearCloudApiKey),
 
   getEditorPreference: (): Promise<EditorPreference> =>
-    ipcRenderer.invoke(IpcChannels.settingsGetEditorPreference),
+    invoke(IpcChannels.settingsGetEditorPreference),
 
   setEditorPreference: (value: EditorPreference): Promise<void> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetEditorPreference, value),
-  getJetBrainsProducts: (): Promise<JetBrainsProducts> => ipcRenderer.invoke(IpcChannels.settingsGetJetBrainsProducts),
+    invoke(IpcChannels.settingsSetEditorPreference, value),
+  getJetBrainsProducts: (): Promise<JetBrainsProducts> => invoke(IpcChannels.settingsGetJetBrainsProducts),
   setJetBrainsProduct: (scheme: string): Promise<void> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetJetBrainsProduct, scheme),
+    invoke(IpcChannels.settingsSetJetBrainsProduct, scheme),
 
   getPrBotConfig: (projectPath: string): Promise<PrBotConfig> =>
-    ipcRenderer.invoke(IpcChannels.settingsGetPrBotConfig, projectPath),
+    invoke(IpcChannels.settingsGetPrBotConfig, projectPath),
 
   setPrBotEnabled: (projectPath: string, bot: PrBotId, enabled: boolean): Promise<PrBotConfig> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetPrBotEnabled, projectPath, bot, enabled),
+    invoke(IpcChannels.settingsSetPrBotEnabled, projectPath, bot, enabled),
 
   runPrBotIngestion: (projectPath: string, bot: PrBotId): Promise<PrBotIngestionResult> =>
-    ipcRenderer.invoke(IpcChannels.prBotRunIngestion, projectPath, bot),
+    invoke(IpcChannels.prBotRunIngestion, projectPath, bot),
 
   getProjectScope: (projectPath: string): Promise<ProjectScopeConfig> =>
-    ipcRenderer.invoke(IpcChannels.settingsGetProjectScope, projectPath),
+    invoke(IpcChannels.settingsGetProjectScope, projectPath),
 
   setProjectScope: (projectPath: string, includedPaths: string[]): Promise<ProjectScopeSaveResult> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetProjectScope, projectPath, includedPaths),
+    invoke(IpcChannels.settingsSetProjectScope, projectPath, includedPaths),
 
   // P4-2 phase 3c: the per-project "Show types & modules" canvas toggle.
   getShowFoldedKinds: (projectPath: string): Promise<boolean> =>
-    ipcRenderer.invoke(IpcChannels.settingsGetShowFoldedKinds, projectPath),
+    invoke(IpcChannels.settingsGetShowFoldedKinds, projectPath),
 
   setShowFoldedKinds: (projectPath: string, show: boolean): Promise<boolean> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetShowFoldedKinds, projectPath, show),
+    invoke(IpcChannels.settingsSetShowFoldedKinds, projectPath, show),
 
   // P4-4i: the last Section bar selection per project.
   getActiveSection: (projectPath: string): Promise<string | null> =>
-    ipcRenderer.invoke(IpcChannels.settingsGetActiveSection, projectPath),
+    invoke(IpcChannels.settingsGetActiveSection, projectPath),
 
   setActiveSection: (projectPath: string, section: string | null): Promise<string | null> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetActiveSection, projectPath, section),
+    invoke(IpcChannels.settingsSetActiveSection, projectPath, section),
 
   // P4-7g (AD-5 "Entry pins").
   getEntryPins: (projectPath: string): Promise<string[]> =>
-    ipcRenderer.invoke(IpcChannels.settingsGetEntryPins, projectPath),
+    invoke(IpcChannels.settingsGetEntryPins, projectPath),
 
   setEntryPins: (projectPath: string, nodeId: string, pinned: boolean): Promise<EntryPinUpdateResult> =>
-    ipcRenderer.invoke(IpcChannels.settingsSetEntryPins, projectPath, nodeId, pinned),
+    invoke(IpcChannels.settingsSetEntryPins, projectPath, nodeId, pinned),
 
   regenerateNode: (nodeId: string): Promise<RegenerateNodeResult> =>
-    ipcRenderer.invoke(IpcChannels.nodeRegenerate, nodeId),
+    invoke(IpcChannels.nodeRegenerate, nodeId),
 
   // P4-4 phase 2a: like `getCodeMap`, the section is passed only when
   // given, so an omitted one reaches main exactly as before (no argument).
   tracePath: (query: string, section?: string): Promise<PathTraceResult> =>
     section === undefined
-      ? ipcRenderer.invoke(IpcChannels.pathTrace, query)
-      : ipcRenderer.invoke(IpcChannels.pathTrace, query, section),
+      ? invoke(IpcChannels.pathTrace, query)
+      : invoke(IpcChannels.pathTrace, query, section),
 
   // Review fix: `.catch` here is what actually makes `DrillerApi.
   // logDiagnosticEvent`'s documented "never rejects" contract hold at this
   // boundary — without it, the guarantee only held by accident of the sole
   // current caller (CodeMap.tsx) adding its own `.catch`.
   logDiagnosticEvent: (entry: DiagnosticLogEntry): Promise<void> =>
-    ipcRenderer.invoke(IpcChannels.diagnosticLog, entry).catch(() => undefined),
+    invoke(IpcChannels.diagnosticLog, entry).catch(() => undefined),
 
   computeDiffScope: (projectPath: string, baseRef?: string, section?: string): Promise<DiffScopeResult> =>
     section === undefined
-      ? ipcRenderer.invoke(IpcChannels.diffScopeCompute, projectPath, baseRef)
-      : ipcRenderer.invoke(IpcChannels.diffScopeCompute, projectPath, baseRef, section),
+      ? invoke(IpcChannels.diffScopeCompute, projectPath, baseRef)
+      : invoke(IpcChannels.diffScopeCompute, projectPath, baseRef, section),
 
   // W-029 / W-030: frees main's pending slot for this project's diff scope.
   cancelDiffScope: (projectPath: string): Promise<void> =>
-    ipcRenderer.invoke(IpcChannels.diffScopeCancel, projectPath),
+    invoke(IpcChannels.diffScopeCancel, projectPath),
 
   // P4-4 phase 3b: may PR Review's base ref carry over a section switch?
   checkDiffScopeCarry: (
@@ -272,17 +278,17 @@ const drillerApi: DrillerApi = {
     toSection: string | null,
     baseRef: string,
   ): Promise<DiffScopeCarryResult> =>
-    ipcRenderer.invoke(IpcChannels.diffScopeCarry, projectPath, fromSection, toSection, baseRef),
+    invoke(IpcChannels.diffScopeCarry, projectPath, fromSection, toSection, baseRef),
   expandBlastRadius: (projectPath: string, nodeIds: string[], section?: string): Promise<BlastRadiusExpansionResult> =>
     section === undefined
-      ? ipcRenderer.invoke(IpcChannels.blastRadiusExpand, projectPath, nodeIds)
-      : ipcRenderer.invoke(IpcChannels.blastRadiusExpand, projectPath, nodeIds, section),
+      ? invoke(IpcChannels.blastRadiusExpand, projectPath, nodeIds)
+      : invoke(IpcChannels.blastRadiusExpand, projectPath, nodeIds, section),
 
   // P4-7c: like `expandBlastRadius`, the section is passed only when given.
   listEntryCandidates: (projectPath: string, section?: string): Promise<EntryCandidatesResult> =>
     section === undefined
-      ? ipcRenderer.invoke(IpcChannels.entryCandidatesList, projectPath)
-      : ipcRenderer.invoke(IpcChannels.entryCandidatesList, projectPath, section),
+      ? invoke(IpcChannels.entryCandidatesList, projectPath)
+      : invoke(IpcChannels.entryCandidatesList, projectPath, section),
 };
 
 contextBridge.exposeInMainWorld('driller', drillerApi);

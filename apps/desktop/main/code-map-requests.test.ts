@@ -531,7 +531,16 @@ describe('forced Code Map requests (P5-b founder decision 2)', () => {
 
   it('preload passes {force: true} only when forced; every other call is unchanged (source)', () => {
     const preload = readFileSync(fileURLToPath(new URL('../preload/index.ts', import.meta.url)), 'utf8');
-    assert.match(preload, /options\?\.force === true\s*\? ipcRenderer\.invoke\(IpcChannels\.codeMapGet, section, \{ force: true \}\)/);
-    assert.match(preload, /: section === undefined\s*\? ipcRenderer\.invoke\(IpcChannels\.codeMapGet\)\s*: ipcRenderer\.invoke\(IpcChannels\.codeMapGet, section\)/);
+    assert.match(preload, /options\?\.force === true\s*\? invoke\(IpcChannels\.codeMapGet, section, \{ force: true \}\)/);
+    assert.match(preload, /: section === undefined\s*\? invoke\(IpcChannels\.codeMapGet\)\s*: invoke\(IpcChannels\.codeMapGet, section\)/);
+  });
+
+  // W-129: every request crosses the preload's one \`invoke\`, which takes
+  // Electron's "Error invoking remote method …" wrapper off its failures.
+  it('every preload request goes through the wrapper that strips IPC error prefixes', () => {
+    const preload = readFileSync(fileURLToPath(new URL('../preload/index.ts', import.meta.url)), 'utf8');
+    const direct = preload.match(/ipcRenderer\.invoke\(/g) ?? [];
+    assert.equal(direct.length, 1, 'only the wrapper itself calls ipcRenderer.invoke');
+    assert.match(preload, /const invoke = withoutIpcErrorPrefix\(\(channel: string, \.\.\.args: unknown\[\]\) => ipcRenderer\.invoke\(channel, \.\.\.args\)\);/);
   });
 });

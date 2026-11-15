@@ -55,6 +55,7 @@ import type {
   ProjectScopeConfig,
   ProjectScopeSaveResult,
 } from '@driller/ipc-contracts';
+import { stripIpcErrorPrefix } from '@driller/ipc-contracts';
 import { ActionableNotice } from './ActionableNotice';
 import { useModalLayer } from './useModalLayer';
 
@@ -321,15 +322,8 @@ export interface BackendSwitchError {
   message: string;
 }
 
-/**
- * P3-5: Electron wraps an `ipcMain.handle` rejection as "Error invoking
- * remote method '<channel>': Error: <message>". Strips that wrapper (and
- * the inner error's own "<Name>Error: " prefix) so the notice reads the
- * cause only; anything else passes through unchanged.
- */
-export function stripIpcErrorPrefix(message: string): string {
-  return message.replace(/^Error invoking remote method '[^']*': (?:[A-Za-z]*Error: )?/, '');
-}
+/** P3-5: moved to `@driller/ipc-contracts` (W-129), where the preload strips every call; re-exported for this panel's own uses. */
+export { stripIpcErrorPrefix };
 
 /** P3-5: a caught value's message, IPC wrapper stripped ('' for none). */
 export function ipcErrorMessage(error: unknown): string {
