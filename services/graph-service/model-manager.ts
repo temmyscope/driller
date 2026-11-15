@@ -242,6 +242,12 @@ export interface EnsureLocalModelOptions {
   onProgress?: (progress: ModelDownloadProgress) => void;
   /** Fired once, after the download completes and before hashing starts. */
   onVerifying?: () => void;
+  /**
+   * W-117: downloads `fileName` into `dirPath` and resolves with its path —
+   * `node-llama-cpp`'s downloader when omitted. A stub in tests, so the
+   * checksum check can be driven without the network.
+   */
+  download?: (fileName: string, dirPath: string, onProgress?: (progress: ModelDownloadProgress) => void) => Promise<string>;
 }
 
 export interface LocalModelReady {
@@ -281,7 +287,9 @@ async function runEnsureLocalModel(options: EnsureLocalModelOptions): Promise<Lo
   const expectedSha256 = await fetchExpectedSha256(tier);
 
   const modelsDir = path.join(options.userDataPath, 'models');
-  const modelPath = await downloadModel(tier, modelsDir, options.onProgress);
+  const modelPath = options.download
+    ? await options.download(tier.fileName, modelsDir, options.onProgress)
+    : await downloadModel(tier, modelsDir, options.onProgress);
 
   options.onVerifying?.();
   const actualSha256 = await hashFile(modelPath);
