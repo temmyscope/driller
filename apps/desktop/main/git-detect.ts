@@ -62,6 +62,26 @@ function findGitRootUpward(startDir: string): string | undefined {
   }
 }
 
+/**
+ * W-082: whether `entry` (in `dir`) is a folder to search — a symlink to a
+ * folder counts too (`Dirent.isDirectory()` is false for any link). A broken
+ * or unreadable link is not. A link back to an ancestor is bounded by the
+ * search's own depth limit.
+ */
+function isSearchableDir(dir: string, entry: fs.Dirent): boolean {
+  if (entry.isDirectory()) {
+    return true;
+  }
+  if (!entry.isSymbolicLink()) {
+    return false;
+  }
+  try {
+    return fs.statSync(path.join(dir, entry.name)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function findGitRootDownward(
   startDir: string,
   depth: number,
@@ -78,7 +98,7 @@ function findGitRootDownward(
   }
 
   for (const entry of entries) {
-    if (!entry.isDirectory() || isSkippedDir(entry.name)) {
+    if (!isSearchableDir(startDir, entry) || isSkippedDir(entry.name)) {
       continue;
     }
     const childDir = path.join(startDir, entry.name);
@@ -88,7 +108,7 @@ function findGitRootDownward(
   }
 
   for (const entry of entries) {
-    if (!entry.isDirectory() || isSkippedDir(entry.name)) {
+    if (!isSearchableDir(startDir, entry) || isSkippedDir(entry.name)) {
       continue;
     }
     const found = findGitRootDownward(path.join(startDir, entry.name), depth + 1);
