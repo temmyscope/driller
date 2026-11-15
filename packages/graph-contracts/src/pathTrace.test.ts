@@ -121,3 +121,43 @@ describe('traceCallPath BFS tree (FIX-2)', () => {
     assert.deepEqual(run(), run());
   });
 });
+
+/**
+ * W-087: the substring tier matched a Node's `name` only, so a partial file
+ * path — a natural query — found nothing, though ids are qualified names
+ * that carry the path (`<project>.packages.auth.session.validate`). A
+ * fourth tier, tried only when no name matched, matches the id, with the
+ * query written the way ids are: separators as dots, a source extension
+ * dropped.
+ */
+describe('W-087: a partial file path finds the Node', () => {
+  const nodes = [
+    { id: 'proj.packages.auth.session.validate', name: 'validate' },
+    { id: 'proj.packages.auth.token.refresh', name: 'refresh' },
+    { id: 'proj.packages.billing.invoice.total', name: 'total' },
+  ];
+  const callsNone: { source: string; target: string; kind: 'CALLS' }[] = [];
+  const startOf = (query: string) => {
+    const result = traceCallPath(nodes, callsNone, query);
+    return result.status === 'found' ? result.path[0] : result.status === 'ambiguous' ? result.candidates.map((c) => c.id) : result.status;
+  };
+
+  it('a path, slashes and all, with or without its extension', () => {
+    assert.equal(startOf('auth/session'), 'proj.packages.auth.session.validate');
+    assert.equal(startOf('packages/billing/invoice.ts'), 'proj.packages.billing.invoice.total');
+    assert.equal(startOf('auth\\token'), 'proj.packages.auth.token.refresh');
+  });
+
+  it('a path shared by several Nodes is ambiguous, with all of them', () => {
+    assert.deepEqual(startOf('packages/auth'), ['proj.packages.auth.session.validate', 'proj.packages.auth.token.refresh']);
+  });
+
+  it('a name still wins: the id tier is tried only when no name matches', () => {
+    assert.equal(startOf('total'), 'proj.packages.billing.invoice.total');
+    assert.equal(startOf('refr'), 'proj.packages.auth.token.refresh');
+  });
+
+  it('nothing matching anywhere is still no path', () => {
+    assert.equal(startOf('payments/stripe'), 'no-path-found');
+  });
+});

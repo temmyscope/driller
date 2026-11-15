@@ -220,6 +220,9 @@ export function traceCallPath(
  *     unique identity by construction, AD-19).
  *  2. Exact case-insensitive match on `name`.
  *  3. Case-insensitive substring match on `name`.
+ *  4. W-087: case-insensitive substring match on `id`, the query written as
+ *     a qualified-name fragment (`auth/session.ts` → `auth.session`), so a
+ *     partial file path finds its Nodes.
  *
  * `id` and `name` exact matches are deliberately NOT pooled together (a
  * prior version did this) — pooling let a Node whose `name` merely happens
@@ -228,7 +231,7 @@ export function traceCallPath(
  * `id` match always wins outright, matching `id`'s role as the stable
  * identity field (AD-19) callers are far more likely to pass verbatim.
  *
- * Within tiers 2/3, exactly one match resolves that tier (`'resolved'`);
+ * Within tiers 2–4, exactly one match resolves that tier (`'resolved'`);
  * more than one match resolves the *whole* query to `'ambiguous'` for that
  * tier's full candidate list (Story 1.9, Phase 3 — never falls through to
  * the next tier); zero matches falls through to the next tier, or
@@ -264,7 +267,30 @@ function resolveEntryNode(nodes: PathTraceNode[], query: string): EntryResolutio
       : { kind: 'ambiguous', candidates: sortBySortedId(substringMatches) };
   }
 
+  // W-087: a partial file path. Ids are qualified names that carry the path
+  // with dots (`<project>.packages.auth.session.validate`), so the query is
+  // written the same way — separators as dots, a source extension dropped —
+  // and matched as a substring of the id. Last, so a name always wins.
+  const idQuery = asQualifiedNameFragment(normalizedQuery);
+  const idMatches = idQuery.length === 0 ? [] : nodes.filter((node) => node.id.toLowerCase().includes(idQuery));
+  if (idMatches.length > 0) {
+    return idMatches.length === 1
+      ? { kind: 'resolved', node: idMatches[0]! }
+      : { kind: 'ambiguous', candidates: sortBySortedId(idMatches) };
+  }
+
   return { kind: 'not-found' };
+}
+
+const SOURCE_EXTENSION = /\.(?:tsx?|jsx?|mjs|cjs|py|go|rs|java|kt|rb|php|cs|cpp|cc|c|h|hpp|swift|scala)$/;
+
+/** W-087: a typed path written as a qualified-name fragment: `auth/session.ts` → `auth.session`. */
+function asQualifiedNameFragment(query: string): string {
+  return query
+    .trim()
+    .replace(/[\\/]+/g, '.')
+    .replace(SOURCE_EXTENSION, '')
+    .replace(/^\.+|\.+$/g, '');
 }
 
 // ---------------------------------------------------------------------------
