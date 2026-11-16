@@ -125,6 +125,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-16
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-170` | Opening a folder that no longer exists was accepted and indexed. Found live 2026-11-16 during `W-168`: a Recent Projects entry, `freundzone/api/services/feed`, had been deleted from its repository, and `detectGitRepo`, which never checks that a folder exists, walked up to the repository's `.git` and reported a git repo. driller recorded the open, spawned the Graph Service and asked the backend to index nothing; the user saw the backend's generic "Pipeline failed". | ✅ | `decideFolderOpen` (`apps/desktop/main/project-open.ts`) checks the folder before anything is recorded, spawned or indexed: a missing folder is refused as gone ("That folder no longer exists: … It may have been moved or deleted."), a file as a file, and one driller cannot read with its error code; only then does git detection run. Tested against a real filesystem, including the live case, and every check's removal fails a test. Recent Projects is left as it is, deliberately: a folder on a drive that is not mounted, or moved and moved back, is there again next time. Not yet seen in the running app. |
+
 ## Closed 2026-11-15
 
 | Was | What it was | | Closed by |

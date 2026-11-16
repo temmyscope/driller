@@ -38,7 +38,6 @@ import {
   type JetBrainsProducts,
   type EntryCandidatesResult,
   type EntryPinUpdateResult,
-  type GitDetectionResult,
   type GraphServiceCodeMapMessage,
   type GraphServiceComputeDiffScopeResultMessage,
   type GraphServiceDiffScopeCarryResultMessage,
@@ -98,7 +97,6 @@ import { appendDiagnosticLogEntry } from './diagnostic-log';
 import { isHardwareAdvisoryPost, toRelayableHardwareAdvisory } from './hardware-advisory';
 import { saveActiveBackend } from './backend-switch-save';
 import { getEditorPreference, getJetBrainsProduct, setEditorPreference, setJetBrainsProduct } from './editor-settings';
-import { detectGitRepo } from './git-detect';
 import {
   buildBackendSwitchedRequest,
   buildCheckHeadRequest,
@@ -125,6 +123,7 @@ import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, 
 import { relayKeyChange } from './key-change-relay';
 import { cancelPendingDiffScope } from './diff-scope-cancel';
 import { closeProject } from './project-close';
+import { decideFolderOpen } from './project-open';
 import { installedJetBrainsProducts, jetbrainsOpenUrl } from './jetbrains-editor';
 import { getPrBotConfig, setPrBotEnabled } from './pr-bot-settings';
 import { resolveProjectScopeSave } from './project-scope-save';
@@ -1886,10 +1885,11 @@ function teardownGraphService(onTornDown?: () => void, stopCbmDaemon = false): v
 // ---------------------------------------------------------------------------
 
 function resolveOpenedFolder(folderPath: string): ProjectOpenResult {
-  const git: GitDetectionResult = detectGitRepo(folderPath);
-
-  if (!git.isGitRepo) {
-    return { status: 'not-a-git-repo', path: folderPath };
+  // W-170: a missing folder, a file, or a folder driller cannot read is
+  // refused here, before anything is recorded, spawned or indexed.
+  const decision = decideFolderOpen(folderPath);
+  if (decision.kind === 'refuse') {
+    return decision.result;
   }
 
   const project = recordProjectOpened(folderPath);
@@ -1897,7 +1897,7 @@ function resolveOpenedFolder(folderPath: string): ProjectOpenResult {
   spawnGraphService();
   sendIndexRequest(project.path);
 
-  return { status: 'opened', project, git };
+  return { status: 'opened', project, git: decision.git };
 }
 
 async function handleOpenFolder(): Promise<ProjectOpenResult> {
@@ -1939,7 +1939,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.projectOpenPath, (_event, folderPath: unknown): ProjectOpenResult => {
     // The renderer-supplied path crosses the contextBridge boundary as an
     // untyped value at runtime; validate it before it reaches filesystem
-    // calls in resolveOpenedFolder/detectGitRepo.
+    // calls in resolveOpenedFolder/decideFolderOpen.
     if (typeof folderPath !== 'string' || folderPath.length === 0 || !path.isAbsolute(folderPath)) {
       return { status: 'error', message: 'Invalid path' };
     }
