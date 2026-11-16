@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**129 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it.
+**130 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it; `W-168`'s live run on 2026-11-16 found `W-170`.
 
 ## How this is prioritized
 
@@ -165,6 +165,7 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
+| **W-170** | Opening a folder that no longer exists — typically a Recent Projects entry whose folder was moved or deleted — is accepted and indexed. `detectGitRepo` never checks that the folder exists: for a missing `freundzone/api/services/feed` it walked up to the parent repo's `.git` and returned `isGitRepo: true, relation: 'parent'`, so `resolveOpenedFolder` recorded the open, spawned the Graph Service and asked CBM to index nothing. The user gets CBM's generic "Pipeline failed. Check repo_path exists and contains source files" as an index error instead of driller saying the folder is gone, and the dead entry stays in Recents. Found live 2026-11-16 during `W-168`. | P2 · 1·1·1 | S | `apps/desktop/main/git-detect.ts:128-144`; `apps/desktop/main/index.ts:1888` |
 | **W-084** | `findGitRootDownward`'s child-repo search is DFS, not BFS, so the "nearest" descendant repo isn't guaranteed when multiple candidates exist at different depths. *(was 1-1b)* | P3 · 0·1·1 | S | `apps/desktop/main/git-detect.ts:94` |
 | **W-085** | The Recent Projects list's existing 10-item cap (`MAX_RECENT_PROJECTS`) undermines the first-open detection proxy — a well-worn project not opened in the last 10 distinct projects falls off the list, so reopening it via "Open a… *(was 4-1b)* | P3 · 0·1·1 | M | `apps/desktop/main/settings.ts:19,79` |
 | **W-086** | An e2e run cannot coexist with an ambient backend, the editor's included: `decidePreflight` refuses while any `codebase-memory-mcp` process is alive. Maintainer friction, deliberately not loosened — loosening a safety check to make a run go green is the wrong way round. *(was G-P4-d)* | P4 · 0·0·0 | M | `e2e/harness.ts` (`decidePreflight`) |
@@ -310,7 +311,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **W-163** | Owed in-app check (P2-9): every matrix row; both screens at 80% and 200%; Ctrl+Plus and the numpad keys on Windows/Linux; Ctrl+wheel and pinch staying within the clamp; Cmd+O with no window open on macOS. *(was p2-9a)* | — | S | needs a run |
 | **W-165** | when the canvas container measures 0×0 at mount, React Flow falls back to a 500×500 stand-in. CodeMap's first fit uses that size and never re-fits when the real size arrives, so the map would open mis-fitted. *(was p4-8ca)* | — | S | needs a live app run (open a project with the window minimised or the layout collapsed) |
 | **W-166** | twice in ~12 full e2e runs the app window's page closed mid-journey (Playwright 'close', no renderer 'crash' event, nothing in main's output) — once in p2-1 right after 'Retry the Graph Service', once in p2-5 during the first index. *(was p4-8ia)* | — | S | needs live e2e runs to recur |
-| **W-168** | Open a project in a packaged build launched from outside the repo, and watch it index. `W-164`'s fix is verified at the artifact: the backend is vendored with its binary unpacked, the command the Graph Service computes runs that binary with no Node, and its MCP initialize reaches the account daemon. No project has been indexed in a running packaged app, either way it can go: attaching to a CBM already running (`W-083`), and starting its own with none. | — | S | needs a packaged build launched from outside the repo (a build left in `apps/desktop/out/` resolves into the repo's own `node_modules`), with and without a CBM already running |
+| **W-168** | Index a project in a packaged build with **no** CBM already running, so the bundled binary serves the index itself. The other half ran live on 2026-11-16, from a copy of a packaged build of `28fed23` outside the repo: the packaged Graph Service spawned the bundled binary from `app.asar.unpacked`, the running `~/.local/bin` daemon refused it with the same-version build conflict, driller attached (`W-083`) and `my-cafe-preorder/api` opened to a Code Map, its agent surface answering `get_coverage_summary` and `list_entry_candidates`. So on a machine with CBM running, the bundled binary only ever starts and hands over; it has not yet served an index itself in a packaged app. | — | S | needs a packaged build launched from outside the repo with no CBM running — where editor tooling runs one, that means stopping it first |
 
 ## Tier index
 
@@ -318,7 +319,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 1 | `W-001` |
 | **P1** | 0 | — |
-| **P2** | 18 | `W-019`, `W-021`, `W-022`, `W-023`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-050`, `W-058`, `W-062`, `W-063`, `W-068`, `W-075`, `W-090`, `W-130`, `W-152` |
+| **P2** | 19 | `W-019`, `W-021`, `W-022`, `W-023`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-050`, `W-058`, `W-062`, `W-063`, `W-068`, `W-075`, `W-090`, `W-130`, `W-152`, `W-170` |
 | **P3** | 79 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-117`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-135`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 20 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-169` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-165`, `W-166`, `W-168` |
