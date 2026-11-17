@@ -57,7 +57,7 @@ Measured, not carried forward from an earlier record.
 | **Verification suite** | Shipped | 2,631 unit and DOM tests across 634 suites, clean typecheck and lint (2026-11-08). Eleven Electron e2e journeys last passed against the real app at `db40a6b` (2026-10-25). The leg has not been green since: a stale token assertion made it fail (fixed and guarded 2026-11-09), and running it at all needs no ambient `codebase-memory-mcp` — `W-086`. So the assertion is correct and the leg is still unrun. |
 | **Section-switch latency** | Shipped, live unverified | `9406588` (2026-10-18) serves a same-generation request from the raw cache; the bench reports ~11 ms at 2k Nodes and ~59 ms at 10k. The ~5 s switch recorded on driller/app 2026-10-13 has not been re-measured live. |
 | **Cloud backend path** | Shipped, live unverified | Key handling (AD-4) and switch-failure messaging are in and tested. No recorded real paid cloud call or backend-switch run — `W-153`. Choosing Cloud now discloses that each function's source goes to Anthropic's API, before the switch and for as long as it is chosen (`W-049`, 2026-11-13). |
-| **PR-bot ingestion (CodeRabbit, Qodo)** | Shipped, live unverified | The FR9 path exists; no recorded installed-bot run. Carries `W-001`, the one P0. |
+| **PR-bot ingestion (CodeRabbit, Qodo)** | Shipped, live unverified | The FR9 path exists; no recorded installed-bot run. Its only P0, `W-001`, closed 2026-11-17: PR-Agent's review no longer goes into the repository. |
 | **Packaged build** | **Shipped; one path live unverified** | `W-164` closed 2026-11-15, and run live on 2026-11-16 from a copy of a packaged build of `28fed23` outside the repo (a build left in `apps/desktop/out/` resolves into the repo's own `node_modules` and proves nothing). With a CBM already running, which is this machine's normal state: the packaged Graph Service spawned the bundled binary from `app.asar.unpacked`, the running daemon refused it with the same-version build conflict, driller attached (`W-083`), and `my-cafe-preorder/api` opened to a Code Map. Not yet run: a packaged build with no CBM running, where the bundled binary serves the index itself — `W-168`. The binary is the build machine's own architecture — `W-169`. |
 
 ## Open and unverified
@@ -65,10 +65,11 @@ Measured, not carried forward from an earlier record.
 Every row here is owned by an item in [deferred-work.md](deferred-work.md); this
 section says what it means for the build, not what to do about it.
 
-- **One P0, open since September.** Qodo ingestion still writes into and deletes
-  from the user's repository. `W-001` closed the worst case — a pre-existing
-  `review.md` is refused, not deleted — and two holes remain. It is the only
-  item scoring H=3 and the oldest open item in the repo.
+- ~~**One P0, open since September.**~~ **Closed 2026-11-17** (`W-001`). Qodo
+  ingestion no longer writes into or deletes from the user's repository:
+  PR-Agent's review goes to a temp directory driller owns
+  (`LOCAL__REVIEW_PATH`). Pinned by tests against a real git repo; not yet run
+  against a real PR-Agent install. No P0 is open.
 - ~~**A held answer goes quietly out of date.**~~ **Closed 2026-11-10.** All
   four were the same promise broken four ways, and all four are now shut: the
   renderer is generation-checked (`W-004`, completing the service-side work of

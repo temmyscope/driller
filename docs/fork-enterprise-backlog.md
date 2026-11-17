@@ -37,9 +37,9 @@ is no export of any kind.
 before design:
 
 - **Where the file goes.** Writing the page into the repository root would
-  repeat the one live invariant violation driller already has (Qodo's
-  `review.md`, see [status.md](status.md) and [arc42.md §11](arc42.md#11-risks-and-technical-debt)).
-  The page belongs in `userData` or a temp dir, with the repo untouched.
+  break the invariant the way Qodo's `review.md` did until 2026-11-17 (see
+  [arc42.md §11](arc42.md#11-risks-and-technical-debt)). The page belongs in
+  `userData` or a temp dir, with the repo untouched, as PR-Agent's review now is.
 - **What it may contain.** A shareable artifact of a private codebase is a
   disclosure surface: source excerpts, file paths and AI judgments all leave
   the machine the moment someone forwards it. Worth deciding deliberately
