@@ -145,8 +145,11 @@ Decided against, not deferred, each with what would re-open it.
   fabricated alarm this project has removed twice. Re-opens if the backend
   resolves self-calls with a real strategy, or `unguarded_recursion`
   distinguishes a missing base case from a missing depth counter.
-- **shadcn/ui.** AD-3 names it; it was never adopted, and no shadcn, Radix or
-  Tailwind dependency exists. Whether AD-3 drops it is a founder call (`W-135`).
+- **shadcn/ui.** Never adopted, and dropped from AD-3 on 2026-11-17 (`W-135`). The
+  renderer is plain React styled by hand-written CSS tokenized from DESIGN.md.
+- **Ollama as a local backend.** Planned in AD-18 as a secondary opt-in, never
+  built, and dropped on 2026-11-17 (`W-135`). Local inference is `node-llama-cpp`
+  only.
 
 ## Whether driller works as a product
 

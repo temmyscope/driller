@@ -58,7 +58,7 @@ flowchart TB
 **External systems:**
 - **MCP-based graph backend** — the structural indexing/search engine driller builds on rather than reimplementing (codebase-memory-mcp-shaped). Owns its own on-disk cache; driller never writes into it (AD-6).
 - **Cloud LLM provider** — user's own bring-your-own-key account (e.g. Anthropic, OpenAI). Only reached if the user configures it (FR6).
-- *[Corrected 2026-09-26, P3-1]* **Ollama is not an external system today.** AD-18 plans Ollama detection as a secondary opt-in path, but none is built: no `ollama` package in any `package.json` and no Ollama code in `apps/`, `services/` or `packages/`. Local inference is `node-llama-cpp` only. No backlog item owns building it yet.
+- *[Corrected 2026-09-26, P3-1; dropped 2026-11-17]* **Ollama is not an external system.** AD-18 once planned Ollama detection as a secondary opt-in path; none was ever built, and it was dropped from AD-18 on 2026-11-17. Local inference is `node-llama-cpp` only.
 - **PR-review bots (CodeRabbit, Qodo)** — invoked via their local CLI mode only, never their hosted API (AD-12).
 - **Other agents/tools** — query the Agent-Facing Query Surface over MCP, localhost-only (AD-10).
 
@@ -206,7 +206,7 @@ This table is the condensed index of *what's decided* — one row per decision, 
 | --- | --- |
 | AD-1 | Main is thin orchestration; all Graph Service work runs in a separate `utilityProcess`; renderer never connects to Graph Service directly. |
 | AD-2 | Code Map uses LOD + virtualization; one shared mechanism for every canvas-rendering mode. *[Corrected 2026-09-24, P0-2b: Health Audit Mode renders a cluster-card grid instead of the canvas and no longer consumes it — see §8.]* *[Amended 2026-10-20: Full map is laid out by call-graph communities (`communityLayout.ts`), not the fetched order. A community is renderer-local layout, never structural fact — its id reaches no Graph Service call, and it feeds no number — so the rule is unchanged; see §8 for the three groupings this must not be confused with.]* |
-| AD-3 | Renderer: React + TypeScript + `@xyflow/react` + shadcn/ui. Graph Service: Node.js/TypeScript on split `@modelcontextprotocol/server`/`client` v2. Packaging: Electron Forge with `auto-unpack-natives`. *[Noted 2026-09-26, P3-1: shadcn/ui was never adopted. No shadcn, Radix or Tailwind dependency exists; the renderer is plain React components styled by hand-written CSS in `renderer/src/styles.css`, tokenized from DESIGN.md. Whether AD-3 drops shadcn/ui is a founder decision.]* |
+| AD-3 | Renderer: React + TypeScript + `@xyflow/react`, plain React components styled by hand-written CSS (`renderer/src/styles.css`) tokenized from DESIGN.md. Graph Service: Node.js/TypeScript on split `@modelcontextprotocol/server`/`client` v2. Packaging: Electron Forge with `auto-unpack-natives`. *[Changed 2026-11-17: shadcn/ui dropped. AD-3 named it, but it was never adopted — no shadcn, Radix or Tailwind dependency ever existed — so the decision now says what the renderer is (`W-135`).]* |
 | AD-4 | Cloud API keys stored only as `safeStorage` ciphertext; explicit warning on Linux `basic_text` backend; `keytar` prohibited. Plaintext enters once renderer → main (`setCloudApiKey`, to be encrypted; never returned), then crosses only main → Graph Service (`graphService:index`/`backendSwitched`): only while Cloud is active, never echoed back to main, never reaching the renderer, never persisted or logged, replaced or dropped on every backend switch and key removal (amended 2026-09-25, P2-10). |
 | AD-5 | Structured settings persist via `electron-store` under `userData`. |
 | AD-6 | driller never writes into or relocates the external MCP backend's own cache; driller's settings store only a project name + path reference. |
@@ -221,7 +221,7 @@ This table is the condensed index of *what's decided* — one row per decision, 
 | AD-15 | Structural indexing: ~3min initial / ~5s incremental at the 1,000–1,300-file scale target; provisional pending profiling. |
 | AD-16 | No code content transmitted to any driller-operated server, under any configuration; covers driller-operated infrastructure only, not third-party CLI network behavior. |
 | AD-17 | driller's own code treats the project filesystem/git repo as read-only; third-party CLI shell-outs run non-mutating only. *[Noted 2026-09-26, P3-3: known open exception — Qodo ingestion; see the §11 Qodo entry.]* *[Noted 2026-11-17: the PRD no longer rules out execution — a user-triggered run that serves comprehension, such as the tests covering a Node, is in bounds. Such a run is a shell-out that may write (coverage output, snapshots), so a feature that adds one must settle how it squares with this decision first.]* |
-| AD-18 | Local LLM inference via `node-llama-cpp` running a small local code model — currently a Qwen2.5-Coder-Instruct GGUF (1.5B primary / 0.5B fallback) — downloaded from Hugging Face with SHA-256 verification when Local is selected or first needed *[P5-c, 2026-10-18: never under Cloud — the index-time download runs only under Local, and a local consumer (summary, judgment, regenerate) starts or joins it on first use, e.g. after a Cloud→Local switch]*; Ollama detection is a secondary opt-in path. *[Noted 2026-09-26, P3-1: the Ollama path is not built — no `ollama` package, no detection code. Whether to build it or drop it from AD-18 is a founder decision.]* *[Reworded 2026-11-17: the model is the current default, not the decision — models date fast. The SHA-256 verification is the part that is a rule.]* |
+| AD-18 | Local LLM inference via `node-llama-cpp` running a small local code model — currently a Qwen2.5-Coder-Instruct GGUF (1.5B primary / 0.5B fallback) — downloaded from Hugging Face with SHA-256 verification when Local is selected or first needed *[P5-c, 2026-10-18: never under Cloud — the index-time download runs only under Local, and a local consumer (summary, judgment, regenerate) starts or joins it on first use, e.g. after a Cloud→Local switch]*. *[Changed 2026-11-17: the Ollama path, planned as a secondary opt-in and never built, is dropped (`W-135`). `node-llama-cpp` can load other GGUF models, so a different local model would not need a second runtime.]* *[Reworded 2026-11-17: the model is the current default, not the decision — models date fast. The SHA-256 verification is the part that is a rule.]* |
 | AD-19 | Node ID derives from content-stable coordinates (file path + symbol path), never raw line numbers. |
 | AD-20 | Node record is additive/merge-write per signal family; structural re-index never clears summary/LLM-judgment/ingested fields. |
 | AD-21 | No crash reporting or telemetry in v1; diagnostic logging is local-only. |
@@ -234,14 +234,13 @@ This table is the condensed index of *what's decided* — one row per decision, 
 | Component | Choice |
 | --- | --- |
 | Electron | v43 |
-| Renderer | React 19 + TypeScript, `@xyflow/react` v12.11.6, hand-written CSS (`styles.css`). *[Corrected 2026-09-26, P3-1: shadcn/ui is not used.]* |
+| Renderer | React 19 + TypeScript, `@xyflow/react` v12.11.6, hand-written CSS (`styles.css`). |
 | Graph Service | Node.js/TypeScript, `@modelcontextprotocol/server`/`client` v2 |
 | Packaging | Electron Forge 7 (`auto-unpack-natives`, `plugin-vite`, `plugin-fuses`, `afterCopy` vendoring — §8). *[Corrected 2026-09-26, P3-1: no publisher or `update-electron-app` yet — P4-5.]* |
 | Settings/secrets | `electron-store`, Electron `safeStorage` |
 | Job orchestration | `p-queue` v9.x. *[Corrected 2026-09-26, P3-1: `p-retry` is not used — retry is SDK-only, §8.]* |
 | Local LLM | `node-llama-cpp` v3.20.0, Qwen2.5-Coder-Instruct GGUF (1.5B / 0.5B) |
 | Cloud LLM | `@anthropic-ai/sdk` (the only cloud provider SDK installed) |
-| Optional local LLM | *[Corrected 2026-09-26, P3-1: none. `ollama-js` was listed here, but no Ollama code or package exists — see AD-18.]* |
 
 ## 10. Quality Requirements
 
