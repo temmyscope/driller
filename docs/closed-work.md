@@ -25,7 +25,8 @@ are at the top. Each cost real debugging.
    rearranging itself, red on Linux CI, not reproducible on macOS. Shape
    decisions (where to wrap, what order to seat in) may read the structure and
    the card count; only final placement may read a measured size. Fixed in
-   `92b2526`. `W-075` is the one place that still breaks this.
+   `92b2526`. `W-075` was the one place that still broke it, until `a87e057`
+   decided community seating from the partition alone.
 2. **Before blaming a change, push the revert and see whether CI notices.**
    `[2026-10-25]` A CI-only failure was diagnosed twice as a layout bug and two
    measured improvements were reverted for it. With the revert on `origin/main`
@@ -124,6 +125,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-7` | Progressive entry-point drill-down reveal | all phases 2026-10-05 |
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
+
+## Closed 2026-11-17
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-075` | `relaxBlockSlots` broke rule 1: it seated communities by hill-climbing over the packed slot positions, so which community sat where was a function of measured card sizes, and a re-measure could reshuffle the map. It stayed listed as open after the fix because the backlog was built from an earlier snapshot. | ✅ | Already fixed in `a87e057` (2026-10-25); found stale on 2026-11-17. `relaxBlockOrder` decides seating over a nominal grid from the partition and its links alone, and `relaxBlockSlots` no longer exists. Pinned by "a re-measure never reshuffles which community sits where" (`communityLayout.test.ts`). The price is on record: 222 edge crossings against 69 for the measured version and 425 unseated; shaping the nominal grid like the packer was tried and came out worse, at 260. |
 
 ## Closed 2026-11-16
 
