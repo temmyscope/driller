@@ -108,9 +108,9 @@ Full behavioral and visual design detail lives in [EXPERIENCE.md](EXPERIENCE.md)
 
 - Dark-first color mode is the primary design target; light mode is secondary/derived.
 - Every code identifier renders in monospace, everywhere, without exception.
-- The Code Map must never read as a BI/analytics dashboard — no stat tiles, no data-viz flourishes divorced from actual code structure.
+- The Code Map is the landing surface, not a BI/analytics dashboard — numbers serve the code structure, and no data-viz flourish is divorced from it.
 - Risk Overlay signal families and trust flags are distinguished by shape/icon, never color alone.
-- Every "something needs attention" state (no path found, backend degraded, cloud key missing, tool not found, etc.) uses one consistent shape: an icon, one specific sentence, and — when one exists — exactly one next action. Never a silent empty state, never a vague apology.
+- Every "something needs attention" state (no path found, backend degraded, cloud key missing, tool not found, etc.) uses one consistent shape: an icon, one specific sentence, and — when one exists — at most one next action. Never a silent empty state, never a vague apology.
 - No inline-comment-wall review UX, no code-editing surface, no auto-approve/auto-merge action — see Non-Goals below.
 
 ## 7. Non-Goals (Explicit)

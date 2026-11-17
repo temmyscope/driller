@@ -121,8 +121,8 @@ components:
     outline: '2px solid {colors.accent}'
     outline-offset: 2px
   # Modern-SaaS influence (founder-directed, 2026-09-23): pill-shaped, solid
-  # fill, bold weight — the one place this system breaks its own "no rounded
-  # corners" rule. Dense-profiler's badge-equivalent (`.mchip`) independently
+  # fill, bold weight — the one place this system departs from its own square-
+  # corner default. Dense-profiler's badge-equivalent (`.mchip`) independently
   # converged on the same solid-fill-plus-dark-ink treatment, which is why
   # the ink values below are shared rather than badge-family-specific.
   badge:
@@ -404,11 +404,11 @@ components:
 
 ## Brand & Style
 
-Code-first, not dashboard-first: driller must never read as a BI/analytics tool with a graph bolted on. Four visual directions were explored against the Code Map hero screen (terminal-native, blueprint/engineering-schematic, modern-SaaS, dense-profiler); blueprint was rejected outright. Of the three survivors, **terminal-native is the resolved, dominant base for the whole system**: sharp corners everywhere except badges, monospace for every piece of text (not just code identifiers), a dot-grid canvas like a schematic notebook, and chrome borrowed straight from a terminal multiplexer (a titlebar with a repo path and branch, a tmux-style tab bar for the mode switcher, a status line). It reads as "a tool you `open` next to a shell," not a product.
+Code-first, not dashboard-first: driller should not read as a BI/analytics tool with a graph bolted on — the map is the landing surface, and numbers serve the code structure. Four visual directions were explored against the Code Map hero screen (terminal-native, blueprint/engineering-schematic, modern-SaaS, dense-profiler); blueprint was rejected outright. Of the three survivors, **terminal-native is the resolved, dominant base for the whole system**: sharp corners by default (badges are pills), monospace for every code identifier and, by default, the rest of the text, a dot-grid canvas like a schematic notebook, and chrome borrowed straight from a terminal multiplexer (a titlebar with a repo path and branch, a tmux-style tab bar for the mode switcher, a status line). It reads as "a tool you `open` next to a shell," not a product.
 
 Three specific elements are deliberately layered in from the two retired directions — each because it solves a real gap terminal-native's own source mockup left open, not as aesthetic preference:
 
-- **From modern-SaaS** — badge styling (pill-shaped, solid-fill, the one break from this system's own sharp-corner rule), connecting-line styling (curved, with an accent-colored variant for edges leaving a changed Node), and the Health Audit Mode cluster-card layout (the only one of the three source mockups to depict this surface at all).
+- **From modern-SaaS** — badge styling (pill-shaped, solid-fill, the one departure from this system's own sharp-corner default), connecting-line styling (curved, with an accent-colored variant for edges leaving a changed Node), and the Health Audit Mode cluster-card layout (the only one of the three source mockups to depict this surface at all).
 - **From dense-profiler** — the Path Trace step list's resolved visual (an indented call-stack view, not a node-card list), and PR Review Mode's metrics table (canvas stays structural, every changed/affected Node's signals live in a sortable table alongside it).
 
 Everything else in this system is terminal-native's, unmodified in register even where re-themed with this system's own tokens.
@@ -437,7 +437,7 @@ Canonical mockup: `mockups/direction-terminal-native.html`. Full mockup-to-surfa
 
 ## Typography
 
-One font family, everywhere, without exception: `{typography.code.fontFamily}` (a system mono stack) — settled before this pass and now extended system-wide (chrome, tables, everything), not just code identifiers.
+Every code identifier is in `{typography.code.fontFamily}` (a system mono stack), everywhere, without exception. `[2026-11-17]` The rest of the text — chrome, tables, prose — uses the same family today, but as a default rather than a rule: a proportional face for prose (summaries, judgments, notices) is open, and would get a token of its own.
 
 Four roles, one family, differentiated by size/weight only:
 
@@ -460,7 +460,7 @@ Deliberately flat. No card elevation, no soft shadow, no glow, no blur — depth
 
 ## Shapes
 
-`{rounded.DEFAULT}`: `0px`, system-wide — no card, table, input, or cluster card carries any corner radius. **One deliberate, named exception: `{rounded.full}` (9999px) on badges only** — pill-shaped, solid-fill, the one place this system borrows modern-SaaS's register rather than terminal-native's own square-badge treatment. This exception is intentional and load-bearing, not a lapse: it's the single visual cue that a badge is a *distinct, interactive-feeling* signal chip rather than another flat panel edge.
+`{rounded.DEFAULT}`: `0px` — the default, so cards, tables, inputs and cluster cards are square-cornered unless there is a reason to differ. **The named exception today: `{rounded.full}` (9999px) on badges only** — pill-shaped, solid-fill, the one place this system borrows modern-SaaS's register rather than terminal-native's own square-badge treatment. This exception is intentional and load-bearing, not a lapse: it's the single visual cue that a badge is a *distinct, interactive-feeling* signal chip rather than another flat panel edge.
 
 ## Components
 
@@ -491,14 +491,11 @@ Deliberately flat. No card elevation, no soft shadow, no glow, no blur — depth
 
 ## Do's and Don'ts
 
-- **Don't** let the Code Map read as a BI/analytics dashboard — no stat tiles, no marketing-style data-viz flourishes divorced from the actual code structure.
-- **Don't** use the blueprint/engineering-schematic register (rejected) or reintroduce its literal-schematic motifs into the system.
-- **Don't** round any corner anywhere, **except badges** (the one named, deliberate exception — see Shapes).
+- **Don't** land on a BI/analytics dashboard — the map is the landing surface, and any numbers shown serve the code structure rather than decorate it.
 - **Don't** distinguish Risk Overlay signal families, Staleness, or Coverage Gap by color alone — every one pairs a color with a distinct glyph and label text.
-- **Don't** add elevation, glow, blur, or motion beyond the Path Trace prompt's single blinking cursor.
-- **Don't** show a duration/timing figure anywhere (Path Trace stack rows or elsewhere) — driller resolves paths statically and never executes code; a duration number would be fabricated data.
-- **Do** keep every piece of text — not just code identifiers — in `{typography.code.fontFamily}`, everywhere, without exception.
-- **Do** treat dark mode as the primary and only currently-designed target; light mode is a deferred, derived follow-up.
+- **Don't** add elevation, glow or blur. Motion is for showing where something went — the viewport moving to a Node, a community opening — never for decoration.
+- **Don't** show a fabricated duration or timing figure. driller resolves paths statically, so a Path Trace row has no real duration to show; a figure measured from something driller actually ran would be honest.
+- **Do** keep every code identifier in `{typography.code.fontFamily}`, everywhere, without exception. Other text uses it by default (see Typography).
 - **Do** treat `{colors.accent}` as meaning "changed" (or, additively, keyboard focus — see § Colors) and nothing else.
 - **Do** keep the PR Review metrics table and Health Audit cluster cards flat and sharp-cornered even though their structural inspiration (dense-profiler, modern-SaaS) wasn't — the layout/IA is borrowed, the register is not.
 - **Do** apply `{components.focus-ring}` to any focusable element on keyboard focus, layered on top of (never replacing) whatever state treatment that element already carries.

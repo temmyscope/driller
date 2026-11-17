@@ -96,6 +96,9 @@ section says what it means for the build, not what to do about it.
   Parity rests on shared derivation, not a shared call.
 - **Node records are never pruned** (`W-090`), and `diagnostic.log` has no
   rotation or size cap (`W-096`). Both grow for the life of an install.
+- **Light mode is not designed.** `[2026-11-17]` Dark mode is the only
+  designed target today. This was written into DESIGN.md as a rule; it is a
+  state of the work, so it lives here.
 
 ## What the record itself cannot tell you
 
