@@ -6,8 +6,9 @@
 > this repo, and nothing here should be read as shipped — [status.md](status.md)
 > remains the single authority on what driller itself has built.
 >
-> Recorded 2026-10-25 from the founder's list, before any design work. Items 7–9
-> were added 2026-11-17, moved here out of driller's PRD non-goals. Where an
+> Recorded 2026-10-25 from the founder's list, before any design work. Items 7–10
+> were added 2026-11-17: 7–9 moved here out of driller's PRD non-goals, and 10
+> folded in from "driller architect", a sibling product no longer planned. Where an
 > item is already partly served by driller today, that is noted so the fork
 > starts from what exists rather than rebuilding it.
 
@@ -185,6 +186,23 @@ summary page is the natural surface for it.
 than the user's repository, so AD-17 is not the constraint here; credential
 handling is, and AD-4's rules for API keys are the starting point.
 
+## 10. Refactor preview
+
+**Asked:** preview a recommended architecture change — a monolith split into
+services, say — as the restructured code it would produce. First raised on
+2026-09-05 for a separate sibling product, "driller architect"; folded into this
+fork on 2026-11-17.
+
+**What driller has:** the ground the comprehension half would stand on, not the
+half itself. driller folds Type, Interface and Module Nodes out of the map and
+into Node detail (`fold-types.ts`, `fold-modules.ts`). *Recommending* an
+abstraction there — "these three could share an interface" — is in bounds for
+driller itself as a labelled LLM judgment, and is not built yet.
+
+**Open:** all of the generation half. It is code generation, the one thing
+driller itself does not do. Whether a preview stays a read-only view or is ever
+written to disk is the AD-17 question below.
+
 ---
 
 ## Not yet decided
@@ -194,4 +212,5 @@ handling is, and AD-4's rules for API keys are the starting point.
   1, 2 and 4 are closer to a paid review workflow. The founder's list places
   all six in the fork.
 - Whether the fork keeps AD-17 and the never-write-to-the-repo invariant. Items
-  1 and 2 both press on it.
+  1, 2 and 10 press on it — 10 most of all, if a preview is ever written to
+  disk.

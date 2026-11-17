@@ -138,7 +138,7 @@ Full behavioral and visual design detail lives in [EXPERIENCE.md](EXPERIENCE.md)
 - Any premium/commercial tier or licensing mechanics.
 - Multi-repo / cross-repo mapping; team/multiplayer sharing.
 - Cross-service API tracing (tracing a frontend call into a separate backend service) — belongs to the enterprise fork, with multi-repo as its prerequisite. See [arc42.md §11](arc42.md#11-risks-and-technical-debt).
-- Refactor preview that generates restructured code — belongs to a sibling product, "driller architect". *Recommending* an abstraction is in bounds for driller itself, in Node detail as a labelled AI judgment; see [arc42.md §11](arc42.md#11-risks-and-technical-debt).
+- Refactor preview that generates restructured code — belongs to the enterprise fork. `[2026-11-17]` "driller architect", once planned as a separate sibling product for it, is folded into the fork. *Recommending* an abstraction is in bounds for driller itself, in Node detail as a labelled AI judgment; see [arc42.md §11](arc42.md#11-risks-and-technical-debt).
 
 ## 9. Success Metrics
 
