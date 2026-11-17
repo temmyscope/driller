@@ -69,10 +69,6 @@ export type QodoIngestionResult =
   | { status: 'ok'; findingsByNodeId: Record<string, IngestedRiskSignal[]> }
   | { status: 'tool-not-found' }
   | { status: 'no-base-ref-resolvable' }
-  // No longer produced (2026-11-17): PR-Agent's review is sent outside the
-  // repository, so a `review.md` already at the repo root no longer stops a
-  // pass. The variant goes with its consumers in the change that follows.
-  | { status: 'review-md-present'; reviewMdPath: string }
   | { status: 'error'; message: string };
 
 /**
