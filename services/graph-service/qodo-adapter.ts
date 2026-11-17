@@ -17,31 +17,22 @@
  *    (though that module falls back between two `git` invocations, not two
  *    interpreter names).
  *  - Its `review` command does not print structured output to stdout at
- *    all — it writes a markdown file, `review.md`, into the project root
- *    (`LocalGitProvider`'s own behavior, confirmed via the Design Notes'
- *    independent research this phase). This adapter reads that file once,
- *    parses it, and deletes it — AD-17's "repo stays as the user left it"
- *    guarantee, applied to a third-party tool's own filesystem side effect
- *    rather than driller's (see `runQodoIngestion`'s own doc comment).
+ *    all — it writes a markdown file. By default that file is `review.md` in
+ *    the root of the repository it found from its working directory
+ *    (`LocalGitProvider`, read from PR-Agent's source), but it writes to the
+ *    `local.review_path` setting instead whenever one is given. This adapter
+ *    always gives one: `LOCAL__REVIEW_PATH`, by the same `SECTION__KEY`
+ *    convention as `CONFIG__GIT_PROVIDER`, pointing into a driller-owned
+ *    temporary directory. `LocalGitProvider` reads the repository only through
+ *    git objects, so a review pass writes nothing into the user's repository
+ *    and leaves nothing for driller to delete there (AD-17).
  *
- * P0-6 (2026-09-24): that same AD-17 guarantee cuts the other way too.
- * This adapter used to DELETE any pre-existing `review.md` at the repo root
- * before invoking PR-Agent, on the reasoning that a stale leftover must
- * never be misread as this pass's output. But driller cannot tell a stale
- * leftover from a file the user wrote themselves, and it destroyed both.
- * The pass now refuses instead: a `review.md` present before invocation
- * returns `'review-md-present'` having invoked nothing and deleted nothing.
- * Every post-invocation delete stays exactly as it was.
- *
- * Known residual window (deferred as its own item, not fixed here): the
- * pre-flight check establishes that the path was empty AT THE MOMENT OF THE
- * `lstat`, and nothing more. A PR-Agent run is not fast, and a file written
- * to that path by the user or another tool DURING the run is still unlinked
- * by the post-invocation cleanup below. That is a much narrower window than
- * the unconditional pre-invocation delete this replaced — it no longer
- * destroys a file that was simply sitting there beforehand — but it is the
- * same failure mode, and no comment in this file should be read as claiming
- * otherwise.
+ * `[2026-11-17]` It used to let PR-Agent write `review.md` into the repo root
+ * and delete it afterwards — a live exception to AD-17. P0-6 had already
+ * stopped it deleting a `review.md` the user wrote themselves, by refusing to
+ * run while one was present, but a file written to that path during a run was
+ * still unlinked by the cleanup. Redirecting the output removes the write and
+ * the delete, and with them the refusal and that window.
  *
  * PR-Agent's exact `review.md` markdown structure is unconfirmed against
  * real output (Design Notes: WebFetch against `docs.pr-agent.ai` and the
@@ -57,7 +48,8 @@
  * read/delete lifecycle, or Node-lookup/grouping logic around them.
  */
 
-import { lstat, readFile, unlink } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { findEnclosingNode } from '@driller/graph-contracts';
 import type { CodeMapNode, IngestedRiskSignal } from '@driller/ipc-contracts';
@@ -77,10 +69,9 @@ export type QodoIngestionResult =
   | { status: 'ok'; findingsByNodeId: Record<string, IngestedRiskSignal[]> }
   | { status: 'tool-not-found' }
   | { status: 'no-base-ref-resolvable' }
-  // P0-6 (2026-09-24): a `review.md` driller did not create was already at
-  // the repo root, so the pass refused — nothing invoked, nothing deleted.
-  // `reviewMdPath` is the absolute path, so the surface that reports this
-  // can name the exact file rather than leaving the user hunting for it.
+  // No longer produced (2026-11-17): PR-Agent's review is sent outside the
+  // repository, so a `review.md` already at the repo root no longer stops a
+  // pass. The variant goes with its consumers in the change that follows.
   | { status: 'review-md-present'; reviewMdPath: string }
   | { status: 'error'; message: string };
 
@@ -91,23 +82,24 @@ export type QodoIngestionResult =
  * passes the same `activeCodeMapNodes`, never a fresh fetch). Never throws —
  * every failure path resolves to an explicit result state.
  *
- * Sequence (Always/I-O matrix):
+ * Sequence:
  *  1. Resolve the base branch (`resolveDefaultBranch`) — `python` is never
  *     invoked when this fails (`'no-base-ref-resolvable'`).
- *  2. Refuse outright if a `review.md` already exists at the expected path
- *     (`'review-md-present'`) — nothing is invoked and nothing is deleted.
- *     driller cannot distinguish a stale leftover from the user's own file,
- *     so it destroys neither (P0-6; AD-17 cuts both ways). This also means
- *     a stale leftover can still never be misread as this pass's output,
- *     which is what the old pre-invocation delete was there for.
+ *  2. Make a driller-owned temporary directory for the review.
  *  3. Invoke `python3 -m pr_agent.cli --pr_url <branch> review` with
- *     `CONFIG__GIT_PROVIDER=local` in `env` (falling back to `python` on
- *     `ENOENT`; `ENOENT` on both, or a non-`ENOENT` failure whose message
- *     contains `"no module named"`, both resolve to `'tool-not-found'`).
- *  4. On a successful run, read `review.md` once, parse it, then delete it
- *     regardless of parse outcome (best-effort — a deletion failure is
- *     logged, never fails the result) — restores the repo to its
- *     pre-ingestion state per AD-17.
+ *     `CONFIG__GIT_PROVIDER=local` and `LOCAL__REVIEW_PATH=<temp>/review.md`
+ *     in `env` (falling back to `python` on `ENOENT`; `ENOENT` on both, or a
+ *     failure whose message contains `"no module named"`, both resolve to
+ *     `'tool-not-found'`).
+ *  4. On a successful run, read the review from the temporary directory and
+ *     parse it. The directory is removed whatever happens.
+ *
+ * Nothing in `projectRoot` is written or deleted at any step. If PR-Agent
+ * ignores `local.review_path` and writes into the repository anyway — an
+ * older or differently configured version might — the pass reports an
+ * `'error'` naming the file and leaves it where PR-Agent put it: removing it
+ * would be driller deleting from the user's repository, which is exactly the
+ * behaviour this replaced.
  */
 export async function runQodoIngestion(
   projectRoot: string,
@@ -118,120 +110,80 @@ export async function runQodoIngestion(
     return { status: 'no-base-ref-resolvable' };
   }
 
-  const reviewMdPath = resolveReviewMdPath(projectRoot);
-
-  // P0-6 (2026-09-24): the pre-flight check that replaced an unconditional
-  // delete. This used to be `deleteReviewMdBestEffort(reviewMdPath, 'stale
-  // pre-existing')` — silently destroying a file at the user's own repo
-  // root that driller never created, on the theory that it could only be a
-  // leftover from a crashed pass. Nothing about a file on disk tells driller
-  // which it is, so the pass refuses instead; the refusal is an explicit
-  // result state the user sees, naming the file, not a silent skip.
-  //
-  // Refusing is also strictly stronger than deleting for the thing the old
-  // step actually guaranteed: a stale `review.md` can't be misread as this
-  // pass's output if PR-Agent is never invoked at all.
-  //
-  // What this check does and does not establish: it proves the path held no
-  // entry at the instant of the `lstat`. It says nothing about the path for
-  // the duration of the PR-Agent run that follows — see the module header's
-  // "Known residual window".
-  const presence = await reviewMdPresence(reviewMdPath);
-  if (presence.status === 'present') {
-    return { status: 'review-md-present', reviewMdPath };
-  }
-  if (presence.status === 'undetermined') {
-    // Can't prove absence (a permissions quirk, an EISDIR, a transient
-    // failure). Reporting it honestly is the only safe option: claiming
-    // `'review-md-present'` would name a file that may not exist, and
-    // proceeding would put us right back to deleting something unknown.
+  let reviewDir: string;
+  try {
+    reviewDir = await mkdtemp(path.join(os.tmpdir(), 'driller-pr-agent-'));
+  } catch (error) {
     return {
       status: 'error',
-      message: `Couldn't check whether ${reviewMdPath} already exists: ${presence.message}`,
+      message: `Couldn't create a temporary directory for PR-Agent's review: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
+  try {
+    return await reviewInto(path.join(reviewDir, 'review.md'), projectRoot, branchResult.branch, nodes);
+  } finally {
+    // Best-effort: the directory is driller's own, under the OS temp root, so
+    // a failed removal is logged and never masks the pass's real result.
+    await rm(reviewDir, { recursive: true, force: true }).catch((error: unknown) => {
+      console.error(
+        `[graph-service] failed to remove PR-Agent's temporary review directory ${reviewDir}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+  }
+}
 
-  const invokeResult = await invokePrAgent(projectRoot, branchResult.branch);
+/** One PR-Agent run whose review goes to `reviewMdPath`, outside the repository, parsed and grouped onto `nodes`. */
+async function reviewInto(
+  reviewMdPath: string,
+  projectRoot: string,
+  branch: string,
+  nodes: CodeMapNode[],
+): Promise<QodoIngestionResult> {
+  // Read-only, and only so that a review.md found at the repository root
+  // afterwards can be named accurately: PR-Agent's if it is new, the user's
+  // own if it was already there.
+  const repoReviewMd = path.join(projectRoot, 'review.md');
+  const repoHadReviewMd = await entryExists(repoReviewMd);
+
+  const invokeResult = await invokePrAgent(projectRoot, branch, reviewMdPath);
   if ('notFound' in invokeResult) {
     return { status: 'tool-not-found' };
   }
   if ('error' in invokeResult) {
-    if (isMissingModuleError(invokeResult.error)) {
-      // Always: "A non-ENOENT failure whose stderr contains 'No module
-      // named' (case-insensitive) is ALSO reported as 'tool-not-found'" —
-      // `runSafeSubprocess`'s `{error}` state carries Node's own
-      // `error.message`, which live-verified (this environment: python3
-      // present, `pr_agent` uninstalled) concatenates the failing command's
-      // stderr onto that message rather than exposing it as a separate
-      // field, so checking `invokeResult.error` here — not a nonexistent
-      // separate `stderr` field — is what actually reaches the real text.
-      //
-      // Review finding (Verification Gap): a `ModuleNotFoundError` happens
-      // at Python import time, before `LocalGitProvider` ever runs, so this
-      // branch could only ever see a review.md written after invocation —
-      // but that safety rested on an unstated assumption about PR-Agent's
-      // import order, not something this branch enforced itself. Delete
-      // unconditionally here too, same best-effort reasoning as the sibling
-      // branch below, so this branch's own correctness doesn't depend on
-      // that assumption staying true. P0-6 (2026-09-24): kept as an
-      // unconditional delete. The pre-flight check above found the path
-      // empty immediately before invocation, so in the ordinary case
-      // anything here is this pass's own output — but that is a strong
-      // likelihood, not a proof: a file written to the path during the run
-      // would be unlinked here too (module header, "Known residual
-      // window").
-      await deleteReviewMdBestEffort(reviewMdPath, "a tool-not-found pass's own");
-      return { status: 'tool-not-found' };
-    }
-    // Never: "Leaving review.md behind after a pass completes (success or
-    // failure)." A genuine (non-missing-module) subprocess failure could
-    // still have left a partial `review.md` behind depending on when/how
-    // PR-Agent failed — best-effort cleanup here for the same reason the
-    // pre-invocation delete is best-effort (a cleanup failure must never
-    // mask/replace the real, more actionable subprocess error below).
-    await deleteReviewMdBestEffort(reviewMdPath, "a failed pass's own");
-    return { status: 'error', message: invokeResult.error };
+    // A non-ENOENT failure whose message contains "No module named"
+    // (case-insensitive) is also 'tool-not-found': `runSafeSubprocess`'s
+    // `{error}` state carries Node's own `error.message`, which concatenates
+    // the failing command's stderr onto it, so that is where the text is.
+    return isMissingModuleError(invokeResult.error)
+      ? { status: 'tool-not-found' }
+      : { status: 'error', message: invokeResult.error };
   }
 
-  // Success: "review.md is read once, parsed, then deleted regardless of
-  // parse outcome" (Always) — read first, delete in `finally` so deletion
-  // always happens after the read/parse attempt whether parsing succeeds or
-  // degrades to an 'error' result.
   let raw: string;
   try {
     raw = await readFile(reviewMdPath, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      // I/O matrix: "Subprocess exits 0 but review.md is absent -> 'error'
-      // result with a message; nothing persisted" — assumed output-location
-      // wrong, e.g. PR-Agent version/config writing somewhere else. Nothing
-      // to delete: the file doesn't exist by construction of this branch.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       return {
         status: 'error',
-        message: `PR-Agent's "review" command exited successfully, but ${reviewMdPath} was not found afterward.`,
+        message: `Failed to read PR-Agent's review at ${reviewMdPath}: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
-    // Review finding (Blind Hunter, major; independently confirmed by
-    // Verification Gap): this branch is reached only when `review.md`
-    // genuinely exists (the subprocess exited 0) but some other failure
-    // (permissions, a transient lock, EISDIR) prevented reading it — unlike
-    // every other error branch in this function, this one returned without
-    // ever attempting a delete, leaving a real file behind and violating
-    // the unconditional Never constraint. Best-effort cleanup here too.
-    await deleteReviewMdBestEffort(reviewMdPath, "an unreadable pass's own");
+    if (repoHadReviewMd === false && (await entryExists(repoReviewMd)) === true) {
+      return {
+        status: 'error',
+        message: `PR-Agent wrote its review into your repository, at ${repoReviewMd}, instead of where driller asked (${reviewMdPath}). This PR-Agent may not support the local.review_path setting. driller has neither read nor removed ${repoReviewMd}.`,
+      };
+    }
     return {
       status: 'error',
-      message: `Failed to read ${reviewMdPath}: ${error instanceof Error ? error.message : String(error)}`,
+      message: `PR-Agent's "review" command exited successfully, but wrote no review to ${reviewMdPath}.`,
     };
   }
 
-  let parsed: ParseQodoReviewMarkdownResult;
-  try {
-    parsed = parseQodoReviewMarkdown(raw);
-  } finally {
-    await deleteReviewMdBestEffort(reviewMdPath, "this pass's own");
-  }
-
+  const parsed = parseQodoReviewMarkdown(raw);
   if (parsed.status === 'error') {
     return { status: 'error', message: parsed.message };
   }
@@ -282,84 +234,36 @@ export async function runQodoIngestion(
   return { status: 'ok', findingsByNodeId };
 }
 
-/** The expected on-disk location of PR-Agent's `review` output — `LocalGitProvider` writes `review.md` directly into the repo root (Design Notes, confirmed via the `LocalGitProvider` source). */
-export function resolveReviewMdPath(projectRoot: string): string {
-  return path.join(projectRoot, 'review.md');
-}
-
 /**
- * P0-6 (2026-09-24): three-valued on purpose. `'absent'` (an `ENOENT`
- * `lstat`) is the only state that lets the pass proceed; `'present'`
- * refuses; and anything else is `'undetermined'` rather than being
- * collapsed into either — driller must not act on a guess about a file it
- * did not create. Never throws.
- *
- * `lstat`, not `stat`: a dangling symlink at `review.md` reads as `ENOENT`
- * to `stat`, which would let the pass proceed, let PR-Agent write straight
- * through the link into whatever it points at, and then "clean up" by
- * unlinking only the link — leaving a file behind somewhere the user never
- * asked for one. `lstat` sees the link itself, so any entry at that path at
- * all, of any kind, refuses.
+ * Whether anything is at `file`, or `undefined` when that can't be
+ * determined (a permissions quirk, a transient failure). `lstat`, not `stat`,
+ * so a dangling symlink counts as present. Read-only: used only to say
+ * accurately whose a `review.md` at the repository root is.
  */
-async function reviewMdPresence(
-  reviewMdPath: string,
-): Promise<{ status: 'present' } | { status: 'absent' } | { status: 'undetermined'; message: string }> {
+async function entryExists(file: string): Promise<boolean | undefined> {
   try {
-    await lstat(reviewMdPath);
-    return { status: 'present' };
+    await lstat(file);
+    return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { status: 'absent' };
-    }
-    return {
-      status: 'undetermined',
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-/**
- * Deletes `reviewMdPath` if present. `label` only affects the log message on
- * an unexpected (non-`ENOENT`) failure. Never throws: a missing file is
- * silently fine, and any other failure is logged, never propagated —
- * Always: "a deletion failure is logged, never fails the ingestion result."
- *
- * P0-6 (2026-09-24): every remaining caller is POST-invocation. The
- * pre-flight check in `runQodoIngestion` found the path empty immediately
- * before invocation, so in the ordinary case what this deletes is what
- * PR-Agent wrote during this pass — which is what the removed
- * pre-invocation call site could never say, since it ran against whatever
- * was already sitting there. It is NOT a guarantee: a file written to the
- * path by anything else during the run is still deleted here (see
- * `runQodoIngestion`'s module header, "Known residual window").
- */
-async function deleteReviewMdBestEffort(reviewMdPath: string, label: string): Promise<void> {
-  try {
-    await unlink(reviewMdPath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return;
-    }
-    console.error(
-      `[graph-service] failed to delete ${label} ${reviewMdPath}: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? false : undefined;
   }
 }
 
 /**
  * Invokes PR-Agent's `review` tool against `branch` in `projectRoot`'s
- * `local` git-provider mode (Always: `execFile('python3'|'python', ['-m',
- * 'pr_agent.cli', '--pr_url', branch, 'review'], {cwd, env: {...process.env,
- * CONFIG__GIT_PROVIDER: 'local'}})` — array args, the env var passed via
- * `execFile`'s own `env` option, never string-interpolated). Tries `python3`
- * first; falls back to `python` only on that first call's own `ENOENT`
- * (mirrors `git-base-ref.ts`'s two-candidate fallback shape). No other
- * PR-Agent flags/tools are ever invoked (Always/Never: "`review` only").
+ * `local` git-provider mode, with its review sent to `reviewMdPath`:
+ * `execFile('python3'|'python', ['-m', 'pr_agent.cli', '--pr_url', branch,
+ * 'review'], {cwd, env: {...process.env, CONFIG__GIT_PROVIDER: 'local',
+ * LOCAL__REVIEW_PATH: reviewMdPath}})` — array args, both settings passed via
+ * `execFile`'s own `env` option, never string-interpolated. `cwd` stays the
+ * project root because that is how `LocalGitProvider` finds the repository;
+ * nothing is written there. Tries `python3` first; falls back to `python`
+ * only on that first call's own `ENOENT` (mirrors `git-base-ref.ts`'s
+ * two-candidate fallback shape). No other PR-Agent tool is ever invoked
+ * (`review` only).
  */
-async function invokePrAgent(projectRoot: string, branch: string): Promise<SubprocessResult> {
-  const env: NodeJS.ProcessEnv = { ...process.env, CONFIG__GIT_PROVIDER: 'local' };
+async function invokePrAgent(projectRoot: string, branch: string, reviewMdPath: string): Promise<SubprocessResult> {
+  const env: NodeJS.ProcessEnv = { ...process.env, CONFIG__GIT_PROVIDER: 'local', LOCAL__REVIEW_PATH: reviewMdPath };
   const args = ['-m', 'pr_agent.cli', '--pr_url', branch, 'review'];
 
   const primaryResult = await runSafeSubprocess('python3', args, { cwd: projectRoot, env });
