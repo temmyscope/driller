@@ -13,20 +13,25 @@ identifier and its one-line record here, and stops competing for attention there
 **Nothing is added here except on closure.** If a row needs an argument rather
 than a fact, it is not closed yet.
 
-## Rules this project earned the hard way
+## What finishing the work taught
 
-These are the only part of this file that constrains new work, which is why they
-are at the top. Each cost real debugging.
+At the top because two of these constrain new work: #1 and #4. The other three
+are debugging lessons — worth knowing, but they forbid nothing. Each cost real
+debugging.
 
-1. **A layout *shape* decision may never read a measurement.** `[2026-10-25]`
-   `wrapToSquare` derived its wrap point from measured card pitches, so one
-   measurement arriving in a different batch reshaped every block and changed
-   every cluster id the canvas derives from card positions — the map silently
-   rearranging itself, red on Linux CI, not reproducible on macOS. Shape
-   decisions (where to wrap, what order to seat in) may read the structure and
-   the card count; only final placement may read a measured size. Fixed in
-   `92b2526`. `W-075` was the one place that still broke it, until `a87e057`
-   decided community seating from the partition alone.
+1. **A layout *shape* decision must be stable under re-measurement.**
+   `[2026-10-25, reworded 2026-11-17]` `wrapToSquare` derived its wrap point
+   from measured card pitches, so one measurement arriving in a different batch
+   could reshape every block and move every cluster id the canvas derives from
+   card positions — the map rearranging itself for no reason the engineer can
+   see. Where to wrap and what order to seat in must give the same answer when
+   a card is re-measured. Reading only the structure and the card count is the
+   simple way to guarantee that, but not the only one: a measurement may be
+   used once it has been made stable — measured once and frozen, say — and that
+   is the route back toward the 69 edge crossings the measured seating reached.
+   Fixed in `92b2526`; `a87e057` moved community seating onto the partition.
+   (This was first blamed for a red Linux CI run. It was not the cause — see
+   #2.)
 2. **Before blaming a change, push the revert and see whether CI notices.**
    `[2026-10-25]` A CI-only failure was diagnosed twice as a layout bug and two
    measured improvements were reverted for it. With the revert on `origin/main`
