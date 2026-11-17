@@ -111,18 +111,16 @@ Full behavioral and visual design detail lives in [EXPERIENCE.md](EXPERIENCE.md)
 - The Code Map must never read as a BI/analytics dashboard — no stat tiles, no data-viz flourishes divorced from actual code structure.
 - Risk Overlay signal families and trust flags are distinguished by shape/icon, never color alone.
 - Every "something needs attention" state (no path found, backend degraded, cloud key missing, tool not found, etc.) uses one consistent shape: an icon, one specific sentence, and — when one exists — exactly one next action. Never a silent empty state, never a vague apology.
-- No inline-comment-wall review UX, no IDE creep (no code editing/execution surface), no auto-approve/auto-merge action, no cross-repo switcher — see Non-Goals below.
+- No inline-comment-wall review UX, no code-editing surface, no auto-approve/auto-merge action — see Non-Goals below.
 
 ## 7. Non-Goals (Explicit)
 
-- Not an IDE — no code editing or execution from within the app, regardless of how convenient it might look later.
+- Not an IDE — no code editing from within the app. `[2026-11-17]` Execution is not ruled out: a user-triggered run that serves comprehension, such as the tests covering a Node, is in bounds once it has been reconciled with AD-17 (a run may write coverage output or snapshots).
 - Does not auto-approve or auto-merge changes. Every decision surface informs the Supervising Engineer; none decides for them.
-- Does not rebuild AI PR-review bot functionality — ingests their findings (FR9) rather than competing with them.
-- Not a cross-repo or multi-repo tool in v1 — one local project per session.
-- No GitHub/GitLab/Bitbucket platform integration in v1 — no webhooks, no inline PR comments, no CI-gate status. Change scoping is local-git-only (FR11).
+- Not a cross-repo or multi-repo tool — one local project per session. `[2026-11-17]` Multi-repo belongs to the enterprise fork, as the prerequisite for its cross-service API tracing ([fork-enterprise-backlog.md](fork-enterprise-backlog.md)).
+- No GitHub/GitLab/Bitbucket platform integration — no webhooks, no inline PR comments, no CI-gate status. Change scoping is local-git-only (FR11). `[2026-11-17]` Platform integration belongs to the enterprise fork's review workflow.
 - Does not claim solved AI-summary accuracy — staleness indication and source-linking are a mitigation, not a guarantee.
 - Not a hosted or multi-tenant service — local-first, single engineer, single machine.
-- Does not build a fully pluggable multi-backend graph abstraction — the Graph Service stays a thin adapter over one chosen MCP-based backend.
 
 ## 8. MVP Scope
 
@@ -139,7 +137,8 @@ Full behavioral and visual design detail lives in [EXPERIENCE.md](EXPERIENCE.md)
 - Web UI + local companion-daemon distribution variant.
 - Any premium/commercial tier or licensing mechanics.
 - Multi-repo / cross-repo mapping; team/multiplayer sharing.
-- Cross-service API tracing (tracing a frontend call into a separate backend service) and architecture-recommendation/refactor-preview — see [arc42.md §11 Risks and Technical Debt](arc42.md#11-risks-and-technical-debt) for why these are deliberately excluded from driller itself rather than merely deferred.
+- Cross-service API tracing (tracing a frontend call into a separate backend service) — belongs to the enterprise fork, with multi-repo as its prerequisite. See [arc42.md §11](arc42.md#11-risks-and-technical-debt).
+- Refactor preview that generates restructured code — belongs to a sibling product, "driller architect". *Recommending* an abstraction is in bounds for driller itself, in Node detail as a labelled AI judgment; see [arc42.md §11](arc42.md#11-risks-and-technical-debt).
 
 ## 9. Success Metrics
 

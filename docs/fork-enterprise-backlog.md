@@ -6,7 +6,8 @@
 > this repo, and nothing here should be read as shipped — [status.md](status.md)
 > remains the single authority on what driller itself has built.
 >
-> Recorded 2026-10-25 from the founder's list, before any design work. Where an
+> Recorded 2026-10-25 from the founder's list, before any design work. Items 7–9
+> were added 2026-11-17, moved here out of driller's PRD non-goals. Where an
 > item is already partly served by driller today, that is noted so the fork
 > starts from what exists rather than rebuilding it.
 
@@ -145,6 +146,44 @@ when a method calls out to an external import, the call is currently dropped
 silently rather than shown as "calls something outside the map". Showing it is
 the more valuable half, since a silently missing edge is the kind of absence
 driller has elsewhere been careful never to imply.
+
+## 7. Cross-service API tracing
+
+**Asked:** follow a frontend call into the separate backend service that
+handles it — across a service boundary, and across repositories.
+
+**What driller has:** Path Trace across one project's call graph, and an
+architecture note that came with this item out of
+[arc42.md §11](arc42.md#11-risks-and-technical-debt): matching a call to the
+handler that serves it is a semantic contract-matching problem, not graph
+traversal.
+
+**Open:** all of it, and item 8 first. Following that note, a match belongs
+under the LLM-Judgment signal family as a clearly labelled inference, never
+presented as a deterministic edge.
+
+## 8. More than one repository in a project
+
+**Asked:** the prerequisite for item 7. driller opens one local project per
+session.
+
+**What driller has:** nothing towards this. The section bar divides one
+opened folder by its own indexing scope; it never opens a second.
+
+**Open:** indexing, scoping and the Recent Projects model for a project made of
+several repositories.
+
+## 9. GitHub / GitLab / Bitbucket integration
+
+**Asked:** webhooks, inline PR comments, CI-gate status — the platform side
+of a team review workflow.
+
+**What driller has:** change scoping is local-git-only (FR11). Item 1's PR
+summary page is the natural surface for it.
+
+**Open:** all of it. Posting to a platform writes to an external service rather
+than the user's repository, so AD-17 is not the constraint here; credential
+handling is, and AD-4's rules for API keys are the starting point.
 
 ---
 
