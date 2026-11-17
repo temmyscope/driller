@@ -10,9 +10,12 @@
 
 ## How this is prioritized
 
-*Founder ruling, 2026-09-23: nothing is ever dropped — everything here gets
-addressed eventually. What changes is the order, and the order is decided by the
-metric below, not by who shouted loudest in the room.*
+*Founder ruling, 2026-09-23, amended 2026-11-17: nothing is ever dropped
+silently. An item is either addressed or dropped with a reason — and a dropped
+item keeps its identifier and a one-line record under "Dropped" in
+[closed-work.md](closed-work.md), so nothing is lost by dropping it. What
+changes is the order, and the order is decided by the metric below, not by who
+shouted loudest in the room.*
 
 Every item scores on three axes, 0–3 each:
 

@@ -1,17 +1,19 @@
 # Closed work
 
-> An archive, not a planning surface. Everything driller has finished, and the
-> handful of rules that finishing it taught. Read it to answer "was this already
+> An archive, not a planning surface. Everything driller has finished or
+> deliberately dropped, and the handful of rules that finishing it taught. Read it to answer "was this already
 > dealt with?" or "why is it like this?" — never to decide what to do next, which
 > is [deferred-work.md](deferred-work.md)'s job, or what is true now, which is
 > [status.md](status.md)'s.
 
-The founder's standing ruling is that nothing is ever dropped. This file is how
-that holds without the backlog carrying its own history: a closed item keeps its
-identifier and its one-line record here, and stops competing for attention there.
+The founder's standing ruling, amended 2026-11-17, is that nothing is ever
+dropped *silently*. This file is how that holds without the backlog carrying its
+own history: a closed or dropped item keeps its identifier and its one-line
+record here, and stops competing for attention there.
 
-**Nothing is added here except on closure.** If a row needs an argument rather
-than a fact, it is not closed yet.
+**Nothing is added here except on closure or on dropping.** If a closed row
+needs an argument rather than a fact, it is not closed yet; a dropped row states
+why it was dropped, in one line.
 
 ## What finishing the work taught
 
@@ -56,6 +58,15 @@ debugging.
    removed the rest — 1,251 Nodes represented by nothing — while the 10,000-Node
    dev fixture was never affected, because it had its own looser constant. Fixed
    in `eb9de68` and `ddb8340`.
+
+## Dropped
+
+Items removed from [deferred-work.md](deferred-work.md) without being built,
+each with the reason it was dropped. Newest first.
+
+| Was | What it was | Why it was dropped |
+| --- | --- | --- |
+| — | None yet. | — |
 
 ## Closed by dogfooding driller on itself, 2026-10-25
 
