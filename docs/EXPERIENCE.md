@@ -12,7 +12,7 @@ updated: 2026-09-23
 
 ## Foundation
 
-Single-surface Electron desktop app — no responsive/multi-platform concern in v1 (PRD §2.2, §6.2).
+Single-surface Electron desktop app — no responsive/multi-platform concern in v1 (PRD §1, §7).
 
 ## Information Architecture
 
@@ -94,7 +94,7 @@ Microcopy speaks in the engineer's own vocabulary — real identifiers, real mod
 | Backend config | No summary backend available | Actionable Notice. Local inference failed (download/checksum) and no cloud key is configured — distinct from a Coverage Gap or a pending summary; points directly to configuring either option. |
 | PR-bot ingestion | Tool not found | Actionable Notice. The opted-in PR-bot's CLI isn't installed on this machine — distinct from the tool running and finding zero issues; points to installing it. |
 | External editor | Editor not found / handler unavailable | `[ADDED 2026-09-06]` Actionable Notice. The OS can't resolve the configured editor's URI scheme (or, for System default, no file association exists) — distinct from the editor simply not being the user's preference; points to checking the editor is installed or changing the Settings preference. |
-| Any (Graph Service) | Backend degraded | Actionable Notice. When the Graph Service's backend is unavailable (PRD §7 Reliability), shows an explicit degraded-state message; never silently serves stale or wrong structural data as if current. |
+| Any (Graph Service) | Backend degraded | Actionable Notice. When the Graph Service's backend is unavailable (PRD §5, NFR2 Reliability), shows an explicit degraded-state message; never silently serves stale or wrong structural data as if current. |
 | App | Empty (no project open) | Recent projects surface, or a clear "open a folder" affordance; never a blank canvas with no next action. Informational, not an Actionable Notice — there's nothing wrong here. |
 | Health Audit Mode | Clean repo (no hot/warm clusters) | `[ADDED 2026-09-23]` Renders the same cluster-card layout with every cluster carrying `healthy` heat dots — no special-case empty state or congratulatory copy. Deliberately not an Actionable Notice or a distinct empty state: a clean repo is a normal, unremarkable outcome of the same scan, not an absence of data to explain. |
 | Any focusable element (Node, mode-switcher tab, metrics-table row, form control) | Keyboard focus | `[ADDED 2026-09-23]` See DESIGN.md § Components, `focus-ring` — a visible outline, layered on top of (never replacing) whatever other state treatment the element already carries. Already implemented in the shipped app (`:focus-visible` at ~13 sites); this row exists because the spine hadn't documented the requirement's own visual until this pass's review caught the gap, not because the app itself needs new focus handling built. |
@@ -114,7 +114,7 @@ Microcopy speaks in the engineer's own vocabulary — real identifiers, real mod
 
 ## Accessibility Floor
 
-PRD §7 leaves formal conformance unset for v1 (`[ASSUMPTION]`, PRD Open Question 1) — but two behavioral floors are load-bearing regardless of that decision, because they're inherent to how Risk Overlay signals communicate meaning:
+PRD §5 (NFR5) leaves formal conformance unset for v1 (`[ASSUMPTION]`, PRD Open Question 1) — but two behavioral floors are load-bearing regardless of that decision, because they're inherent to how Risk Overlay signals communicate meaning:
 
 - **Never color-only.** The three signal families (deterministic / LLM-judgment / ingested finding) and the Staleness Indicator / Coverage Gaps must be distinguishable by shape or icon, not color alone — color-blind engineers are squarely inside driller's own target persona (senior engineers), not an edge case to deprioritize.
 - **Keyboard-navigable map traversal.** Edge-following (FR-4) and mode switching must have a keyboard path, not only pointer/click — consistent with the tool's own "respect how engineers work" positioning (many live in the keyboard). `[ADDED 2026-09-23]` Realized visually by DESIGN.md's `focus-ring` component (see § State Patterns, "Keyboard focus" row). `[ADDED 2026-09-30, P4-4]` The Section bar is a `role="tablist"` (`aria-label="Section"`) of `role="tab"` buttons: Arrow keys move focus (wrapping), Home/End jump to the first/last tab, and Enter/Space activate — manual activation, because each activation refetches the map. The active tab carries `aria-selected` plus an underline, never colour alone. Each section change is announced through one `role="status"` region ("Showing section `api` — 412 Nodes" / "Showing all sections — 1,204 Nodes"). `[ADDED 2026-10-20]` On Full map's Grouped view a community card is a `role="button"` with `aria-expanded="false"` and an accessible name that spells the whole card out, including the action ("Community `charge`, 23 Nodes, 12 of 15 calls inside, 3 calls out, expand"); its "↗ N out" glyph is `aria-hidden`, and each link edge carries an `ariaLabel` saying its count in full, qualified "in indexed code". Its keyboard path is § Interaction Primitives, "Open a community", and every step is announced through the one status region. `[ADDED 2026-09-30, P4-7]` In the Code Map's Revealed view, `+` and `−` expand and collapse the focused Node (never with a modifier key held, so zoom shortcuts are untouched); Enter keeps opening Node detail. Every reveal, collapse and Back/Forward restore is announced through one `role="status"` region, naming what changed ("Revealed 3 callees of `handleRequest` in 2 layers"). The candidate, pinned and stub states each carry a glyph plus text — "◎ candidate", "⚑ pinned by you", "+N more callees" — never colour alone.
@@ -124,9 +124,9 @@ Full WCAG-level conformance target remains an open architecture/product decision
 
 ## Key Flows
 
-Mirrors PRD §2.3 UJ IDs verbatim.
+Mirrors the UJ IDs in PRD §2, Key User Journeys, verbatim.
 
-- **UJ-1. Dani approves an agent's change without reading the raw diff.** (PRD §2.3)
+- **UJ-1. Dani approves an agent's change without reading the raw diff.** (PRD §2)
   - **Persona + context:** Dani, a senior engineer directing three parallel coding agents on a mid-size service, gets a "task complete" notification from one of them.
   1. Dani switches to PR Review Mode and selects `main` as the base ref.
   2. driller computes the local git diff and highlights the changed Nodes on the Code Map, expanding their Blast Radius.
@@ -137,7 +137,7 @@ Mirrors PRD §2.3 UJ IDs verbatim.
   - **Resolution:** Dani approves and merges, in a fraction of the time a full diff read would have taken.
   - **Failure:** If graph coverage is incomplete for a touched file, that Node shows the Coverage Gap state instead of a confident-looking summary (§ State Patterns) — Dani reads that one file directly instead of trusting an absent summary.
 
-- **UJ-2. Sam audits an inherited AI-heavy codebase before a client handoff.** (PRD §2.3)
+- **UJ-2. Sam audits an inherited AI-heavy codebase before a client handoff.** (PRD §2)
   - **Persona + context:** Sam, a tech lead, inherits a codebase that's had six months of heavy AI-agent contribution and needs a structural read before signing off on a handoff.
   1. Sam opens the repo folder in driller for the first time; no prior index exists.
   2. driller begins indexing, showing progress — already-indexed Nodes are explorable immediately (Indexing state, § State Patterns).
@@ -149,12 +149,12 @@ Mirrors PRD §2.3 UJ IDs verbatim.
 
 ## Inspiration & Anti-patterns
 
-Behavioral half only — visual-direction inspiration/rejection lives in `DESIGN.md` § Brand & Style. Triggered by `.memlog.md`'s rejected-direction record and by PRD §5 Non-Goals / the brief's competitive positioning.
+Behavioral half only — visual-direction inspiration/rejection lives in `DESIGN.md` § Brand & Style. Triggered by the rejected visual directions recorded in `DESIGN.md` § Brand & Style and by PRD §7 Non-Goals.
 
 - **Anti-pattern — inline-comment review bots.** CodeRabbit/Qodo-style tools present findings as a wall of inline PR comments. driller does not replicate that interaction: ingested findings (FR-9) are one signal family within the Node's signal strip, never the primary or only interaction surface.
-- **Anti-pattern — IDE creep.** driller is not an IDE (PRD §5): no code editing or execution surface, ever, regardless of how convenient a "quick fix" affordance might look later.
+- **Anti-pattern — IDE creep.** driller is not an IDE (PRD §7): no code editing or execution surface, ever, regardless of how convenient a "quick fix" affordance might look later.
 - **Anti-pattern — external-editor hand-off growing into in-app editing.** `[ADDED 2026-09-06]` The "open in external editor" affordance (Story 1.10) is a one-way hand-off — it must never grow a text-input, save action, or any edit affordance inside driller itself; that would be the IDE-creep anti-pattern above, arrived at by a different door.
-- **Anti-pattern — auto-approve/auto-merge.** No action anywhere in the UI approves or merges on driller's own authority (PRD §5) — every decision surface informs Dani/Sam; none decides for them.
+- **Anti-pattern — auto-approve/auto-merge.** No action anywhere in the UI approves or merges on driller's own authority (PRD §7) — every decision surface informs Dani/Sam; none decides for them.
 - **Anti-pattern — BI dashboard.** No stat-tile landing screen, no vanity-metrics summary view as an entry point — see DESIGN.md § Do's and Don'ts for the visual half of this rule.
-- **Anti-pattern — cross-repo switcher.** No multi-repo picker or cross-repo view in v1 (PRD §5, §6.2) — Recent projects is single-repo-at-a-time, full stop. `[ADDED 2026-09-30, P4-4]` **The Section bar is not a cross-repo switcher.** A section divides the one opened folder by that folder's own indexing-scope allowlist; it never opens, indexes or merges a second folder, and it adds no project picker. `all` is exactly the opened folder's whole-scope view, and copy never calls a section a project, repo or workspace.
+- **Anti-pattern — cross-repo switcher.** No multi-repo picker or cross-repo view in v1 (PRD §6, §7) — Recent projects is single-repo-at-a-time, full stop. `[ADDED 2026-09-30, P4-4]` **The Section bar is not a cross-repo switcher.** A section divides the one opened folder by that folder's own indexing-scope allowlist; it never opens, indexes or merges a second folder, and it adds no project picker. `all` is exactly the opened folder's whole-scope view, and copy never calls a section a project, repo or workspace.
 - **Inspiration, partially adopted — DeepWiki's source-linking.** DeepWiki's "every AI claim links to its source" discipline is worth keeping (driller's own FR-17 does this); its chat-Q&A interaction model is not adopted — driller stays map-traversal-first, not conversation-first.
