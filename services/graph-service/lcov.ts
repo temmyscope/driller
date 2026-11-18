@@ -293,22 +293,26 @@ export function hasCoverageData(coverage: LcovCoverage, file: string): boolean {
 /**
  * P4-3f review round 1: true only when the report PROVES a test entered this
  * Node — backs `CodeMapNode.testCoverageHit` and the table's `covered`.
- * - Never for an inverted or non-integer range, a file the report omits, or
- *   a file newer than the report (`staleFiles`).
- * - A function record starting exactly at `startLine` decides alone: hit
- *   when its `FNDA:` count is above 0.
- * - Otherwise any record starting inside `[startLine, endLine]` with a count
- *   above 0 proves it: a nested function only runs once its enclosing one
- *   has (and a Node's range may start on a decorator or comment line above
- *   the function's own `FN:` line).
- * - A name with more than one `FN:` start line in the file is ambiguous
- *   (its `FNDA:` can't be attributed) and proves nothing.
- * - No function record in range → no proof. `DA:` hits never count here.
+ *
+ * Decided by the Node's own function record, found by name, never by line
+ * (W-130, 2026-11-18). Through this repo's esbuild test loader a report's
+ * `FN:` lines land several lines early, inside the previous function or on
+ * its start line, so a neighbour's record proved an uncalled Node covered.
+ * The names and call counts are right, so the name decides:
+ * - hit when the Node's own record has an `FNDA:` count above 0, whatever
+ *   line it was recorded at;
+ * - a getter's or setter's record carries a `get `/`set ` prefix the
+ *   Node's name does not;
+ * - a name recorded at more than one line in the file belongs to more than
+ *   one function, so it proves nothing;
+ * - no record of its own, a file the report omits, or a file newer than the
+ *   report (`staleFiles`): no proof. `DA:` hits never count here.
+ *
+ * A Node whose record is named differently (a constructor, recorded under
+ * its class's name) is never proven hit. Missing a real hit is the honest
+ * way to be wrong here; claiming a false one was the bug.
  */
-export function hasFunctionHit(report: LcovReport, file: string, startLine: number, endLine: number): boolean {
-  if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || startLine > endLine) {
-    return false;
-  }
+export function hasFunctionHit(report: LcovReport, file: string, name: string): boolean {
   if (report.staleFiles.has(file)) {
     return false;
   }
@@ -316,18 +320,10 @@ export function hasFunctionHit(report: LcovReport, file: string, startLine: numb
   if (functions === undefined) {
     return false;
   }
-  let exact: boolean | undefined;
-  let inRangeHit = false;
-  for (const { lines, hits } of functions.values()) {
-    if (lines.size !== 1) {
-      continue;
-    }
-    const [line] = lines;
-    if (line === startLine) {
-      exact = (exact ?? false) || hits > 0;
-    } else if (line! > startLine && line! <= endLine && hits > 0) {
-      inRangeHit = true;
-    }
+  const own = [...functions].filter(([recorded]) => recorded.replace(/^[gs]et /, '') === name);
+  if (own.length !== 1) {
+    return false;
   }
-  return exact ?? inRangeHit;
+  const [, { lines, hits }] = own[0]!;
+  return lines.size === 1 && hits > 0;
 }

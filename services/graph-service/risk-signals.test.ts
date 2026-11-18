@@ -309,12 +309,14 @@ describe('attachProjectRiskSignals — testCoverageAvailable / testCoverageHit (
    * Nodes on lines 5–9 in: `hit.ts` (line 7 hit, function at 5 called),
    * `loaded.ts` (line 5 hit by module load, function at 5 never called),
    * `cold.ts` (listed, nothing hit in range), `absent.ts` (not in the report).
+   * Each Node is a function named `settleInvoice`, and so is each file's
+   * function record: a Node is decided by its own record, found by name.
    */
   const FILES = ['src/hit.ts', 'src/loaded.ts', 'src/cold.ts', 'src/absent.ts'];
   function coverageCase(coverage: LcovReport | undefined) {
     const sources: CodeMapNodeWithSignalSources[] = FILES.map((file, i) => ({
       id: `c${i}`,
-      name: `c${i}`,
+      name: 'settleInvoice',
       file,
       startLine: 5,
       endLine: 9,
@@ -346,7 +348,7 @@ describe('attachProjectRiskSignals — testCoverageAvailable / testCoverageHit (
     );
   }
 
-  const fn = (hits: number, line = 5) => new Map([['f', { lines: new Set([line]), hits }]]);
+  const fn = (hits: number, line = 5) => new Map([['settleInvoice', { lines: new Set([line]), hits }]]);
   const reportOf = (lines: LcovCoverage, functions: [string, ReturnType<typeof fn>][] = [], stale: string[] = []): LcovReport => ({
     lines,
     functions: new Map(functions),
@@ -432,7 +434,7 @@ describe('attachProjectRiskSignals — testCoverageAvailable / testCoverageHit (
   it('lookup_node (deriveLiveNode over the cached Node) carries the same flags', () => {
     const source: CodeMapNodeWithSignalSources = {
       id: 'h',
-      name: 'h',
+      name: 'settleInvoice',
       file: 'src/hit.ts',
       startLine: 5,
       endLine: 9,

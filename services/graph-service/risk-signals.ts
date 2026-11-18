@@ -352,11 +352,10 @@ export function attachProjectRiskSignals(
     // `test-coverage-gap` — set only when LCOV loaded AND lists this Node's
     // file; omitted (never `false`) otherwise.
     const coverageAvailable = coverage !== undefined && hasCoverageData(coverage.lines, node.file);
-    // P4-3f review round 1: the per-Node proof — function-level, and never
-    // for a file newer than the report (`hasFunctionHit`). Only alongside
-    // the file-level flag.
-    const coverageHit =
-      coverageAvailable && hasFunctionHit(coverage, node.file, node.startLine, node.endLine);
+    // P4-3f review round 1: the per-Node proof — the Node's own function
+    // record, by name, and never for a file newer than the report
+    // (`hasFunctionHit`). Only alongside the file-level flag.
+    const coverageHit = coverageAvailable && hasFunctionHit(coverage, node.file, node.name);
     return {
       ...cleanNode,
       riskSignals: rated[i]!,

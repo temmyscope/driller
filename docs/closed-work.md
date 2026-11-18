@@ -142,6 +142,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-18
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-130` | `hasFunctionHit` trusted an LCOV record's line and never its name. Through this repo's esbuild test loader the `FN:` lines land several lines early, inside the previous function or on its start line, so a neighbour's record proved an uncalled Node `covered`. | ✅ | A Node is now decided by its own function record, found by name (`services/graph-service/lcov.ts`); a getter's `get ` prefix is allowed for, a name recorded twice in a file proves nothing, and lines no longer count. Pinned against a real report captured through the loader (`fixtures/lcov-ts-loader/`), in which `chargeCard` (line 5) is recorded at line 3 inside the uncalled `neverCalled`. The price: a Node whose record is named differently, a constructor recorded under its class's name, is never shown covered. |
+
 ## Closed 2026-11-17
 
 | Was | What it was | | Closed by |

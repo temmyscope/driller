@@ -161,45 +161,39 @@ const reportOf = (functions: Record<string, LcovFunctions>, staleFiles: string[]
 
 describe('hasFunctionHit', () => {
   const report = reportOf({
-    'src/a.ts': fns([
-      ['hit', [1], 1],
-      ['cold', [6], 0],
-      ['inner', [8], 3],
-      ['dup', [12, 20], 5],
+    'src/billing.ts': fns([
+      ['chargeCard', [3], 4],
+      ['neverCalled', [9], 0],
+      ['get balance', [12], 2],
+      ['toString', [15, 22], 5],
     ]),
   });
 
-  it('an FN record at the exact start line decides: hit only with FNDA > 0', () => {
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 1, 4), true);
-    // `cold` starts at 6 with 0 calls: the exact record decides, even though
-    // `inner` (line 8, hit) lies inside the range.
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 6, 10), false);
+  it("a Node is proven hit by its own function's record, wherever that record's line falls", () => {
+    assert.equal(hasFunctionHit(report, 'src/billing.ts', 'chargeCard'), true);
   });
 
-  it('without an exact record, a hit record starting inside the range proves it (decorator/comment above, or a nested function)', () => {
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 7, 10), true);
+  it('a Node whose own record shows no calls is not hit, however many neighbours were', () => {
+    assert.equal(hasFunctionHit(report, 'src/billing.ts', 'neverCalled'), false);
   });
 
-  it('no FN record in range, an ambiguous name, a missing file or a DA-only file: no proof', () => {
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 2, 5), false);
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 12, 14), false, 'dup has two start lines');
-    assert.equal(hasFunctionHit(report, 'src/other.ts', 1, 4), false);
-    const linesOnly: LcovReport = { lines: new Map([['src/a.ts', new Set([1, 2, 3])]]), functions: new Map(), staleFiles: new Set() };
-    assert.equal(hasFunctionHit(linesOnly, 'src/a.ts', 1, 3), false);
+  it("a getter's record carries a `get ` prefix that the Node's name does not", () => {
+    assert.equal(hasFunctionHit(report, 'src/billing.ts', 'balance'), true);
   });
 
-  it('inverted or invalid ranges never prove anything', () => {
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 4, 1), false);
-    // Inverted, but starting exactly on a hit record (`hit` at 1, `inner` at 8).
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 1, 0), false);
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 8, 7), false);
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 1.5, 4), false);
-    assert.equal(hasFunctionHit(report, 'src/a.ts', 0, 4), false);
-    assert.equal(hasFunctionHit(report, 'src/a.ts', Number.NaN, 4), false);
+  it('two functions of the same name in one file prove neither', () => {
+    assert.equal(hasFunctionHit(report, 'src/billing.ts', 'toString'), false);
   });
 
-  it('a stale file (newer than the report) never proves anything', () => {
-    assert.equal(hasFunctionHit({ ...report, staleFiles: new Set(['src/a.ts']) }, 'src/a.ts', 1, 4), false);
+  it('a Node with no record of its own, in a file the report omits, or with line data only, is never proven', () => {
+    assert.equal(hasFunctionHit(report, 'src/billing.ts', 'refund'), false);
+    assert.equal(hasFunctionHit(report, 'src/receipts.ts', 'chargeCard'), false);
+    const linesOnly: LcovReport = { lines: new Map([['src/billing.ts', new Set([1, 2, 3])]]), functions: new Map(), staleFiles: new Set() };
+    assert.equal(hasFunctionHit(linesOnly, 'src/billing.ts', 'chargeCard'), false);
+  });
+
+  it('a file edited since the report never proves anything', () => {
+    assert.equal(hasFunctionHit({ ...report, staleFiles: new Set(['src/billing.ts']) }, 'src/billing.ts', 'chargeCard'), false);
   });
 
   it('parses the lcov 2.x FN:<start>,<end>,<name> form', async () => {
@@ -210,7 +204,46 @@ describe('hasFunctionHit', () => {
     utimesSync(path.join(root, 'src', 'a.ts'), past, past);
     const loaded = await loadLcovCoverage(root);
     assert.deepEqual(loaded!.functions.get('src/a.ts')!.get('f'), { lines: new Set([3]), hits: 1 });
-    assert.equal(hasFunctionHit(loaded!, 'src/a.ts', 3, 9), true);
+    assert.equal(hasFunctionHit(loaded!, 'src/a.ts', 'f'), true);
+  });
+});
+
+describe("a report from this repo's own TypeScript test loader", () => {
+  /**
+   * `fixtures/lcov-ts-loader/`: `billing.ts` and `billing.test.ts`, which
+   * calls `chargeCard`, `refund` and `Ledger#record` only. `coverage/lcov.info`
+   * was captured from `node --import ../../scripts/register-ts-test-loader.mjs
+   * --test --experimental-test-coverage --test-reporter=lcov
+   * --test-reporter-destination=coverage/lcov.info billing.test.ts` (Node 25)
+   * in that folder.
+   *
+   * The loader strips types with esbuild, and the report's `FN:` lines come
+   * out several lines early: `chargeCard` (line 5) is recorded at line 3,
+   * inside the uncalled `neverCalled`; `refund` (10) at 6, inside
+   * `chargeCard`; `record` (14) at 10, `refund`'s own start line. The names
+   * and call counts are right.
+   */
+  const FIXTURE = fileURLToPath(new URL('../../fixtures/lcov-ts-loader', import.meta.url));
+
+  async function loadFixture(): Promise<LcovReport> {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'driller-lcov-ts-'));
+    roots.push(root);
+    cpSync(FIXTURE, root, { recursive: true });
+    const older = new Date(Date.now() - 120_000);
+    const newer = new Date(Date.now() - 60_000);
+    utimesSync(path.join(root, 'coverage', 'lcov.info'), newer, newer);
+    utimesSync(path.join(root, 'billing.ts'), older, older);
+    const report = await loadLcovCoverage(root);
+    assert.ok(report !== undefined);
+    return report;
+  }
+
+  it('marks exactly the functions the test called as covered', async () => {
+    const report = await loadFixture();
+    const covered = ['neverCalled', 'chargeCard', 'refund', 'record', 'unused'].filter((name) =>
+      hasFunctionHit(report, 'billing.ts', name),
+    );
+    assert.deepEqual(covered, ['chargeCard', 'refund', 'record']);
   });
 });
 
@@ -247,15 +280,15 @@ describe('a real `node --test --experimental-test-coverage --test-reporter=lcov`
     assert.equal(hasCoverageGap(report.lines, 'mod.mjs', 1, 4), false);
     assert.equal(hasCoverageGap(report.lines, 'mod.mjs', 6, 9), false);
     assert.equal(hasCoverageData(report.lines, 'mod.mjs'), true);
-    assert.equal(hasFunctionHit(report, 'mod.mjs', 1, 4), false, 'neverCalledDecl');
-    assert.equal(hasFunctionHit(report, 'mod.mjs', 6, 9), false, 'neverCalledArrow');
-    assert.equal(hasFunctionHit(report, 'mod.mjs', 11, 13), true, 'called');
+    assert.equal(hasFunctionHit(report, 'mod.mjs', 'neverCalledDecl'), false, 'neverCalledDecl');
+    assert.equal(hasFunctionHit(report, 'mod.mjs', 'neverCalledArrow'), false, 'neverCalledArrow');
+    assert.equal(hasFunctionHit(report, 'mod.mjs', 'called'), true, 'called');
   });
 
   it('the source edited after the report: nothing in it is proven hit', async () => {
     const report = await loadFixture(true);
     assert.ok(report.staleFiles.has('mod.mjs'));
-    assert.equal(hasFunctionHit(report, 'mod.mjs', 11, 13), false);
+    assert.equal(hasFunctionHit(report, 'mod.mjs', 'called'), false);
     // The gap signal's inputs are unchanged by staleness.
     assert.equal(hasCoverageData(report.lines, 'mod.mjs'), true);
   });
