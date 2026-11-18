@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**112 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository.
+**112 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision.
 
 ## How this is prioritized
 
@@ -45,11 +45,10 @@ Inside P0, journey blockers rank above everything else and reach breaks ties
 ## How this is organised
 
 Items are grouped by **the mechanism they share**, not by the story that found
-them, because the mechanism is the unit of work: four of the items below are
-one file-granular diff, and two are one missing legend. Fixing a group together
-is most of the leverage in this file — the two groups this sentence used to
-name, a missing cancel channel and a missing generation stamp, closed that way
-in November 2026, nine items across five commits.
+them, because the mechanism is the unit of work. Fixing a group together is
+most of the leverage in this file — a missing cancel channel and a missing
+generation stamp closed that way in November 2026, nine items across five
+commits, and the two missing legends (`W-021`, `W-022`) closed in one.
 Groups are ordered by their highest-tier member; inside a group, by tier then
 effort. The **tier index** at the end lists every ID by tier, for when you want
 that view instead.
