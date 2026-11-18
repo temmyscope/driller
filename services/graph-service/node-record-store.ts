@@ -301,6 +301,28 @@ export function mergeNodeRecord(id: string, partial: Partial<NodeRecord>): void 
   scheduleWrite();
 }
 
+/**
+ * W-090: removes the record of every Node `isLive` rejects — a function
+ * deleted or renamed since its record was written — and returns how many
+ * went. The caller decides what "live" means; see `index.ts`'s
+ * `pruneRecordsOfVanishedNodes` for why it must be the backend's whole
+ * graph, never the scoped map.
+ */
+export function pruneNodeRecords(isLive: (id: string) => boolean): number {
+  let removed = 0;
+  for (const id of Object.keys(records)) {
+    if (!isLive(id)) {
+      delete records[id];
+      removed += 1;
+    }
+  }
+  if (removed > 0) {
+    dirty = true;
+    scheduleWrite();
+  }
+  return removed;
+}
+
 function scheduleWrite(): void {
   if (writeTimer) {
     // Already scheduled — this call's change rides the pending timer rather

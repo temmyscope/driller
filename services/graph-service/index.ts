@@ -202,7 +202,7 @@ import {
   type PendingScopeOverride,
 } from './project-scope';
 import { capFoldedTypeUsedBy } from './fold-types';
-import { fetchProductionCodeMap } from './production-code-map';
+import { fetchProductionCodeMap, type ProductionCodeMapResult } from './production-code-map';
 import {
   attachCrossSectionCalls,
   buildScopedCodeMap,
@@ -230,6 +230,7 @@ import {
   getNodeRecord,
   initNodeRecordStore,
   mergeNodeRecord,
+  pruneNodeRecords,
   setActiveProject,
 } from './node-record-store';
 import {
@@ -2259,6 +2260,9 @@ async function handleGetCodeMapRequest(section?: string, force = false): Promise
       return;
     }
     servedFrom = resolved.cached ? resolved.source : undefined;
+    if (!resolved.cached && !resolved.startedDuringIndex) {
+      pruneRecordsOfVanishedNodes(resolved.raw.fetched);
+    }
     const whole = postCodeMapReply(resolved.raw, resolved.appliedScope, section);
     if (resolved.cached) {
       // P5-b: served from the raw cache. Nothing is re-cached:
@@ -2396,6 +2400,34 @@ const servableRawCodeMaps = new WeakSet<Readonly<ActiveRawCodeMap>>();
  * Otherwise this is today's fetch path, unchanged: `fetchProductionCodeMap`,
  * the scope and coverage-gap files read right after it, then the LCOV load.
  */
+/**
+ * W-090: drops the record of every Node the backend's graph no longer has —
+ * a function deleted or renamed since its summary, judgment or findings were
+ * written — so the store stops growing for the life of a project.
+ *
+ * Called only with a fresh fetch that started after the last index finished:
+ * a fetch taken during an index may hold a half-written graph. Checked
+ * against the whole production graph, before the scope filter and including
+ * the folded Modules and Types, so a narrower scope never costs a summary.
+ * An empty graph prunes nothing: it is far likelier a backend that returned
+ * nothing than a project with every function deleted.
+ */
+function pruneRecordsOfVanishedNodes(fetched: ProductionCodeMapResult): void {
+  if (fetched.nodes.length === 0) {
+    return;
+  }
+  const live = new Set<string>(fetched.nodes.map((node) => node.id));
+  for (const folded of fetched.foldedTypes) {
+    live.add(folded.id);
+  }
+  for (const folded of fetched.foldedModules) {
+    for (const id of folded.moduleIds) {
+      live.add(id);
+    }
+  }
+  pruneNodeRecords((id) => live.has(id));
+}
+
 async function resolveRawForRequest(project: string, projectRoot: string, force: boolean): Promise<ResolvedRawCodeMap> {
   const cached = getActiveRawCodeMap();
   // P5-b founder decision 2: a forced request (the map's Retry) always fetches.
