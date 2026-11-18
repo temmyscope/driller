@@ -195,12 +195,12 @@ export async function fetchMap(): Promise<Posted> {
 }
 
 let traceRequestId = 9000;
-/** Posts `pathTrace` and resolves with its result. */
-export async function trace(query: string): Promise<unknown> {
+/** Posts `pathTrace` for `projectPath` (W-068) and resolves with its result. */
+export async function trace(projectPath: string, query: string): Promise<unknown> {
   traceRequestId += 1;
   const requestId = traceRequestId;
   const from = posted.length;
-  send({ type: 'graphService:pathTrace', query, requestId });
+  send({ type: 'graphService:pathTrace', projectPath, query, requestId });
   const reply = await waitFor(
     () => posted.slice(from).find((message) => message.type === 'graphService:pathTraceResult' && message.requestId === requestId),
     'a pathTraceResult',

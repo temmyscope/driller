@@ -150,6 +150,7 @@ async function viaIpc(type: string, replyType: string, fields: Record<string, un
 
 const traceIpc = (query: string, section?: unknown) =>
   viaIpc('graphService:pathTrace', 'graphService:pathTraceResult', {
+    projectPath: PROJECT,
     query,
     ...(section === undefined ? {} : { section }),
   }) as Promise<PathTraceResult>;
@@ -289,7 +290,7 @@ describe('P4-4 phase 2a: Path Trace with a section', () => {
     assert.ok(inApi.every((id) => isFileInScope(files.get(id)!, ['api'])), 'every traced id is in api');
     // The compute function the MCP surface calls takes the same section.
     assert.ok(indexModule);
-    assert.deepEqual(await indexModule.computePathTraceResult('s1', 'api'), await traceIpc('s1', 'api'));
+    assert.deepEqual(await indexModule.computePathTraceResult(PROJECT, 's1', 'api'), await traceIpc('s1', 'api'));
   });
 
   it('nested: the apps section excludes apps/web/**', { timeout: 20_000 }, async () => {

@@ -382,11 +382,14 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
         '`parents` maps each reached Node id to the caller it was first reached from (the entry maps to null); use it for who calls whom. ' +
         '`depths` maps each reached Node id to its hop distance from the entry (entry = 0). ' +
         'Returns the exact same PathTraceResult the human-facing UI renders for the identical query: an explicit result state (found/ambiguous/no-path-found/error), never collapsed into a generic success/failure. ' +
+        "A projectPath that is not the currently indexed project returns an 'error' result saying so, never another project's tree. " +
         "A Module id (a file's top-level code) is folded into its file and has no Code Map Node, so it never resolves as an entry and its calls are not traced; use lookup_node on it to see what that top-level code calls or uses. " +
         "Type and Interface Nodes are folded off the Code Map too, so a type's id or name never resolves as an entry: a type-only query returns no-path-found here. The human-facing UI shows this same result, adding only an 'is a type — open its detail' hint on top of it; agents should use lookup_node with the type's id to see who uses it. " +
         "With 'section', the trace runs over that section's Nodes and the CALLS edges between them alone: it never crosses into another section, and an entry outside the section is never resolved (the same result the human gets in that section). " +
         SECTION_RULE_DESCRIPTION,
       inputSchema: z.object({
+        // W-068 (1.13.0): required, like every other project-scoped tool's.
+        projectPath: z.string().describe('The absolute path of the project to query — must match the currently indexed project.'),
         query: z
           .string()
           .min(1, 'query must not be empty.')
@@ -396,13 +399,13 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
     },
     // P4-4 phase 2b: `section` is passed through as given — `undefined` when
     // omitted, which is exactly the pre-section call.
-    async ({ query, section }) => jsonToolResult(await computePathTraceResult(query, section)),
+    async ({ projectPath, query, section }) => jsonToolResult(await computePathTraceResult(projectPath, query, section)),
   );
 }
 
 /** The Agent-Facing Query Surface's contract version (semver; see `startMcpServer`). */
 // P5-i (founder 2026-10-15, §2.9): at first release, collapse the unreleased 1.5.0–1.11.0 series into one minor bump.
-export const MCP_SERVER_VERSION = '1.12.0';
+export const MCP_SERVER_VERSION = '1.13.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,
@@ -715,6 +718,10 @@ export function startMcpServer(
   // `similarToTotal` — additive, absent when not applicable.
   // (1.12.0): `lookup_node`'s Node gains `coChangesWith` and
   // `coChangesWithTotal` — additive, absent when nothing qualifies.
+  // W-068 (1.13.0): `trace_path` requires `projectPath`, like every other
+  // project-scoped tool, and a project that is not the indexed one is an
+  // explicit 'error'. Breaking for a caller that omitted it; a minor bump
+  // only because the 1.x series is unreleased (P5-i).
   // P4-3 phase 5 (1.6.0): `lookup_node`'s Node gains `testCoverageAvailable`
   // and `testCoverageHit` — additive, `true` or absent (never `false`).
   // P4-4 phase 2b (1.7.0): `lookup_node`, `trace_path`, `expand_blast_radius`

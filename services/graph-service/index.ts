@@ -1458,14 +1458,17 @@ function isPathTraceRequest(data: unknown): data is GraphServicePathTraceRequest
   if (typeof data !== 'object' || data === null) {
     return false;
   }
-  const { type, query, requestId, section } = data as {
+  const { type, projectPath, query, requestId, section } = data as {
     type?: unknown;
+    projectPath?: unknown;
     query?: unknown;
     requestId?: unknown;
     section?: unknown;
   };
   return (
     type === 'graphService:pathTrace' &&
+    typeof projectPath === 'string' &&
+    projectPath.length > 0 &&
     typeof query === 'string' &&
     query.trim().length > 0 &&
     typeof requestId === 'number' &&
@@ -2626,9 +2629,18 @@ function postCodeMapReply(
  * behavior for a project scope this call would already have been able to
  * find.
  */
-export async function computePathTraceResult(query: string, section?: string): Promise<PathTraceResult> {
+export async function computePathTraceResult(
+  projectPath: string,
+  query: string,
+  section?: string,
+): Promise<PathTraceResult> {
   if (activeProject === undefined || activeProjectPath === undefined) {
     return { status: 'error', message: 'No project has finished indexing yet.' };
+  }
+  // W-068: the same stale-project guard every other project-scoped operation
+  // keeps — never a different project's tree answered as this one's.
+  if (!sameProjectPath(activeProjectPath, projectPath)) {
+    return { status: 'error', message: 'The requested project is not the currently active project.' };
   }
   // P4-4 phase 2a (AD-13 "Section scope"): an unknown section is the
   // explicit `unknown-section` result, decided before the fetch so it costs
@@ -2682,8 +2694,8 @@ export async function computePathTraceResult(query: string, section?: string): P
  * `handleComputeDiffScopeRequest`/`handleExpandBlastRadiusRequest`'s own
  * thin-handler-over-compute-function shape.
  */
-async function handlePathTraceRequest(query: string, requestId: number, section?: string): Promise<void> {
-  const result = await computePathTraceResult(query, section);
+async function handlePathTraceRequest(projectPath: string, query: string, requestId: number, section?: string): Promise<void> {
+  const result = await computePathTraceResult(projectPath, query, section);
   postPathTraceResultMessage({ type: 'graphService:pathTraceResult', requestId, result });
 }
 
@@ -4060,7 +4072,7 @@ process.parentPort?.on('message', (event) => {
     // Fire-and-forget from the message handler's perspective, same as every
     // other branch here — `handlePathTraceRequest` posts its own
     // `graphService:pathTraceResult` reply asynchronously and never throws.
-    void handlePathTraceRequest(event.data.query, event.data.requestId, event.data.section);
+    void handlePathTraceRequest(event.data.projectPath, event.data.query, event.data.requestId, event.data.section);
     return;
   }
   if (!isShuttingDown && isMalformedSectionRequest(event.data, isPathTraceRequest)) {

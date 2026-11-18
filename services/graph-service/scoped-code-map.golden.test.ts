@@ -73,7 +73,7 @@ async function snapshotScope(scope: readonly string[]): Promise<Record<string, u
   const { getNodes, getFolded, getFoldedTypes } = getters();
   const traces: Record<string, unknown> = {};
   for (const query of FIXTURE_TRACE_QUERIES) {
-    traces[query] = await trace(query);
+    traces[query] = await trace(PROJECT, query);
   }
   return {
     reply,

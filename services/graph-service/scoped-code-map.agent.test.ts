@@ -220,8 +220,8 @@ describe('P4-4 phase 2b: MCP without section is unchanged', () => {
       await requestMap();
       for (const query of ['w1', 's1', 'aw1', 'Unused', 'nope']) {
         assert.equal(
-          await callText('trace_path', { query }),
-          JSON.stringify(await indexModule.computePathTraceResult(query)),
+          await callText('trace_path', { projectPath: PROJECT, query }),
+          JSON.stringify(await indexModule.computePathTraceResult(PROJECT, query)),
           `${query} in ${scope.join(',')}`,
         );
       }
@@ -252,9 +252,9 @@ describe('P4-4 phase 2b: MCP without section is unchanged', () => {
     }
   });
 
-  it('the version is 1.12.0 (co-change), and the descriptions state the section rules', () => {
+  it('the version is 1.13.0 (trace_path names its project), and the descriptions state the section rules', () => {
     assert.ok(mcp);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.12.0');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.13.0');
     const tools = registerTools();
     for (const name of ['lookup_node', 'trace_path', 'expand_blast_radius', 'compute_diff_scope']) {
       const description = tools.get(name)?.config.description ?? '';
@@ -436,7 +436,7 @@ describe('P4-4 phase 2b: lookup_node with a section', () => {
     const tools = registerTools();
     for (const [name, base] of [
       ['lookup_node', { nodeId: 's1' }],
-      ['trace_path', { query: 's1' }],
+      ['trace_path', { projectPath: PROJECT, query: 's1' }],
       ['expand_blast_radius', { projectPath: PROJECT, nodeIds: ['s1'] }],
       ['compute_diff_scope', { projectPath: PROJECT }],
     ] as const) {
@@ -504,20 +504,20 @@ describe('P4-4 phase 2b: the operation tools with a section', () => {
     setScope(['web', 'api']);
     await requestMap();
     const files = fileById();
-    const whole = await call('trace_path', { query: 'w1' });
+    const whole = await call('trace_path', { projectPath: PROJECT, query: 'w1' });
     assert.ok((whole.path as string[]).includes('s1'), 'the whole scope crosses into api');
     for (const [query, section] of [
       ['w1', 'web'],
       ['s1', 'api'],
     ] as const) {
-      const text = await callText('trace_path', { query, section });
-      assert.equal(text, JSON.stringify(await indexModule.computePathTraceResult(query, section)));
+      const text = await callText('trace_path', { projectPath: PROJECT, query, section });
+      assert.equal(text, JSON.stringify(await indexModule.computePathTraceResult(PROJECT, query, section)));
       const result = JSON.parse(text) as { status: string; path: string[] };
       assert.equal(result.status, 'found');
       assert.ok(result.path.every((id) => isFileInScope(files.get(id)!, [section])), `${section}: ${result.path.join(',')}`);
     }
-    assert.deepEqual(await call('trace_path', { query: 'w1', section: 'api' }), { status: 'no-path-found' });
-    assert.deepEqual(await call('trace_path', { query: 's1', section: 'docs' }), {
+    assert.deepEqual(await call('trace_path', { projectPath: PROJECT, query: 'w1', section: 'api' }), { status: 'no-path-found' });
+    assert.deepEqual(await call('trace_path', { projectPath: PROJECT, query: 's1', section: 'docs' }), {
       status: 'unknown-section',
       section: 'docs',
       knownSections: ['web', 'api'],
@@ -525,7 +525,7 @@ describe('P4-4 phase 2b: the operation tools with a section', () => {
     // Nested: a trace in apps never reaches apps/web.
     setScope(['apps', 'apps/web']);
     await requestMap();
-    const apps = (await call('trace_path', { query: 'p1', section: 'apps' })) as { path: string[] };
+    const apps = (await call('trace_path', { projectPath: PROJECT, query: 'p1', section: 'apps' })) as { path: string[] };
     assert.ok(apps.path.every((id) => sectionOfFile(files.get(id)!, ['apps', 'apps/web']) === 'apps'));
   });
 

@@ -1092,6 +1092,12 @@ export interface GraphServiceRegenerateNodeResultMessage {
  */
 export interface GraphServicePathTraceRequest {
   type: 'graphService:pathTrace';
+  /**
+   * W-068: the project this trace is for — main stamps the one it has open.
+   * A trace for any other project is refused with an explicit error rather
+   * than answered from whichever project is active by then.
+   */
+  projectPath: string;
   query: string;
   requestId: number;
   /**

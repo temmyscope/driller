@@ -39,13 +39,14 @@ export const INVALID_OPERATION_SECTION_RESULT = { status: 'error', message: 'Inv
 const sectionField = (section: string | undefined): { section?: string } =>
   section === undefined ? {} : { section };
 
-/** The `graphService:pathTrace` request. */
+/** The `graphService:pathTrace` request, for `projectPath` (W-068). */
 export function buildPathTraceRequest(
+  projectPath: string,
   query: string,
   requestId: number,
   section?: string,
 ): GraphServicePathTraceRequest {
-  return { type: 'graphService:pathTrace', query, requestId, ...sectionField(section) };
+  return { type: 'graphService:pathTrace', projectPath, query, requestId, ...sectionField(section) };
 }
 
 /** The `graphService:computeDiffScope` request (`baseRef` omitted when absent, as before). */

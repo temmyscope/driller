@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**118 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository.
+**117 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository.
 
 ## How this is prioritized
 
@@ -128,7 +128,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-068** | `trace_path` is the only MCP tool that takes no `projectPath`, checking merely that some project is active — so a change of active project between an agent's calls can return a different project's trace instead of an explicit mismatch error. Fixing it means extending the Path Trace IPC contract too. *(was 5-1p2a)* | P2 · 1·2·1 | M | `services/graph-service/mcp-server.ts:389-394` |
 | **W-069** | `get_coverage_summary` returns the full `gapPaths` array (potentially large for a big repo) as a single unbounded JSON response with no pagination or truncation. *(was 5-1p2c)* | P3 · 0·1·1 | S | `services/graph-service/index.ts:1993` |
 | **W-070** | A third MCP failure mode — `server.connect(transport)`'s own `.catch()` inside `startMcpServer` — still only `console.error`s and never posts an `McpServerStatusMessage`, leaving SDK/transport-construction failures invisible in the UI… *(was 5-2a)* | P3 · 0·1·1 | S | `services/graph-service/mcp-server.ts:656-670` |
 | **W-071** | The `lookup_node` MCP tool returns only `content: [{type:'text', text: JSON.stringify(result)}]` — no `outputSchema`/`structuredContent` declared, so clients must parse the JSON string themselves rather than getting schema-validated… *(was 5-1p1a)* | P3 · 0·1·1 | M | `services/graph-service/mcp-server.ts` |
@@ -300,7 +299,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 0 | — |
 | **P1** | 0 | — |
-| **P2** | 9 | `W-019`, `W-021`, `W-022`, `W-023`, `W-025`, `W-028`, `W-063`, `W-068`, `W-152` |
+| **P2** | 8 | `W-019`, `W-021`, `W-022`, `W-023`, `W-025`, `W-028`, `W-063`, `W-152` |
 | **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-117`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 20 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-169` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-165`, `W-166`, `W-168` |

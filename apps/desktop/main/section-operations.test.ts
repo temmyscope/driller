@@ -41,10 +41,10 @@ describe('parseOperationSectionArg', () => {
 
 describe('the Graph Service requests', () => {
   it('without a section: exactly the pre-P4-4e messages, with no section key', () => {
-    const trace = buildPathTraceRequest('handleOrder', 7);
-    assert.deepEqual(trace, { type: 'graphService:pathTrace', query: 'handleOrder', requestId: 7 });
+    const trace = buildPathTraceRequest('/projects/shop', 'handleOrder', 7);
+    assert.deepEqual(trace, { type: 'graphService:pathTrace', projectPath: '/projects/shop', query: 'handleOrder', requestId: 7 });
     assert.ok(!('section' in trace));
-    assert.deepEqual(Object.keys(trace), ['type', 'query', 'requestId']);
+    assert.deepEqual(Object.keys(trace), ['type', 'projectPath', 'query', 'requestId']);
 
     const diff = buildComputeDiffScopeRequest('/p', 3, 'main');
     assert.deepEqual(Object.entries(diff), [
@@ -66,7 +66,7 @@ describe('the Graph Service requests', () => {
   });
 
   it('with a section: each request carries it', () => {
-    assert.equal(buildPathTraceRequest('q', 1, 'api').section, 'api');
+    assert.equal(buildPathTraceRequest('/projects/shop', 'q', 1, 'api').section, 'api');
     assert.deepEqual(buildComputeDiffScopeRequest('/p', 2, undefined, 'api'), {
       type: 'graphService:computeDiffScope',
       projectPath: '/p',

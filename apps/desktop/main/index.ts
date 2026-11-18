@@ -1532,6 +1532,12 @@ function requestPathTrace(query: string, section?: string): Promise<PathTraceRes
   if (!graphService || isGraphServiceShuttingDown) {
     return Promise.resolve({ status: 'error', message: 'Graph Service is not running.' });
   }
+  // W-068: the trace names the project the window has open, so the Graph
+  // Service can refuse it if a different one is active by then.
+  const projectPath = currentProjectPath;
+  if (projectPath === null) {
+    return Promise.resolve({ status: 'error', message: 'No project is open.' });
+  }
   const service = graphService;
 
   const myToken = ++pathTraceRequestToken;
@@ -1551,7 +1557,7 @@ function requestPathTrace(query: string, section?: string): Promise<PathTraceRes
 
   try {
     // P4-4 phase 2a: `section` only when given (section-operations.ts).
-    service.postMessage(buildPathTraceRequest(query, myToken, section));
+    service.postMessage(buildPathTraceRequest(projectPath, query, myToken, section));
   } catch (error) {
     // A synchronous throw here would otherwise leave pendingPathTraceResolve
     // set with nothing left to ever call it, leaking the request forever —

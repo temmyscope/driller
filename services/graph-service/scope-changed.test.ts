@@ -315,7 +315,7 @@ describe('graphService:scopeChanged through index.ts', () => {
       depths: { w: 0, a: 1, d: 1 },
     };
     const from = posted.length;
-    send({ type: 'graphService:pathTrace', query: 'w', requestId: 4242 });
+    send({ type: 'graphService:pathTrace', projectPath: PROJECT, query: 'w', requestId: 4242 });
     const reply = await waitFor(
       () => posted.slice(from).find((message) => message.type === 'graphService:pathTraceResult' && message.requestId === 4242),
       'a pathTraceResult',
@@ -327,7 +327,7 @@ describe('graphService:scopeChanged through index.ts', () => {
     // The agent surface: capture the handler `registerTracePathTool` really
     // registers and invoke it (no listener is bound).
     const { registerTracePathTool } = await import('./mcp-server');
-    let handler: ((args: { query: string }) => Promise<{ content: { type: string; text: string }[] }>) | undefined;
+    let handler: ((args: { projectPath: string; query: string }) => Promise<{ content: { type: string; text: string }[] }>) | undefined;
     let description = '';
     registerTracePathTool({
       registerTool: (name: string, config: { description?: string }, cb: typeof handler) => {
@@ -337,7 +337,7 @@ describe('graphService:scopeChanged through index.ts', () => {
       },
     } as unknown as Parameters<typeof registerTracePathTool>[0]);
     assert.ok(handler);
-    const toolResult = await handler({ query: 'w' });
+    const toolResult = await handler({ projectPath: PROJECT, query: 'w' });
     assert.deepEqual(JSON.parse(toolResult.content[0]!.text), expected);
     assert.match(description, /call tree/);
     assert.match(description, /not a single path/);
@@ -630,7 +630,7 @@ describe('graphService:scopeChanged through index.ts', () => {
 
     // Path Trace is CALLS-only: a type name resolves to no entry.
     const from = posted.length;
-    send({ type: 'graphService:pathTrace', query: 'Unused', requestId: 5151 });
+    send({ type: 'graphService:pathTrace', projectPath: PROJECT, query: 'Unused', requestId: 5151 });
     const reply = await waitFor(
       () => posted.slice(from).find((message) => message.type === 'graphService:pathTraceResult' && message.requestId === 5151),
       'a pathTraceResult',
@@ -764,7 +764,7 @@ describe('graphService:scopeChanged through index.ts', () => {
       const { deriveLiveNode } = await import('./live-node');
       // P4-4 phase 2b: bumped again for the optional `section`; P4-7c: and
       // again for `list_entry_candidates`; P4-7g/P4-7h: pins, then relations.
-      assert.equal(MCP_SERVER_VERSION, '1.12.0');
+      assert.equal(MCP_SERVER_VERSION, '1.13.0');
       let handler: ((args: { nodeId: string }) => Promise<{ content: { text: string }[] }>) | undefined;
       let description = '';
       registerLookupNodeTool(
