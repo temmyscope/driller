@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**113 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository.
+**112 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository.
 
 ## How this is prioritized
 
@@ -76,7 +76,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-019** | An edge whose two ends fall in two different still-collapsed clusters is dropped from the rendered view with no cluster-to-cluster aggregate line, so structural information disappears with nothing saying it did. The synthetic cluster edges that would carry it are built in PR Review only. *(was 1-3p2b)* | P2 · 1·1·2 | M | `apps/desktop/renderer/src/CodeMap.tsx:2717` |
 | **W-023** | The only overview driller offers cannot be read at fit: fitting 34 community cards shrinks every label past readability, and at a readable zoom roughly a quarter of the cards are off screen. *(was G2-4)* | P2 · 1·1·2 | M | `apps/desktop/renderer/src/communityLayout.ts` |
 | **W-025** | Half the edge-crossing win is unrealized and the stable version cannot get it back: measured seating 69 crossings, the shipped partition-only seating 222, none 425. Shaping the nominal grid like the real packer was tried 2026-10-25 and made it worse (260). Needs a different idea, not a better proxy. *(was G2-3)* | P2 · 1·1·2 | L | `apps/desktop/renderer/src/communityLayout.ts` (`relaxBlockSlots`) |
 | **W-026** | No viewport placement for the reverse switch (All Nodes → Grouped), so that direction keeps whatever viewport All Nodes left. Reasoned from the code, not seen. *(was G-P3-3r)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/CodeMap.tsx:7752` (`pendingAllNodesOpenRef` places only the forward switch) |
@@ -290,7 +289,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 0 | — |
 | **P1** | 0 | — |
-| **P2** | 4 | `W-019`, `W-023`, `W-025`, `W-152` |
+| **P2** | 3 | `W-023`, `W-025`, `W-152` |
 | **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-117`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 20 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-169` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-165`, `W-166`, `W-168` |

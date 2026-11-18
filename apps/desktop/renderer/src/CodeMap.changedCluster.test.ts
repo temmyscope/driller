@@ -1,8 +1,10 @@
 /**
- * P3-11: unit tests for the PR Review changed-source highlight surviving LOD
- * clustering — `isChangedSource`, `changedMemberCount`, `changedClusterEdges`,
- * `highlightEdge`, `assembleRenderedEdges`, `edgeNodeEndpoints`,
- * `edgeClickTarget`, `clusterAriaLabel` and `CodeMapClusterCard`.
+ * P3-11: unit tests for edges surviving LOD clustering — `changedMemberCount`,
+ * `clusterEdges`, `highlightEdge`, `assembleRenderedEdges`,
+ * `edgeNodeEndpoints`, `edgeClickTarget`, `clusterAriaLabel` and
+ * `CodeMapClusterCard`. W-019 (2026-11-18): every edge with a collapsed end is
+ * drawn as one line per rendered pair, not only a changed Node's in PR Review;
+ * the changed-source accent comes from the real edges it stands for.
  *
  * Run by `npm test` through `scripts/ts-test-loader.mjs`, which is what lets a
  * `.ts` test import from a `.tsx` module.
@@ -14,11 +16,11 @@ import type { Edge as FlowEdge } from '@xyflow/react';
 
 import type { Cluster } from '../map/lod';
 import {
-  CHANGED_CLUSTER_EDGE,
+  CLUSTER_EDGE,
   CodeMapClusterCard,
   MIXED_EDGE_LABEL,
   assembleRenderedEdges,
-  changedClusterEdges,
+  clusterEdges,
   changedMemberCount,
   clusterAriaLabel,
   reachedMemberCount,
@@ -26,11 +28,9 @@ import {
   edgeNodeEndpoints,
   edgeNodePairs,
   highlightEdge,
-  isChangedSource,
   pathTraceHighlight,
 } from './CodeMap';
 
-const NO_CLUSTERS: ReadonlyMap<string, readonly string[]> = new Map();
 const NO_PATH = pathTraceHighlight({ status: 'idle' }, []);
 const CHANGED = 'code-map__edge--changed-source';
 const PATH = 'code-map__edge--path-highlight';
@@ -49,34 +49,6 @@ function classesOf(e: FlowEdge): string[] {
   return (e.className ?? '').split(' ').filter(Boolean);
 }
 
-describe('isChangedSource', () => {
-  it('is true for a directly rendered changed Node', () => {
-    assert.equal(isChangedSource('a', new Set(['a']), NO_CLUSTERS), true);
-  });
-
-  it('is true for a cluster with a changed member', () => {
-    const clusters = new Map([['cluster:0:0', ['x', 'a', 'y']]]);
-    assert.equal(isChangedSource('cluster:0:0', new Set(['a']), clusters), true);
-  });
-
-  it('is false for a cluster with no changed member', () => {
-    const clusters = new Map([['cluster:0:0', ['x', 'y']]]);
-    assert.equal(isChangedSource('cluster:0:0', new Set(['a']), clusters), false);
-  });
-
-  it('is false for an unchanged Node, and for an unknown id', () => {
-    const clusters = new Map([['cluster:0:0', ['a']]]);
-    assert.equal(isChangedSource('b', new Set(['a']), clusters), false);
-    assert.equal(isChangedSource('cluster:9:9', new Set(['a']), clusters), false);
-  });
-
-  it('is false for everything outside PR Review (empty changed set)', () => {
-    const clusters = new Map([['cluster:0:0', ['a']]]);
-    assert.equal(isChangedSource('a', new Set(), clusters), false);
-    assert.equal(isChangedSource('cluster:0:0', new Set(), clusters), false);
-  });
-});
-
 describe('changedMemberCount', () => {
   it('counts only changed members', () => {
     assert.equal(changedMemberCount(['a', 'b', 'c'], new Set(['a', 'c', 'z'])), 2);
@@ -85,7 +57,7 @@ describe('changedMemberCount', () => {
   });
 });
 
-describe('changedClusterEdges', () => {
+describe('clusterEdges', () => {
   // cluster:A holds a, b; cluster:B holds c, d; v and w render as cards.
   const memberToCluster = new Map([
     ['a', 'cluster:A'],
@@ -96,7 +68,7 @@ describe('changedClusterEdges', () => {
   const visible = new Set(['v', 'w']);
 
   it('re-anchors a clustered changed source on its cluster, target a card or a cluster', () => {
-    const out = changedClusterEdges([edge('a', 'v'), edge('a', 'c')], new Set(['a']), memberToCluster, visible);
+    const out = clusterEdges([edge('a', 'v'), edge('a', 'c')], memberToCluster, visible);
     assert.deepEqual(
       out.map((e) => [e.source, e.target]),
       [
@@ -107,11 +79,11 @@ describe('changedClusterEdges', () => {
     const [first] = out;
     assert.ok(first);
     assert.deepEqual(edgeNodeEndpoints(first), { source: 'a', target: 'v' });
-    assert.equal(first.data?.kind, CHANGED_CLUSTER_EDGE);
+    assert.equal(first.data?.kind, CLUSTER_EDGE);
   });
 
   it('re-anchors a changed card whose target is clustered', () => {
-    const out = changedClusterEdges([edge('v', 'c')], new Set(['v']), memberToCluster, visible);
+    const out = clusterEdges([edge('v', 'c')], memberToCluster, visible);
     assert.deepEqual(
       out.map((e) => [e.source, e.target]),
       [['v', 'cluster:B']],
@@ -122,7 +94,7 @@ describe('changedClusterEdges', () => {
   });
 
   it('collapses two changed members pointing at different members of one target cluster into one edge', () => {
-    const out = changedClusterEdges([edge('a', 'c'), edge('b', 'd')], new Set(['a', 'b']), memberToCluster, visible);
+    const out = clusterEdges([edge('a', 'c'), edge('b', 'd')], memberToCluster, visible);
     assert.equal(out.length, 1);
     const [only] = out;
     assert.ok(only);
@@ -136,20 +108,34 @@ describe('changedClusterEdges', () => {
     );
   });
 
-  it('skips unchanged sources, same-cluster edges, card-to-card edges and unresolvable ends', () => {
-    const out = changedClusterEdges(
-      [edge('b', 'v'), edge('a', 'b'), edge('a', 'ghost'), edge('a', 'a'), edge('v', 'w'), edge('ghost', 'c')],
-      new Set(['a', 'v', 'ghost']),
+  it('skips same-cluster edges, card-to-card edges and unresolvable ends', () => {
+    const out = clusterEdges(
+      [edge('a', 'b'), edge('a', 'ghost'), edge('a', 'a'), edge('v', 'w'), edge('ghost', 'c')],
       memberToCluster,
       visible,
     );
     assert.deepEqual(out, []);
   });
 
+  it('W-019: draws an edge between two collapsed clusters whether or not anything changed', () => {
+    const out = clusterEdges([edge('b', 'c'), edge('a', 'd')], memberToCluster, visible);
+    assert.deepEqual(
+      out.map((e) => [e.source, e.target]),
+      [['cluster:A', 'cluster:B']],
+      'one line for the pair, standing for both real edges',
+    );
+    assert.deepEqual(
+      edgeNodePairs(out[0]!).map((pair) => [pair.source, pair.target]),
+      [
+        ['b', 'c'],
+        ['a', 'd'],
+      ],
+    );
+  });
+
   it('keeps a shared kind, and labels mixed kinds "mixed" with no kind class', () => {
-    const [same] = changedClusterEdges(
+    const [same] = clusterEdges(
       [edge('a', 'v', 'IMPORTS'), edge('b', 'v', 'IMPORTS')],
-      new Set(['a', 'b']),
       memberToCluster,
       visible,
     );
@@ -157,9 +143,8 @@ describe('changedClusterEdges', () => {
     assert.equal(same.label, 'IMPORTS');
     assert.deepEqual(classesOf(same), ['code-map__edge', 'code-map__edge--imports']);
 
-    const [mixed] = changedClusterEdges(
+    const [mixed] = clusterEdges(
       [edge('a', 'v', 'CALLS'), edge('b', 'v', 'USAGE')],
-      new Set(['a', 'b']),
       memberToCluster,
       visible,
     );
@@ -169,9 +154,8 @@ describe('changedClusterEdges', () => {
   });
 
   it('gives each rendered pair a unique id', () => {
-    const out = changedClusterEdges(
+    const out = clusterEdges(
       [edge('a', 'v'), edge('a', 'w'), edge('a', 'c'), edge('v', 'd')],
-      new Set(['a', 'v']),
       memberToCluster,
       visible,
     );
@@ -179,24 +163,37 @@ describe('changedClusterEdges', () => {
     assert.equal(new Set(out.map((e) => e.id)).size, 4);
   });
 
-  it('is empty outside PR Review', () => {
-    assert.deepEqual(changedClusterEdges([edge('a', 'v')], new Set(), memberToCluster, visible), []);
+  it('draws nothing when nothing is clustered', () => {
+    assert.deepEqual(clusterEdges([edge('a', 'v')], new Map(), visible), []);
   });
 });
 
 describe('highlightEdge', () => {
   it('accents an edge leaving a directly rendered changed Node, as before', () => {
-    const out = highlightEdge(edge('a', 'b'), NO_PATH, new Set(['a']), NO_CLUSTERS);
+    const out = highlightEdge(edge('a', 'b'), NO_PATH, new Set(['a']));
     assert.ok(classesOf(out).includes(CHANGED));
   });
 
   it('leaves an edge from an unchanged source untouched', () => {
     const input = edge('b', 'a');
-    assert.equal(highlightEdge(input, NO_PATH, new Set(['a']), NO_CLUSTERS), input);
+    assert.equal(highlightEdge(input, NO_PATH, new Set(['a'])), input);
   });
 
-  const memberToCluster = new Map([['a', 'cluster:A']]);
-  const clusters = new Map([['cluster:A', ['a', 'x']]]);
+  const memberToCluster = new Map([
+    ['a', 'cluster:A'],
+    ['x', 'cluster:A'],
+  ]);
+
+  it('W-019: accents a cluster edge only when one of the edges it stands for leaves a changed Node', () => {
+    const [fromChanged] = clusterEdges([edge('a', 'v'), edge('x', 'v')], memberToCluster, new Set(['v']));
+    assert.ok(fromChanged);
+    assert.ok(classesOf(highlightEdge(fromChanged, NO_PATH, new Set(['a']))).includes(CHANGED));
+
+    // `a` changed, but this line stands only for `x`'s edge: no accent.
+    const [fromUnchanged] = clusterEdges([edge('x', 'v')], memberToCluster, new Set(['v']));
+    assert.ok(fromUnchanged);
+    assert.ok(!classesOf(highlightEdge(fromUnchanged, NO_PATH, new Set(['a']))).includes(CHANGED));
+  });
 
   it('lets the path highlight win on a synthetic edge on a found path (real endpoints, CALLS only)', () => {
     const found = pathTraceHighlight({
@@ -205,21 +202,20 @@ describe('highlightEdge', () => {
       parents: { a: null, v: 'a' },
       depths: { a: 0, v: 1 },
     }, [{ source: 'a', target: 'v' }]);
-    const [calls] = changedClusterEdges([edge('a', 'v')], new Set(['a']), memberToCluster, new Set(['v']));
+    const [calls] = clusterEdges([edge('a', 'v')], memberToCluster, new Set(['v']));
     assert.ok(calls);
-    const out = highlightEdge(calls, found, new Set(['a']), clusters);
+    const out = highlightEdge(calls, found, new Set(['a']));
     assert.ok(classesOf(out).includes(PATH));
     assert.ok(!classesOf(out).includes(CHANGED));
 
     // A same-pair IMPORTS edge is not a CALLS step: it keeps the changed accent.
-    const [imports] = changedClusterEdges(
+    const [imports] = clusterEdges(
       [edge('a', 'v', 'IMPORTS')],
-      new Set(['a']),
       memberToCluster,
       new Set(['v']),
     );
     assert.ok(imports);
-    const importsOut = highlightEdge(imports, found, new Set(['a']), clusters);
+    const importsOut = highlightEdge(imports, found, new Set(['a']));
     assert.ok(classesOf(importsOut).includes(CHANGED));
     assert.ok(!classesOf(importsOut).includes(PATH));
   });
@@ -233,14 +229,13 @@ describe('highlightEdge', () => {
       edgeKeys: ['a→v'],
       neighborIds: ['v'],
     }, []);
-    const [imports] = changedClusterEdges(
+    const [imports] = clusterEdges(
       [edge('a', 'v', 'IMPORTS')],
-      new Set(['a']),
       memberToCluster,
       new Set(['v']),
     );
     assert.ok(imports);
-    const out = highlightEdge(imports, neighbors, new Set(['a']), clusters);
+    const out = highlightEdge(imports, neighbors, new Set(['a']));
     assert.ok(classesOf(out).includes(PATH));
     assert.ok(!classesOf(out).includes(CHANGED));
   });
@@ -262,7 +257,7 @@ describe('assembleRenderedEdges', () => {
 
   it('gives a changed Node inside an unexpanded cluster a changed-source edge from its cluster (PR Review)', () => {
     const out = assembleRenderedEdges({ ...base, changedNodeIds: new Set(['a']) });
-    const fromCluster = out.filter((e) => e.source === 'cluster:A');
+    const fromCluster = out.filter((e) => e.source === 'cluster:A' && e.target === 'v');
     assert.equal(fromCluster.length, 1);
     const [only] = fromCluster;
     assert.ok(only);
@@ -272,19 +267,23 @@ describe('assembleRenderedEdges', () => {
     const cardEdge = out.find((e) => e.source === 'v' && e.target === 'w');
     assert.ok(cardEdge);
     assert.ok(!classesOf(cardEdge).includes(CHANGED));
-    // `b` is unchanged, so its cluster-to-cluster edge is not drawn.
-    assert.equal(
-      out.some((e) => e.target === 'cluster:B'),
-      false,
-    );
+    // W-019: `b` is unchanged, so its cluster-to-cluster edge is drawn, unaccented.
+    const toB = out.find((e) => e.target === 'cluster:B');
+    assert.ok(toB, 'the edge between the two collapsed clusters is drawn');
+    assert.ok(!classesOf(toB).includes(CHANGED));
   });
 
-  it('adds no synthetic edges outside PR Review (empty changed set)', () => {
+  it('W-019: outside PR Review, an edge with a collapsed end is still drawn, never accented', () => {
     const out = assembleRenderedEdges({ ...base, changedNodeIds: new Set() });
     assert.deepEqual(
       out.map((e) => [e.source, e.target]),
-      [['v', 'w']],
+      [
+        ['v', 'w'],
+        ['cluster:A', 'v'],
+        ['cluster:A', 'cluster:B'],
+      ],
     );
+    assert.ok(out.every((e) => !classesOf(e).includes(CHANGED)));
   });
 
   it('treats an expanded cluster’s members as cards, not as a cluster', () => {
@@ -311,9 +310,8 @@ describe('edgeClickTarget', () => {
     ['c', 'cluster:B'],
     ['d', 'cluster:B'],
   ]);
-  const [collapsed] = changedClusterEdges(
+  const [collapsed] = clusterEdges(
     [edge('a', 'c'), edge('b', 'd')],
-    new Set(['a', 'b']),
     memberToCluster,
     new Set(),
   );
@@ -336,7 +334,7 @@ describe('edgeClickTarget', () => {
     assert.equal(edgeClickTarget(edge('a', 'b'), null), 'b');
   });
 
-  it('ignores data without the changed-cluster marker', () => {
+  it('ignores data without the cluster-edge marker', () => {
     const forged: FlowEdge = { ...edge('a', 'b'), data: { nodePairs: [{ source: 'x', target: 'y' }] } };
     assert.deepEqual(edgeNodeEndpoints(forged), { source: 'a', target: 'b' });
     assert.equal(edgeClickTarget(forged, null), 'b');

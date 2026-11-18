@@ -2471,29 +2471,6 @@ function pathEdgeKey(source: string, target: string): string {
   return `${source}→${target}`;
 }
 
-/**
- * P3-11: whether an edge whose RENDERED source is `renderedSourceId` leaves a
- * changed Node. True when that id is itself a changed Node, or when it is an
- * unexpanded LOD cluster (a key of `clusterMembers`) with at least one
- * changed member. Without the cluster half, a changed Node folded into a
- * cluster loses its `code-map__edge--changed-source` accent the moment the
- * user zooms out, because the rendered source is then the cluster's id.
- *
- * Pure: `clusterMembers` holds only the clusters actually rendered as a
- * cluster card (expanded clusters render their members as cards instead).
- */
-export function isChangedSource(
-  renderedSourceId: string,
-  changedNodeIds: ReadonlySet<string>,
-  clusterMembers: ReadonlyMap<string, readonly string[]>,
-): boolean {
-  if (changedNodeIds.has(renderedSourceId)) {
-    return true;
-  }
-  const members = clusterMembers.get(renderedSourceId);
-  return members !== undefined && members.some((id) => changedNodeIds.has(id));
-}
-
 /** P3-11: how many of a cluster's members are changed Nodes. `0` outside PR Review (empty set). */
 /**
  * W-020: a collapsed cluster's members in the blast radius, beyond the
@@ -2533,7 +2510,7 @@ export function changedMemberCount(
 }
 
 /** P3-11: the marker `ClusterEdgeData.kind` carries; `edgeNodeEndpoints` trusts only data carrying it. */
-export const CHANGED_CLUSTER_EDGE = 'changed-cluster';
+export const CLUSTER_EDGE = 'cluster-edge';
 
 /** P3-11: `label` of a synthetic edge standing in for real edges of more than one kind. */
 export const MIXED_EDGE_LABEL = 'mixed';
@@ -2547,13 +2524,13 @@ export interface NodePair {
 }
 
 /**
- * P3-11: `FlowEdge.data` on a synthetic changed-cluster edge. `nodePairs` is
+ * P3-11: `FlowEdge.data` on a synthetic cluster edge. `nodePairs` is
  * every real edge collapsed into it, in input order, so a click can resolve
  * to a real Node id (a cluster id must never reach `navigateToNode`, AD-2)
  * and the path highlight can test the real endpoints.
  */
 export interface ClusterEdgeData extends Record<string, unknown> {
-  kind: typeof CHANGED_CLUSTER_EDGE;
+  kind: typeof CLUSTER_EDGE;
   nodePairs: NodePair[];
 }
 
@@ -2561,7 +2538,7 @@ function clusterEdgeData(edge: Pick<FlowEdge, 'data'>): ClusterEdgeData | undefi
   const data = edge.data;
   if (
     data !== undefined &&
-    data.kind === CHANGED_CLUSTER_EDGE &&
+    data.kind === CLUSTER_EDGE &&
     Array.isArray(data.nodePairs) &&
     data.nodePairs.length > 0
   ) {
@@ -2572,7 +2549,7 @@ function clusterEdgeData(edge: Pick<FlowEdge, 'data'>): ClusterEdgeData | undefi
 
 /**
  * P3-11: the real Node pairs an edge stands for — every collapsed pair of a
- * synthetic changed-cluster edge, or the edge's own endpoints otherwise.
+ * synthetic cluster edge, or the edge's own endpoints otherwise.
  */
 export function edgeNodePairs(edge: Pick<FlowEdge, 'source' | 'target' | 'data' | 'label'>): NodePair[] {
   const data = clusterEdgeData(edge);
@@ -2592,34 +2569,34 @@ export function edgeNodeEndpoints(edge: Pick<FlowEdge, 'source' | 'target' | 'da
 }
 
 /**
- * P3-11: the edges leaving a changed Node that have at least one end folded
- * into an unexpanded LOD cluster — a clustered changed source (target a card
- * or a cluster), or a changed card whose target is clustered. The ordinary
- * edge path drops every edge with a clustered endpoint (no rendered Node to
- * attach to), so without these a zoomed-out PR Review loses those edges.
+ * The edges with at least one end folded into an unexpanded LOD cluster,
+ * re-anchored on what is rendered: the cluster card for a clustered end, the
+ * Node card otherwise. The ordinary edge path drops every edge with a
+ * clustered end (no rendered Node to attach to); without these a zoomed-out
+ * map loses those edges with nothing saying it did.
  *
- * Deliberately narrow — only edges whose real source is changed — so Code
- * Map Mode and every other edge render exactly as before. Each edge is
- * re-anchored on its rendered endpoints, de-duplicated per rendered pair
- * (every collapsed real pair kept in `data.nodePairs`), and never drawn when
+ * P3-11 built these for a changed Node's edges in PR Review only. W-019
+ * (2026-11-18): every edge, in every mode, so two collapsed clusters that
+ * call each other are joined by a line. Each line is de-duplicated per
+ * rendered pair, with every collapsed real pair kept in `data.nodePairs`
+ * (clicks and the path highlight resolve on those), and never drawn when
  * both ends fold into the same cluster. A collapsed edge keeps its kind's
  * `label` and class when every real edge shares it, and is labelled
- * `MIXED_EDGE_LABEL` with no kind class otherwise. `memberToCluster` needs
- * entries only for the clustered ends of changed-source edges (see
- * `assembleRenderedEdges`); `visibleNodeIds` is every Node rendered as a card.
+ * `MIXED_EDGE_LABEL` with no kind class otherwise. `memberToCluster` maps
+ * each member of an unexpanded cluster to it; `visibleNodeIds` is every Node
+ * rendered as a card.
  */
-export function changedClusterEdges(
+export function clusterEdges(
   edges: readonly FlowEdge[],
-  changedNodeIds: ReadonlySet<string>,
   memberToCluster: ReadonlyMap<string, string>,
   visibleNodeIds: ReadonlySet<string>,
 ): FlowEdge[] {
-  if (changedNodeIds.size === 0 || memberToCluster.size === 0) {
+  if (memberToCluster.size === 0) {
     return [];
   }
   const groups = new Map<string, { source: string; target: string; pairs: NodePair[] }>();
   for (const edge of edges) {
-    if (!changedNodeIds.has(edge.source) || edge.source === edge.target) {
+    if (edge.source === edge.target) {
       continue;
     }
     const sourceCluster = memberToCluster.get(edge.source);
@@ -2650,14 +2627,14 @@ export function changedClusterEdges(
     const kinds = new Set(group.pairs.map((pair) => pair.kind));
     const [onlyKind] = kinds;
     const sharedKind = kinds.size === 1 ? onlyKind : undefined;
-    const data: ClusterEdgeData = { kind: CHANGED_CLUSTER_EDGE, nodePairs: group.pairs };
+    const data: ClusterEdgeData = { kind: CLUSTER_EDGE, nodePairs: group.pairs };
     out.push({
-      id: `${CHANGED_CLUSTER_EDGE}:${key}`,
+      id: `${CLUSTER_EDGE}:${key}`,
       source: group.source,
       target: group.target,
       label: sharedKind ?? MIXED_EDGE_LABEL,
-      // The changed-source accent is threaded on by `highlightEdge`, through
-      // `isChangedSource`, like every other edge.
+      // The changed-source accent is threaded on by `highlightEdge`, from the
+      // real edges in `data.nodePairs`, like every other edge.
       className:
         sharedKind !== undefined ? `code-map__edge code-map__edge--${sharedKind.toLowerCase()}` : 'code-map__edge',
       data,
@@ -2686,22 +2663,23 @@ export function changedClusterEdges(
  * from the traced route's trace-cyan stroke (that token's own note: "Path
  * Trace routes use path-trace-route instead"), so the two never share an
  * edge. `changedNodeIds` is empty outside PR Review Mode, so this is a no-op
- * everywhere else. P3-11: `isChangedSource` also counts a rendered cluster
- * source with a changed member.
+ * everywhere else. W-019: tested on the real edges a line stands for
+ * (`edgeNodePairs`), so a cluster edge is accented only when one of them
+ * leaves a changed Node — never because its cluster merely holds one.
  */
 export function highlightEdge(
   edge: FlowEdge,
   pathHighlight: PathHighlight,
   changedNodeIds: ReadonlySet<string>,
-  clusterMembers: ReadonlyMap<string, readonly string[]>,
 ): FlowEdge {
-  const onPath = edgeNodePairs(edge).some((pair) =>
+  const pairs = edgeNodePairs(edge);
+  const onPath = pairs.some((pair) =>
     isPathHighlightEdge(pathHighlight, { source: pair.source, target: pair.target, label: pair.kind }),
   );
   if (onPath) {
     return { ...edge, className: `${edge.className ?? ''} code-map__edge--path-highlight`.trim() };
   }
-  if (isChangedSource(edge.source, changedNodeIds, clusterMembers)) {
+  if (changedNodeIds.size > 0 && pairs.some((pair) => changedNodeIds.has(pair.source))) {
     return { ...edge, className: `${edge.className ?? ''} code-map__edge--changed-source`.trim() };
   }
   return edge;
@@ -2719,16 +2697,15 @@ export interface AssembleRenderedEdgesParams {
 }
 
 /**
- * The rendered edge list for the canvas. An edge whose endpoint is folded
- * into an (unexpanded) cluster has no rendered Node to attach to, so it is
- * filtered out rather than left for `@xyflow/react` to warn about (thousands
- * of warnings at 10,000-Node scale) — except, P3-11, an edge leaving a
- * changed Node, which `changedClusterEdges` re-anchors on its cluster(s).
+ * The rendered edge list for the canvas: every edge between two cards, plus
+ * — P3-11, W-019 — every edge with a collapsed end, re-anchored on its
+ * cluster(s) by `clusterEdges` rather than dropped (and rather than left for
+ * `@xyflow/react` to warn about: thousands of warnings at 10,000-Node scale).
  * Every edge then goes through `highlightEdge`.
  *
- * 10,000-Node budget: nothing cluster-related is built unless some changed
- * Node's edge has a clustered end, and `memberToCluster` only ever holds
- * those ends (never every clustered Node).
+ * 10,000-Node budget: one pass over the edges, and a member → cluster map
+ * built only when some cluster is collapsed — O(Nodes + edges) per LOD
+ * change, the same order as the card-edge filter it sits beside.
  */
 export function assembleRenderedEdges({
   flowEdges,
@@ -2739,40 +2716,17 @@ export function assembleRenderedEdges({
   pathHighlight,
 }: AssembleRenderedEdgesParams): FlowEdge[] {
   const cardEdges = flowEdges.filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target));
-  const clusterMembers = new Map<string, readonly string[]>();
-  let synthetic: FlowEdge[] = [];
-  if (changedNodeIds.size > 0) {
-    // The clustered ends of changed-source edges — checked `has(source)`
-    // first, so an unchanged edge costs one Set lookup.
-    const clusteredEnds = new Set<string>();
-    for (const edge of flowEdges) {
-      if (!changedNodeIds.has(edge.source)) {
-        continue;
-      }
-      if (!visibleNodeIds.has(edge.source)) {
-        clusteredEnds.add(edge.source);
-      }
-      if (!visibleNodeIds.has(edge.target)) {
-        clusteredEnds.add(edge.target);
-      }
+  const memberToCluster = new Map<string, string>();
+  for (const cluster of clusters) {
+    if (expandedClusterIds.has(cluster.id)) {
+      continue;
     }
-    if (clusteredEnds.size > 0) {
-      const memberToCluster = new Map<string, string>();
-      for (const cluster of clusters) {
-        if (expandedClusterIds.has(cluster.id)) {
-          continue;
-        }
-        clusterMembers.set(cluster.id, cluster.nodeIds);
-        for (const nodeId of cluster.nodeIds) {
-          if (clusteredEnds.has(nodeId)) {
-            memberToCluster.set(nodeId, cluster.id);
-          }
-        }
-      }
-      synthetic = changedClusterEdges(flowEdges, changedNodeIds, memberToCluster, visibleNodeIds);
+    for (const nodeId of cluster.nodeIds) {
+      memberToCluster.set(nodeId, cluster.id);
     }
   }
-  return cardEdges.concat(synthetic).map((edge) => highlightEdge(edge, pathHighlight, changedNodeIds, clusterMembers));
+  const synthetic = clusterEdges(flowEdges, memberToCluster, visibleNodeIds);
+  return cardEdges.concat(synthetic).map((edge) => highlightEdge(edge, pathHighlight, changedNodeIds));
 }
 
 /**
