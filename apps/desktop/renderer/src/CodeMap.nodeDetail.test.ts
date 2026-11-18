@@ -431,6 +431,44 @@ describe('NodeDetailBody: Risk Overlay', () => {
   });
 });
 
+describe('NodeDetailBody: Risk Overlay shows the full picture the card abbreviates (W-062)', () => {
+  const finding = (severity: 'blocker' | 'major' | 'minor' | 'info', text: string): RiskSignal => ({
+    ...FINDING,
+    severity,
+    finding: text,
+  });
+  const FIVE_FINDINGS = [
+    finding('minor', 'unused import'),
+    finding('blocker', 'charges twice on retry'),
+    finding('info', 'consider a named constant'),
+    finding('major', 'possible null on retry path'),
+    finding('minor', 'log line leaks the card number'),
+  ];
+
+  it('lists every PR-bot finding, most severe first, with no "+N more" dead end', () => {
+    const risk = section(
+      renderBody({ node: makeNode({ riskSignals: FIVE_FINDINGS }) }),
+      NODE_DETAIL_SECTION_HEADING_IDS.riskOverlay,
+    );
+    const rows = risk.filter((element) => element.props.className === 'code-map__ingested-finding');
+    assert.deepEqual(
+      rows.map((row) => textOf(byClass(renderTree(row.props.children), 'code-map__ingested-finding-text'))),
+      ['charges twice on retry', 'possible null on retry path', 'unused import', 'log line leaks the card number', 'consider a named constant'],
+    );
+    assert.equal(byClass(risk, 'code-map__ingested-findings-more'), undefined);
+  });
+
+  it('names each measured signal in visible text, not only in its accessible name', () => {
+    const risk = section(
+      renderBody({ node: makeNode({ riskSignals: [BLAST, COMPLEXITY] }) }),
+      NODE_DETAIL_SECTION_HEADING_IDS.riskOverlay,
+    );
+    const visible = textOf(risk.find((element) => element.props.className === 'code-map__node-detail-signals'));
+    assert.match(visible, /Blast radius: 14 Nodes within \d+ hops? \(callers and callees\)/);
+    assert.match(visible, /Complexity: 31 \(severe\)/);
+  });
+});
+
 describe('NodeDetailBody: Staleness', () => {
   it('shows the stale line when the summary is stale', () => {
     const status = stalenessStatus(renderBody({ node: makeNode({ stale: true }) }));

@@ -18,6 +18,7 @@ import type {
   DeterministicRiskSeverity,
   DeterministicRiskSignal,
   DeterministicRiskSignalType,
+  RiskSignal,
 } from '@driller/ipc-contracts';
 import { BLAST_RADIUS_DEFAULT_HOPS } from '@driller/ipc-contracts';
 
@@ -176,4 +177,26 @@ describe('Health Audit row chip severity', () => {
       assertModerateChip(tree, moderate, 'code-map__health-row-signal');
     });
   }
+});
+
+describe('the canvas card keeps its findings compact (W-062)', () => {
+  it('shows the three most severe PR-bot findings and how many more there are', () => {
+    const findings: RiskSignal[] = (['minor', 'blocker', 'info', 'major', 'minor'] as const).map((severity, index) => ({
+      family: 'ingested',
+      severity,
+      sourceTool: 'CodeRabbit',
+      finding: `finding ${index}`,
+      location: { file: 'billing/pay.ts', startLine: 1, endLine: 9 },
+    }));
+    const tree = elementsOf(
+      NodeRiskSignalSections({
+        signals: findings,
+        toggles: { showDeterministicSignals: true, showLlmJudgment: true, showIngestedFindings: true },
+      }),
+    );
+    const rows = tree.filter((element) => element.props.className === 'code-map__ingested-finding');
+    assert.equal(rows.length, 3);
+    const more = tree.find((element) => element.props.className === 'code-map__ingested-findings-more');
+    assert.equal(textOf(more?.props.children), '+2 more');
+  });
 });

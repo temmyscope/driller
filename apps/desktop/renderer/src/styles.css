@@ -1584,6 +1584,16 @@ code,
   white-space: nowrap;
 }
 
+/* W-062: Node detail's chips name their signal in visible text, which can
+   run long ("Blast radius: 14 Nodes within 2 hops (callers and callees)"),
+   so they wrap inside the panel; the pill radius would distort a wrapped
+   chip, so it squares off. */
+.code-map__signal-chip--labelled {
+  white-space: normal;
+  border-radius: 4px;
+  text-align: left;
+}
+
 /* P1-1: DESIGN.md `badge-risk-severe` — `{colors.risk-red}` fill, dark ink
    `--risk-red-ink` (5.25:1, AA). Never colour alone: the chip also carries a
    `!` glyph and "(severe)" in its `aria-label`/`title`. */

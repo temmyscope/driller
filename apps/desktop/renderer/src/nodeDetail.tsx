@@ -1543,7 +1543,7 @@ export function NodeDetailBody({
         </h3>
         {signalsVisible ? (
           <div className="code-map__node-detail-signals">
-            <NodeRiskSignalSections signals={node.riskSignals} toggles={toggles} />
+            <NodeRiskSignalSections signals={node.riskSignals} toggles={toggles} density="detail" />
           </div>
         ) : (
           <p className="code-map__node-detail-empty">

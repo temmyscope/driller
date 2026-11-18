@@ -275,14 +275,24 @@ export function hasVisibleRiskSignals(signals: RiskSignal[], toggles: RiskSignal
 export function NodeRiskSignalSections({
   signals,
   toggles,
+  density = 'card',
 }: {
   signals: RiskSignal[];
   toggles: RiskSignalFamilyToggles;
+  /**
+   * W-062: `'card'` (the default) is the canvas card's compact form: chips
+   * show glyph and number with the name in `aria-label`, and findings stop
+   * at `MAX_RENDERED_INGESTED_FINDINGS` with a "+N more" line. `'detail'` is
+   * Node detail, the one surface meant to show everything: each chip names
+   * its signal in visible text, and every finding is listed.
+   */
+  density?: 'card' | 'detail';
 }) {
+  const detail = density === 'detail';
   const deterministicSignals = selectDeterministicSignals(signals);
   const llmJudgmentSignal = selectLlmJudgmentSignal(signals);
   const ingestedSignals = selectIngestedSignals(signals);
-  const visibleIngestedSignals = ingestedSignals.slice(0, MAX_RENDERED_INGESTED_FINDINGS);
+  const visibleIngestedSignals = detail ? ingestedSignals : ingestedSignals.slice(0, MAX_RENDERED_INGESTED_FINDINGS);
   const hiddenIngestedSignalCount = ingestedSignals.length - visibleIngestedSignals.length;
 
   if (!hasVisibleRiskSignals(signals, toggles)) {
@@ -310,6 +320,24 @@ export function NodeRiskSignalSections({
           {deterministicSignals.map((signal) => {
             const label = formatDeterministicSignalLabel(signal);
             const icon = DETERMINISTIC_SIGNAL_ICONS[signal.type] ?? '?';
+            if (detail) {
+              // W-062: the name is visible text here, so it is also the
+              // accessible name; no `role="img"` standing in for it.
+              return (
+                <span
+                  key={signal.type}
+                  className={
+                    signal.severity === 'severe'
+                      ? 'code-map__signal-chip code-map__signal-chip--labelled code-map__signal-chip--severe'
+                      : 'code-map__signal-chip code-map__signal-chip--labelled'
+                  }
+                >
+                  {signal.severity === 'severe' && <span aria-hidden="true">{SEVERE_SIGNAL_GLYPH}</span>}
+                  <span aria-hidden="true">{icon}</span>
+                  {label}
+                </span>
+              );
+            }
             return (
               <span
                 key={signal.type}
