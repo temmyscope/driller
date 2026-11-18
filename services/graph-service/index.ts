@@ -247,12 +247,9 @@ import {
 
 // Stays comfortably under main's 2s forced-kill fallback for the Graph
 // Service subprocess (apps/desktop/main/index.ts's teardownGraphService) —
-// this is a best-effort grace period for a fast-settling in-flight index
-// attempt, not a way to wait out a genuinely long-running one. A call still
-// running past this window (well inside its own ~4min timeout in
-// mcp-client.ts) is left to die with the process; that inherent limitation
-// (MCP calls aren't cancelable, and the 2s fallback belongs to Story 1.1)
-// isn't solved further here.
+// the time an in-flight index gets to stop. W-028: shutdown cancels it first
+// (`activeIndexAbort`), which closes the client and ends the backend process
+// it spawned, so this is the time that takes, not a wait for the index.
 const SHUTDOWN_GRACE_MS = 1500;
 
 // The project path this Graph Service is currently (or most recently)
@@ -262,6 +259,9 @@ const SHUTDOWN_GRACE_MS = 1500;
 // the spawned backend subprocess).
 let activeIndexPath: string | null = null;
 let activeIndexRequest: Promise<void> | null = null;
+// W-028: cancels the index in flight — aborted when another project's index
+// takes its place or its project is closed (see `handleIndexRequest`).
+let activeIndexAbort: AbortController | null = null;
 // Bug fix (2026-09-23): `activeIndexPath` alone means "the last project an
 // index was *requested* for," not "an index is *currently running* for
 // this project" — it's set once at the top of `handleIndexRequest` and,
@@ -1821,6 +1821,10 @@ function handleProjectClosedRequest(projectPath: string): void {
     return;
   }
   supersedeGeneration();
+  // W-028: an index still running for the closed project is cancelled.
+  if (projectPath === activeIndexPath && activeIndexInFlight) {
+    activeIndexAbort?.abort();
+  }
 }
 
 function isIndexRequest(data: unknown): data is GraphServiceIndexRequest {
@@ -1921,6 +1925,8 @@ function shutdown(stopCbm: boolean): void {
 }
 
 async function finishShutdown(stopCbm: boolean): Promise<void> {
+  // W-028: stop the index rather than wait it out.
+  activeIndexAbort?.abort();
   if (activeIndexRequest) {
     // Best-effort only — see SHUTDOWN_GRACE_MS's doc comment.
     await Promise.race([
@@ -1971,12 +1977,15 @@ async function handleIndexRequest(
   entryPins: readonly string[] = [],
 ): Promise<void> {
   activeIndexPath = projectPath;
+  const abort = new AbortController();
+  activeIndexAbort = abort;
   // P4-7g: this request carries the project's pins as main read them just
   // now; a later `graphService:setEntryPins` for it replaces them.
   activeEntryPins = { projectPath, pinnedIds: [...entryPins] };
-  // P2-1: this request carries the scope main read just now, so any override
-  // saved during an earlier attempt is already reflected in it.
-  pendingScopeOverride = undefined;
+  // P2-1: any override saved before this request arrived is already in the
+  // scope it carries, so the dispatcher dropped it on arrival. W-028: one
+  // recorded since — while the index this one replaces was stopping — is
+  // newer than that scope, and is kept.
   // Bug fix (2026-09-23): see `activeIndexInFlight`'s own declaration
   // comment — this is the half of the re-entrancy guard that actually means
   // "still running," reset unconditionally in the `finally` below.
@@ -2066,7 +2075,7 @@ async function handleIndexRequest(
     // runs leaves `indexedHead` at the older commit and the next check
     // re-indexes. Never throws (`undefined` on any failure).
     const headAtStart = await readHeadCommit(projectPath);
-    const { nodes, edges, coverage, project, attached } = await indexRepository(projectPath);
+    const { nodes, edges, coverage, project, attached } = await indexRepository(projectPath, undefined, { signal: abort.signal });
     if (activeIndexPath !== projectPath) {
       // A request for a different project superseded this one while it was
       // in flight — this result is stale, discard rather than apply.
@@ -2121,7 +2130,9 @@ async function handleIndexRequest(
       ...(attached ? { sharedBackend: true as const } : {}),
     });
   } catch (error) {
-    if (activeIndexPath !== projectPath) {
+    // W-028: cancelled — another project took its place, or it was closed.
+    // Nobody is waiting on this project, so no error is shown.
+    if (abort.signal.aborted || activeIndexPath !== projectPath) {
       return;
     }
     // P2-1: a scope saved while this failed index ran has nothing to apply
@@ -2148,6 +2159,9 @@ async function handleIndexRequest(
     // path genuinely stopped running, so the flag must clear regardless of
     // whether its result was applied.
     activeIndexInFlight = false;
+    if (activeIndexAbort === abort) {
+      activeIndexAbort = null;
+    }
   }
 }
 
@@ -4184,15 +4198,32 @@ process.parentPort?.on('message', (event) => {
     }
     // Fire-and-forget from the message handler's perspective: progress is
     // reported asynchronously via postStatus, not this handler's return.
-    activeIndexRequest = handleIndexRequest(
-      event.data.path,
-      {
-        activeBackend: event.data.activeBackend,
-        cloudApiKey: event.data.cloudApiKey,
-      },
-      event.data.includedPaths ?? [],
-      sanitizeEntryPins((event.data as { entryPins?: unknown }).entryPins),
-    );
+    const request = event.data;
+    const start = (): Promise<void> =>
+      handleIndexRequest(
+        request.path,
+        {
+          activeBackend: request.activeBackend,
+          cloudApiKey: request.cloudApiKey,
+        },
+        request.includedPaths ?? [],
+        sanitizeEntryPins((request as { entryPins?: unknown }).entryPins),
+      );
+    // P2-1: this request carries the scope main read just now, so an override
+    // saved before it arrived is already reflected in it.
+    pendingScopeOverride = undefined;
+    if (activeIndexInFlight && activeIndexRequest !== null) {
+      // W-028: another project's index is running. Cancel it and start this
+      // one only once it has stopped: two backend calls at once would collide
+      // on the backend's single-instance lock. The path is taken now, so a
+      // scope saved for this project while the old one stops is recorded for
+      // it (`applyScopeChanged`) and kept (`handleIndexRequest`).
+      activeIndexAbort?.abort();
+      activeIndexPath = request.path;
+      activeIndexRequest = activeIndexRequest.catch(() => undefined).then(start);
+    } else {
+      activeIndexRequest = start();
+    }
     return;
   }
   if (!isShuttingDown && isProjectClosedRequest(event.data)) {

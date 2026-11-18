@@ -397,6 +397,9 @@ export async function indexRepository(
   options: IndexRepositoryOptions = {},
 ): Promise<IndexRepositoryResult> {
   const attempt = async (backend: BackendCommand): Promise<IndexRepositoryResult> => {
+    if (options.signal?.aborted) {
+      throw new BackendCallError(new Error(INDEX_CANCELLED_MESSAGE), undefined);
+    }
     // FIX-6: stderr is piped (not inherited) so a failure can quote the
     // backend's own explanation — CBM's start-up refusals go only there. Each
     // chunk is still echoed to this process's stderr, as before.
@@ -405,10 +408,11 @@ export async function indexRepository(
     const client = new Client(CLIENT_INFO);
     const connectTimeoutMs = options.connectTimeoutMs ?? BACKEND_CONNECT_TIMEOUT_MS;
     try {
-      return await withTimeout(
-        runIndex(client, transport, repoPath, connectTimeoutMs, timeoutMs),
-        timeoutMs,
-        `index_repository (${repoPath})`,
+      // W-028: a cancel settles this at once; the `finally` below then closes
+      // the client, which ends the backend process it spawned.
+      return await unlessCancelled(
+        withTimeout(runIndex(client, transport, repoPath, connectTimeoutMs, timeoutMs), timeoutMs, `index_repository (${repoPath})`),
+        options.signal,
       );
     } catch (error) {
       throw new BackendCallError(withBackendExplanation(error, stderr.lastLine()), stderr.lastLine());
@@ -428,6 +432,10 @@ export async function indexRepository(
     return usingAttached ? { ...result, attached: true } : result;
   } catch (error) {
     const failure = error as BackendCallError;
+    if (options.signal?.aborted) {
+      // W-028: cancelled — never a reason to attach to another daemon.
+      throw new Error(INDEX_CANCELLED_MESSAGE);
+    }
     if (usingAttached) {
       // The daemon driller attached to is gone or broken: let it go, so the
       // next call starts driller's own backend again.
@@ -1576,6 +1584,32 @@ export interface IndexRepositoryOptions {
   findDaemon?: () => Promise<BackendCommand | undefined>;
   /** The handshake bound; `BACKEND_CONNECT_TIMEOUT_MS` when omitted. */
   connectTimeoutMs?: number;
+  /**
+   * W-028: aborting cancels the index — the call rejects at once with
+   * `INDEX_CANCELLED_MESSAGE`, and closing the client ends the backend
+   * process this call started. Already aborted, no backend is started.
+   */
+  signal?: AbortSignal;
+}
+
+/** W-028: what a cancelled `indexRepository` rejects with. */
+export const INDEX_CANCELLED_MESSAGE = 'Indexing was cancelled.';
+
+/** `promise`, or a rejection with `INDEX_CANCELLED_MESSAGE` as soon as `signal` aborts. */
+function unlessCancelled<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) {
+    return promise;
+  }
+  let onAbort = (): void => {};
+  const cancelled = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new Error(INDEX_CANCELLED_MESSAGE));
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+  return Promise.race([promise, cancelled]).finally(() => signal.removeEventListener('abort', onAbort));
 }
 
 /**

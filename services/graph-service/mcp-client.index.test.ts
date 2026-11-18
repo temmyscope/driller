@@ -68,10 +68,19 @@ async function settlesWithin<T>(promise: Promise<T>, ms: number): Promise<Promis
   }
 }
 
+/** What `withStderrCaptured` has captured so far, while it runs. */
+let captured = '';
+
+/** The pid `STALLS_SAYING_PID` reported, once it has. */
+const capturedPid = (): number | undefined => {
+  const match = /indexing pid=(\d+)/.exec(captured);
+  return match ? Number(match[1]) : undefined;
+};
+
 /** Runs `run` with this process's stderr captured (the stubs' echoed output). */
 async function withStderrCaptured<T>(run: () => Promise<T>): Promise<{ result: T; stderr: string }> {
   const original = process.stderr.write.bind(process.stderr);
-  let captured = '';
+  captured = '';
   process.stderr.write = ((chunk: string | Uint8Array) => {
     captured += String(chunk);
     return true;
@@ -128,6 +137,62 @@ describe('indexRepository against a stub backend (FIX-6)', () => {
     const message = (outcome.result as PromiseRejectedResult).reason.message as string;
     assert.match(message, /^index_repository \(\/repo\) timed out after 1500ms/);
     assert.match(message, /— codebase-memory-mcp said: waiting for the account daemon$/);
+  });
+});
+
+/** Answers `initialize`, then stalls on `index_repository`, saying its pid on stderr when the call arrives. */
+const STALLS_SAYING_PID = stub(`
+const rl = require('node:readline').createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: {
+      protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'stub', version: '0' } } }) + '\\n');
+  } else if (msg.method === 'tools/call') {
+    process.stderr.write('indexing pid=' + process.pid + '\\n');
+  }
+});
+setInterval(() => {}, 1000);
+`);
+
+describe('W-028: cancelling an index that is running', () => {
+  it('stops at once, says it was cancelled, and the backend it started is gone', async () => {
+    const controller = new AbortController();
+    const { result: pid } = await withStderrCaptured(async () => {
+      const call = settlesWithin(
+        indexRepository('/repo', 30_000, { backend: STALLS_SAYING_PID, connectTimeoutMs: 5_000, signal: controller.signal }),
+        10_000,
+      );
+      // The backend's stderr is echoed to ours, so its pid shows up here once
+      // index_repository has reached it.
+      let backendPid: number | undefined;
+      const deadline = Date.now() + 8_000;
+      while (backendPid === undefined && Date.now() < deadline) {
+        await new Promise((resolve) => realSetTimeout(resolve, 20));
+        backendPid = capturedPid();
+      }
+      assert.ok(backendPid !== undefined, 'the backend received index_repository');
+      const cancelledAt = Date.now();
+      controller.abort();
+      const result = await call;
+      assert.ok(Date.now() - cancelledAt < 2_000, 'it stopped at once, not when the index budget ran out');
+      assert.equal(result.status, 'rejected');
+      assert.match((result as PromiseRejectedResult).reason.message as string, /cancelled/);
+      return backendPid;
+    });
+    const deadline = Date.now() + 3_000;
+    while (isAlive(pid) && Date.now() < deadline) {
+      await new Promise((resolve) => realSetTimeout(resolve, 20));
+    }
+    assert.equal(isAlive(pid), false, 'the stub backend is gone');
+  });
+
+  it('an index cancelled before it starts never starts a backend', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const result = await settlesWithin(indexRepository('/repo', 30_000, { backend: STALLS_SAYING_PID, signal: controller.signal }), 5_000);
+    assert.equal(result.status, 'rejected');
+    assert.match((result as PromiseRejectedResult).reason.message as string, /cancelled/);
   });
 });
 

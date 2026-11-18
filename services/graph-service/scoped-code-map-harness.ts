@@ -14,7 +14,11 @@
  * can be (re-)captured on a baseline export.
  *
  * Test hooks on `globalThis`:
- *  - `__harnessIndexGate`: a promise `indexRepository` awaits first;
+ *  - `__harnessIndexGate`: a promise `indexRepository` awaits first (W-028:
+ *    an abort of the call's `signal` rejects it, as the real one does);
+ *    `__harnessIndexCalls` records each call's path and signal, and
+ *    `__harnessIndexMaxRunning` the most calls ever running at once, and
+ *    `__harnessIndexStopMs` how long a cancelled call takes to stop;
  *  - `__harnessFetchGate`: a promise `fetchCodeMap` awaits first
  *    (`__harnessFetchCount` counts calls);
  *  - `__harnessModel`: a factory for `ensureLocalModel`'s promise (never
@@ -48,9 +52,26 @@ const MCP_CLIENT_STUB = toDataUrl(`
 const FIXTURE = ${JSON.stringify(SCOPED_MAP_FIXTURE)};
 const GAPS = ${JSON.stringify(FIXTURE_GAP_PATHS)};
 export function stopCbmDaemon() {}
-export async function indexRepository() {
-  const gate = globalThis.__harnessIndexGate;
-  if (gate) await gate;
+export async function indexRepository(repoPath, _timeoutMs, options) {
+  // W-028: each call is recorded with its signal, and how many overlap.
+  const signal = options?.signal;
+  (globalThis.__harnessIndexCalls ??= []).push({ repoPath, signal });
+  globalThis.__harnessIndexRunning = (globalThis.__harnessIndexRunning ?? 0) + 1;
+  globalThis.__harnessIndexMaxRunning = Math.max(globalThis.__harnessIndexMaxRunning ?? 0, globalThis.__harnessIndexRunning);
+  try {
+    const gate = globalThis.__harnessIndexGate;
+    if (gate) {
+      await new Promise((resolve, reject) => {
+        gate.then(resolve, reject);
+        // The real client takes a moment to stop: \`__harnessIndexStopMs\`.
+        const stop = () => setTimeout(() => reject(new Error('Indexing was cancelled.')), globalThis.__harnessIndexStopMs ?? 0);
+        if (signal?.aborted) stop();
+        signal?.addEventListener('abort', stop, { once: true });
+      });
+    }
+  } finally {
+    globalThis.__harnessIndexRunning -= 1;
+  }
   return {
     nodes: FIXTURE.nodes.length,
     edges: FIXTURE.edges.length,
