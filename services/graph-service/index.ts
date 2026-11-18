@@ -3667,6 +3667,19 @@ async function startSummaryGenerationForProject(
     if (activeGenerationRunId === generationId) {
       activeGenerationRunId = null;
     }
+    // W-036: a map cached while this run went (a scope widened, say) is not
+    // the one it covered, and its kick was a no-op while this run held the
+    // slot. Picks it up now; the eligibility filter attempts only what is
+    // still pending.
+    if (generationId === activeSummaryGenerationId && activeCodeMapNodes !== undefined && activeCodeMapNodes !== nodes && activeCodeMapEdges !== undefined) {
+      void startSummaryGenerationForProject(
+        activeCodeMapNodes,
+        activeCodeMapEdges,
+        activeFoldedModules ?? [],
+        activeFoldedTypes ?? [],
+        activeRawCodeMap,
+      );
+    }
   }
 }
 
@@ -3769,6 +3782,10 @@ async function startJudgmentGenerationForProject(nodes: CodeMapNode[]): Promise<
     // `startSummaryGenerationForProject`'s own `finally`.
     if (activeJudgmentGenerationRunId === generationId) {
       activeJudgmentGenerationRunId = null;
+    }
+    // W-036: the same pick-up as `startSummaryGenerationForProject`'s.
+    if (generationId === activeSummaryGenerationId && activeCodeMapNodes !== undefined && activeCodeMapNodes !== nodes) {
+      void startJudgmentGenerationForProject(activeCodeMapNodes);
     }
   }
 }

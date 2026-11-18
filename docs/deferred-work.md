@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**124 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository.
+**123 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository.
 
 ## How this is prioritized
 
@@ -72,7 +72,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | **W-010** | A summary-progress patch applied during a refresh's in-flight window can be overwritten by the refresh's node set if the Graph Service built that response before the summary was persisted — the Node then shows pending until the next… *(was p0-3c)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/CodeMap.tsx:6093-6099` |
 | **W-011** | On the pre-load screen of a project that's still indexing, Close project and the Recent Projects buttons are visible together — a Recent open started and then followed by Close can have its late result re-open a project after the user… *(was p0-3e)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/App.tsx:444-449` |
 
-
 ### What the map hides without saying so
 
 | ID | Work | Tier · B·H·R | Effort | Where |
@@ -94,7 +93,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-036** | A widening scope save does not re-queue newly in-scope pending Nodes while a generation run for the current index is still going, because a scope change does not bump the generation and nothing restarts generation when that run ends. They fill in on the next fetch. *(was p2-1a)* | P2 · 1·1·1 | S | `services/graph-service/project-scope.ts:55` |
 | **W-038** | Health Audit's cluster ranking still ignores signal severity, so a cluster with one severe signal can rank below a cluster with several moderate ones. *(was p1-1b)* | P2 · 1·1·2 | M | `apps/desktop/renderer/src/healthAudit.tsx:11-17,50-54` |
 | **W-039** | A Node whose generation genuinely fails (unreadable file, a model call that throws or returns empty) stays `'pending'` forever with no distinct error state, error counter, or manual retry — indistinguishable in the UI from a Node… *(was 1-5p2a)* | P3 · 1·1·1 | S | `packages/graph-contracts/src/index.ts:1696` |
 | **W-040** | A non-timeout error during summary generation (e.g. a native binding crash) is logged and skipped without ever calling `recordOutcome`, excluding it from the degenerate-rate calculation that drives the reactive advisory. *(was 1-5p3b)* | P3 · 0·1·1 | S | `services/graph-service/summary-generator.ts:897-902` |
@@ -307,7 +305,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | --- | --- | --- |
 | **P0** | 0 | — |
 | **P1** | 0 | — |
-| **P2** | 15 | `W-019`, `W-021`, `W-022`, `W-023`, `W-025`, `W-028`, `W-036`, `W-038`, `W-048`, `W-058`, `W-062`, `W-063`, `W-068`, `W-090`, `W-152` |
+| **P2** | 14 | `W-019`, `W-021`, `W-022`, `W-023`, `W-025`, `W-028`, `W-038`, `W-048`, `W-058`, `W-062`, `W-063`, `W-068`, `W-090`, `W-152` |
 | **P3** | 78 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-117`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-136`, `W-153`, `W-154`, `W-167` |
 | **P4** | 20 | `W-081`, `W-086`, `W-133`, `W-137`, `W-138`, `W-139`, `W-140`, `W-141`, `W-142`, `W-143`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-169` |
 | **Unscored (needs a run)** | 11 | `W-156`, `W-157`, `W-158`, `W-159`, `W-160`, `W-161`, `W-162`, `W-163`, `W-165`, `W-166`, `W-168` |
