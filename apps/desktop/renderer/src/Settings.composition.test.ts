@@ -169,3 +169,26 @@ describe('CloudKeyBlock: Store anyway', () => {
     assert.equal(store.props.disabled, true);
   });
 });
+
+describe('CloudKeyBlock: a machine that cannot store a key (W-048)', () => {
+  const unavailable = config({ keyStorageUnavailable: true });
+
+  it('says so before a key is typed, and offers no way to type or save one', () => {
+    const elements = renderKeyBlock({ config: unavailable });
+    const notice = elements.find((element) => /can't store a cloud API key on this machine/.test(textOf(element)));
+    assert.ok(notice, 'the notice explains it');
+    assert.equal(elements.find((element) => element.type === 'input')?.props.disabled, true);
+    assert.equal(buttonNamed(elements, 'Save key')?.props.disabled, true);
+  });
+
+  it('does not also warn about weaker keystore protection, which no longer applies', () => {
+    const elements = renderKeyBlock({ config: config({ keyStorageUnavailable: true, isLinuxInsecureBackend: true }) });
+    assert.equal(elements.some((element) => /weaker protection/.test(textOf(element))), false);
+  });
+
+  it('still lets a key saved earlier be removed', () => {
+    const remove = buttonNamed(renderKeyBlock({ config: config({ keyStorageUnavailable: true, hasCloudKey: true }) }), 'Remove saved key');
+    assert.ok(remove);
+    assert.equal(remove.props.disabled, false);
+  });
+});

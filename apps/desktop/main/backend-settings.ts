@@ -185,7 +185,16 @@ export function getDecryptedCloudApiKey(): string | undefined {
 
 /** Returns the current backend config for the Settings panel. */
 export function getBackendConfig(): BackendConfig {
-  return backendConfigFrom(store, isLinuxInsecureBackend());
+  return backendConfigFrom(store, isLinuxInsecureBackend(), isEncryptionAvailable());
+}
+
+/** `safeStorage.isEncryptionAvailable()`, read as false if asking throws. */
+function isEncryptionAvailable(): boolean {
+  try {
+    return safeStorage.isEncryptionAvailable();
+  } catch {
+    return false;
+  }
 }
 
 /** Sets the active summary backend (local/cloud) choice. */

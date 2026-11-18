@@ -924,6 +924,12 @@ export interface BackendConfig {
   hasCloudKey: boolean;
   /** True on Linux with no secure OS keystore (`safeStorage` reports `basic_text`). */
   isLinuxInsecureBackend: boolean;
+  /**
+   * W-048: present only when `safeStorage` cannot encrypt at all on this
+   * machine, so no key can be stored. Settings says so before a key is
+   * typed, instead of the save failing after.
+   */
+  keyStorageUnavailable?: true;
 }
 
 /**

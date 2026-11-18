@@ -60,3 +60,15 @@ describe('removeCloudKey', () => {
     assert.throws(() => removeCloudKey(store), /EACCES/);
   });
 });
+
+describe('backendConfigFrom: a machine that cannot encrypt a key (W-048)', () => {
+  it('tells Settings before any key is typed', () => {
+    const { store } = fakeStore({ activeBackend: 'cloud' });
+    assert.equal(backendConfigFrom(store, false, false).keyStorageUnavailable, true);
+  });
+
+  it('says nothing about it where encryption works', () => {
+    const { store } = fakeStore({ activeBackend: 'cloud' });
+    assert.equal('keyStorageUnavailable' in backendConfigFrom(store, false, true), false);
+  });
+});

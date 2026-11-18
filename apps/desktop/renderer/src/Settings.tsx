@@ -465,7 +465,16 @@ export function CloudKeyBlock({
 }: CloudKeyBlockProps) {
   return (
     <section className="settings-panel__indent" aria-label="Cloud API key">
-      {config.isLinuxInsecureBackend && (
+      {config.keyStorageUnavailable && (
+        // W-048: known before a key is typed, not learned from a failed save.
+        <ActionableNotice tone="warning" role="status">
+          driller can't store a cloud API key on this machine: the operating
+          system's secure storage isn't available to it. Use the Local backend,
+          or make the system keychain available and reopen Settings.
+        </ActionableNotice>
+      )}
+
+      {config.isLinuxInsecureBackend && !config.keyStorageUnavailable && (
         <ActionableNotice tone="warning" role="status">
           This machine has no secure OS keystore available. A stored key would have
           weaker protection than usual.
@@ -513,7 +522,7 @@ export function CloudKeyBlock({
             onChange={onKeyInputChange}
             placeholder={config.hasCloudKey ? 'Enter a new key to replace the saved one' : 'sk-…'}
             autoComplete="off"
-            disabled={removingKey}
+            disabled={removingKey || config.keyStorageUnavailable === true}
             aria-describedby={keyInputDescribedBy}
           />
         </label>
@@ -522,7 +531,7 @@ export function CloudKeyBlock({
           type="button"
           className="settings-panel__action settings-panel__action--primary"
           onClick={onSaveKey}
-          disabled={keyEntry.kind === 'saving' || removingKey}
+          disabled={keyEntry.kind === 'saving' || removingKey || config.keyStorageUnavailable === true}
         >
           {keyEntry.kind === 'saving' ? 'Saving…' : 'Save key'}
         </button>

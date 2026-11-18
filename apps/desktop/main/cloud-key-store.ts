@@ -15,12 +15,21 @@ export interface CloudKeyStore {
   deleteCloudKeyCiphertextBase64(): void;
 }
 
-/** The current backend config as Settings sees it. Never includes the key. */
-export function backendConfigFrom(store: CloudKeyStore, isLinuxInsecureBackend: boolean): BackendConfig {
+/**
+ * The current backend config as Settings sees it. Never includes the key.
+ * `encryptionAvailable` is `safeStorage.isEncryptionAvailable()`; when it is
+ * false, `keyStorageUnavailable` tells Settings no key can be saved (W-048).
+ */
+export function backendConfigFrom(
+  store: CloudKeyStore,
+  isLinuxInsecureBackend: boolean,
+  encryptionAvailable = true,
+): BackendConfig {
   return {
     activeBackend: store.getActiveBackend(),
     hasCloudKey: Boolean(store.getCloudKeyCiphertextBase64()),
     isLinuxInsecureBackend,
+    ...(encryptionAvailable ? {} : { keyStorageUnavailable: true as const }),
   };
 }
 
