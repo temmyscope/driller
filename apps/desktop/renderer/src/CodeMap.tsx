@@ -1575,6 +1575,11 @@ type CodeMapFlowNode = FlowNode<
     onDrill?: (node: CodeMapNode, action: RevealDrillControl['kind']) => void;
     /** P4-7e: Revealed in a section only — "↗ Calls N Nodes in other sections (not shown in this section)" (`revealCrossSectionNote`). */
     crossSectionNote?: string;
+    /**
+     * W-058: set only on the Node last opened or travelled to — the one an
+     * edge click resolves away from (`edgeClickTarget`). The card says so.
+     */
+    lastOpened?: true;
   },
   'codeMapNode'
 >;
@@ -3155,17 +3160,18 @@ export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data
     drill,
     onDrill,
     crossSectionNote,
+    lastOpened,
   } = data;
   const summaryStatus = node.summaryStatus;
   return (
     <div
       className={`code-map__node${isChanged ? ' code-map__node--changed' : ''}${
         crossSectionNote !== undefined ? ' code-map__node--cross-section-note' : ''
-      }`}
+      }${lastOpened ? ' code-map__node--last-opened' : ''}`}
       title={`${node.file}:${node.startLine}-${node.endLine}`}
       tabIndex={0}
       role="button"
-      aria-label={`${node.kind} ${node.name}${isChanged ? ', changed' : ''}${contractDependentAriaSuffix(
+      aria-label={`${node.kind} ${node.name}${isChanged ? ', changed' : ''}${lastOpened ? ', last opened' : ''}${contractDependentAriaSuffix(
         affectedByContracts,
       )}${candidateAriaSuffix(candidate)}, open Node detail`}
       onKeyDown={(event) => {
@@ -3188,6 +3194,13 @@ export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data
       <Handle type="target" position={Position.Left} />
       <span className="code-map__node-kind">{node.kind}</span>
       <code className="code-map__node-id">{node.name}</code>
+      {/* W-058: the Node an edge click resolves away from — text, not only
+          the ring, so it is never colour alone. */}
+      {lastOpened && (
+        <p className="code-map__node-last-opened">
+          <span aria-hidden="true">◉</span> Last opened
+        </p>
+      )}
       {/* P4-7d: an entry candidate (Revealed only) — a glyph plus the text
           "candidate", never colour alone, and its reason, qualified "in
           indexed code". */}
@@ -5806,6 +5819,9 @@ export function CodeMap({
   // activation) and `centerOnNode` (a traversal via edge/affordance/
   // back/forward).
   const focusedNodeIdRef = useRef<string | null>(null);
+  // W-058: the same id as state, so the map can mark that Node's card. Every
+  // write to `focusedNodeIdRef` sets it too; edge clicks keep reading the ref.
+  const [edgeAnchorId, setEdgeAnchorId] = useState<string | null>(null);
 
   // Back/forward navigation history (Story 1.4, AD-2 restated): renderer-
   // local ephemeral state only — never persisted, never routed through
@@ -5866,6 +5882,7 @@ export function CodeMap({
     // "focused" Node from a map that's gone).
     setHistory({ stack: [], index: -1 });
     focusedNodeIdRef.current = null;
+    setEdgeAnchorId(null);
     // FIX-5 review round 1: a focus rescue belongs to the map it waited on.
     cancelRevealFocusRescue();
     // P4-7d (founder decision 2026-10-04): the held reveal state belongs to
@@ -6139,6 +6156,7 @@ export function CodeMap({
             setHistory((previous) => historyWithoutMissingNodes(previous, (id) => liveIds.has(id)));
             if (focusedNodeIdRef.current !== null && !liveIds.has(focusedNodeIdRef.current)) {
               focusedNodeIdRef.current = null;
+              setEdgeAnchorId(null);
             }
           }
           if (outcome.nodeDetail.kind === 'close') {
@@ -6789,6 +6807,7 @@ export function CodeMap({
       // Design Notes: a click/keyboard activation counts as "focusing" a
       // Node for the purpose of resolving a later edge click's endpoint.
       focusedNodeIdRef.current = node.id;
+      setEdgeAnchorId(node.id);
       if (isDevFixtureMode) {
         selectionStartRef.current = performance.now();
       }
@@ -8232,7 +8251,13 @@ export function CodeMap({
     // is what resolves that combination once both classes are present here.
     const withHighlight = (flowNode: CodeMapCardFlowNode): CodeMapCardFlowNode => {
       const className = nodeHighlightClassName(flowNode.id, pathHighlightNodeIds, blastRadiusNodeIds, contractDependentsById);
-      return className !== null ? { ...flowNode, className } : flowNode;
+      // W-058: only the anchor's card gets a new object; every other card
+      // keeps its identity, so moving the mark re-renders two cards at most.
+      const marked: CodeMapCardFlowNode =
+        flowNode.type === 'codeMapNode' && flowNode.id === edgeAnchorId
+          ? { ...flowNode, data: { ...flowNode.data, lastOpened: true } }
+          : flowNode;
+      return className !== null ? { ...marked, className } : marked;
     };
 
     for (const id of lodResult.fullNodeIds) {
@@ -8310,6 +8335,7 @@ export function CodeMap({
     blastRadiusNodeIds,
     contractDependentsById,
     renderChangedIds,
+    edgeAnchorId,
   ]);
 
   // P4-7h (founder decision 2026-10-05): the "shares N" edges are drawn only
@@ -8407,6 +8433,7 @@ export function CodeMap({
       });
       instance.setCenter(flowNode.position.x, flowNode.position.y, { zoom, duration: 300 });
       focusedNodeIdRef.current = id;
+      setEdgeAnchorId(id);
       return true;
     },
     [flowNodesById, lodInputNodes, containerSize],
@@ -9568,6 +9595,7 @@ export function CodeMap({
           document.getElementById(tabId)?.focus();
         }
         focusedNodeIdRef.current = decision.node.id;
+        setEdgeAnchorId(decision.node.id);
         openNodeDetail(decision.node);
         return;
       }

@@ -963,7 +963,8 @@ describe('Navigating to a Node Revealed doesn’t draw switches to Full (replace
       fireEvent.click(within(full).getByRole('button', { name: /close/i }));
       await waitFor(() => assertAbsent(screen.queryByRole('dialog'), 'a dialog'), FIND);
       await toRevealed();
-      fireEvent.click(await findOnCanvas(/^Function handleRequest, entry candidate/));
+      // W-058: just opened, so its card is marked as the last opened.
+      fireEvent.click(await findOnCanvas(/^Function handleRequest, last opened, entry candidate/));
       const detail = await screen.findByRole('dialog', { name: `Node detail: ${N.handleRequest.name}` }, FIND);
       fireEvent.click(within(detail).getByRole('button', { name: /^Go to serviceA/ }));
       await waitFor(() => assert.equal(pressedView(), 'Full map'), FIND);

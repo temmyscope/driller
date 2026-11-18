@@ -1288,6 +1288,28 @@ code,
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+/* W-058: the Node an edge click resolves away from. A dashed outline, so it
+   never reads as "changed" (solid accent) or as keyboard focus; the
+   "◉ Last opened" label carries the meaning on its own. The label sits
+   above the card, out of flow, so marking a card never changes its measured
+   size: the layout spaces cards by their measured size, and opening a Node
+   must not move the map. */
+.code-map__node--last-opened {
+  position: relative;
+  outline: 1px dashed var(--text-dim);
+  outline-offset: 3px;
+}
+
+.code-map__node-last-opened {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: -1px;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
 /* The "Changed" label itself — same always-visible-text convention as
    `.code-map__node-staleness`/the Coverage Gap indicator (never color-only,
    Accessibility Floor), styled as a small pill so it reads as a distinct

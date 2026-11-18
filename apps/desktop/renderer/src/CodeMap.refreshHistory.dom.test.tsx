@@ -69,7 +69,8 @@ const drawn = (id: string) => document.querySelector(`.react-flow__node[data-id=
 async function goTo(from: string, to: string): Promise<void> {
   const card = await waitFor(() => {
     measure();
-    return screen.getByRole('button', { name: new RegExp(`^Function ${from}, open Node detail`) });
+    // W-058: `from` is the Node the last step went to, so it may be marked last opened.
+    return screen.getByRole('button', { name: new RegExp(`^Function ${from},( last opened,)? open Node detail`) });
   }, FIND);
   fireEvent.click(card);
   const detail = await screen.findByRole('dialog', { name: `Node detail: ${from}` }, FIND);

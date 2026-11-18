@@ -257,7 +257,7 @@ describe('Pinning re-lists Revealed on the same map (replaces the pins-revision 
       assert.equal(candidateLines()[N.serviceB.id], '⚑ pinned by you · reaches 2 Nodes in indexed code');
     }, FIND);
     assert.match(candidateLines()[N.handleRequest.id] ?? '', /^◎ candidate/);
-    assert.ok(screen.getByRole('button', { name: /^Function serviceB, pinned entry point, reaches 2 Nodes/ }));
+    assert.ok(screen.getByRole('button', { name: /^Function serviceB, last opened, pinned entry point, reaches 2 Nodes/ }));
     await settleViewport();
     assert.equal(viewportTransform(), viewport, 'a pin change never re-fits the view');
 
