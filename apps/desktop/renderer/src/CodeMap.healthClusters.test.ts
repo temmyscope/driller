@@ -451,3 +451,49 @@ describe('groupNodesIntoHealthClusters', () => {
     }
   });
 });
+
+describe('W-038: a severe signal outranks a pile of moderate ones', () => {
+  const severe = (type: DeterministicRiskSignalType): RiskSignal => ({
+    family: 'deterministic',
+    type,
+    value: 40,
+    location: LOCATION,
+    severity: 'severe',
+  });
+
+  it('a module with one severe signal ranks above a module with more moderate ones', () => {
+    const grouping = groupNodesIntoHealthClusters([
+      node({ id: 'ui/button.ts::render', file: 'ui/button.ts', riskSignals: signalsOfCount(5) }),
+      node({ id: 'billing/charge.ts::charge', file: 'billing/charge.ts', riskSignals: [severe('blast-radius')] }),
+    ]);
+    assert.deepEqual(
+      grouping.clusters.map((cluster) => cluster.directory),
+      ['billing', 'ui'],
+    );
+    assert.equal(grouping.clusters[0]?.severeCount, 1);
+    assert.equal(grouping.clusters[1]?.severeCount, 0);
+  });
+
+  it('more severe signals rank higher; the signal count still decides between equals', () => {
+    const grouping = groupNodesIntoHealthClusters([
+      node({ id: 'a/x.ts::one', file: 'a/x.ts', riskSignals: [severe('complexity')] }),
+      node({ id: 'b/x.ts::two', file: 'b/x.ts', riskSignals: [severe('complexity'), severe('hotspot')] }),
+      node({ id: 'c/x.ts::one', file: 'c/x.ts', riskSignals: [severe('complexity'), deterministic('hotspot')] }),
+    ]);
+    assert.deepEqual(
+      grouping.clusters.map((cluster) => cluster.directory),
+      ['b', 'c', 'a'],
+    );
+  });
+
+  it('inside a module, the Node carrying a severe signal is listed first', () => {
+    const [cluster] = groupNodesIntoHealthClusters([
+      node({ id: 'billing/a.ts::busy', file: 'billing/a.ts', riskSignals: signalsOfCount(4) }),
+      node({ id: 'billing/b.ts::danger', file: 'billing/b.ts', riskSignals: [severe('blast-radius')] }),
+    ]).clusters;
+    assert.deepEqual(
+      cluster?.nodes.map((member) => member.node.id),
+      ['billing/b.ts::danger', 'billing/a.ts::busy'],
+    );
+  });
+});

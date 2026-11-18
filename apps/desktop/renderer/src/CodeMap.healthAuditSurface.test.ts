@@ -190,6 +190,12 @@ describe('cluster and row labelling', () => {
     assert.equal(formatHealthClusterHeat('hot', 7, 1204), 'hot · 7 signals on its worst Node, 1,204 in the module');
   });
 
+  it('W-038: names the severe signals, since they decide the module order before the band does', () => {
+    assert.equal(formatHealthClusterHeat('cool', 1, 1, 1), 'cool · 1 signal on its worst Node · 1 severe');
+    assert.equal(formatHealthClusterHeat('hot', 7, 12, 3), 'hot · 7 signals on its worst Node, 12 in the module · 3 severe');
+    assert.equal(formatHealthClusterHeat('hot', 7, 12, 0), 'hot · 7 signals on its worst Node, 12 in the module');
+  });
+
   // Rows band their own `riskCount` through the same function the helper bands
   // `heatCount` with, so a card and its rows share one set of cut points. These
   // are `riskCountBucket`'s, unchanged — including 4, which is interior to the

@@ -11,6 +11,9 @@
  * - Heat comes from a signal COUNT, never a severity, and a card takes the
  *   band of its worst single Node, never the sum — so one bad Node makes a
  *   module hot rather than a large directory doing so by volume.
+ * - Order is severity first (W-038, 2026-11-18): a module with a severe
+ *   signal ranks above one with more moderate ones, and its label names the
+ *   severe count, so a cool card above a hot one says why it is there.
  * - A heat label always states the count beside the band ("hot · 7 signals"),
  *   never a bare adjective, and says what the number is.
  * - A Node's row shows its real signal values, never a percentage and never a
@@ -141,6 +144,8 @@ export interface HealthClusterNode {
   node: CodeMapNode;
   /** `riskCountForNode(node)` — deterministic signals plus a non-blank judgment, never `ingested`. */
   riskCount: number;
+  /** W-038: how many of its deterministic signals are severe — the first ordering key inside a cluster. */
+  severeCount: number;
   /** De-duplicated per `type`, then ordered by `type` ascending so the row order is total. */
   deterministicSignals: DeterministicRiskSignal[];
   /** Present only when the Node carries a judgment with non-whitespace text — the same gate `riskCountForNode` counts by. */
@@ -172,9 +177,15 @@ export interface HealthCluster {
    * artifact; P0-2b deleted it, so that divergence no longer exists.)
    */
   heatCount: number;
-  /** Sum of every member Node's `riskCount`, including Nodes dropped by the cap. The secondary ordering key. */
+  /** Sum of every member Node's `riskCount`, including Nodes dropped by the cap. The third ordering key. */
   totalRiskCount: number;
-  /** Capped at `HEALTH_CLUSTER_NODE_LIMIT`, ordered by `riskCount` desc, then `name` asc, then `id` asc. */
+  /**
+   * W-038: severe signals across every member Node, including Nodes dropped
+   * by the cap — the FIRST ordering key, so a module with a severe signal
+   * outranks one with a larger pile of moderate ones.
+   */
+  severeCount: number;
+  /** Capped at `HEALTH_CLUSTER_NODE_LIMIT`, ordered by `severeCount` desc, `riskCount` desc, then `name` asc, then `id` asc. */
   nodes: HealthClusterNode[];
   /** How many member Nodes the cap left out. `0` when all of them fit. */
   remainingNodeCount: number;
@@ -226,10 +237,10 @@ function compareAscending(a: string, b: string): number {
  * (P0-2b) owns rendering only.
  *
  * Grouping is the containing directory and nothing else: no semantic, AI, or
- * heuristic module inference. Ranking is signal COUNT, not severity. P1-1
- * added `DeterministicRiskSignal.severity`, but deliberately left this
- * ranking and count unchanged (its Never list); severity shows only on the
- * row's chips.
+ * heuristic module inference. Ranking is severity first, then signal
+ * count (W-038, 2026-11-18). P1-1 added `DeterministicRiskSignal.severity`
+ * and deliberately left the ranking count-only, which let one severe signal
+ * rank below a pile of moderate ones; the heat band itself stays a count.
  *
  * Every comparison chain ends in a key that is unique at its level
  * (`directory` for clusters, `id` for Nodes), so ordering is total and no
@@ -244,12 +255,14 @@ export function groupNodesIntoHealthClusters(nodes: readonly CodeMapNode[]): Hea
     const directory = separator > 0 ? node.file.slice(0, separator) : HEALTH_CLUSTER_ROOT_KEY;
     const judgment = selectCountedLlmJudgment(node.riskSignals);
     const members = byDirectory.get(directory);
+    const deterministicSignals = selectDeterministicSignals(node.riskSignals).sort((a, b) =>
+      compareAscending(a.type, b.type),
+    );
     const member: HealthClusterNode = {
       node,
       riskCount: riskCountForNode(node),
-      deterministicSignals: selectDeterministicSignals(node.riskSignals).sort((a, b) =>
-        compareAscending(a.type, b.type),
-      ),
+      severeCount: deterministicSignals.filter((signal) => signal.severity === 'severe').length,
+      deterministicSignals,
       ...(judgment !== undefined ? { llmJudgment: judgment } : {}),
     };
     if (members === undefined) {
@@ -263,12 +276,15 @@ export function groupNodesIntoHealthClusters(nodes: readonly CodeMapNode[]): Hea
   for (const [directory, members] of byDirectory) {
     let heatCount = 0;
     let totalRiskCount = 0;
+    let severeCount = 0;
     for (const member of members) {
       heatCount = Math.max(heatCount, member.riskCount);
       totalRiskCount += member.riskCount;
+      severeCount += member.severeCount;
     }
     members.sort(
       (a, b) =>
+        b.severeCount - a.severeCount ||
         b.riskCount - a.riskCount ||
         compareAscending(a.node.name, b.node.name) ||
         compareAscending(a.node.id, b.node.id),
@@ -279,6 +295,7 @@ export function groupNodesIntoHealthClusters(nodes: readonly CodeMapNode[]): Hea
       heat: heatForRiskCount(heatCount),
       heatCount,
       totalRiskCount,
+      severeCount,
       nodes: members.slice(0, HEALTH_CLUSTER_NODE_LIMIT),
       remainingNodeCount: Math.max(0, members.length - HEALTH_CLUSTER_NODE_LIMIT),
     });
@@ -286,6 +303,7 @@ export function groupNodesIntoHealthClusters(nodes: readonly CodeMapNode[]): Hea
 
   clusters.sort(
     (a, b) =>
+      b.severeCount - a.severeCount ||
       b.heatCount - a.heatCount ||
       b.totalRiskCount - a.totalRiskCount ||
       compareAscending(a.directory, b.directory),
@@ -314,9 +332,13 @@ export function formatHealthClusterHeat(
   heat: HealthClusterHeat,
   heatCount: number,
   totalRiskCount: number,
+  // W-038: severe signals in the module. They order the grid before the band
+  // does, so a card ranked above a hotter one has to say why.
+  severeCount = 0,
 ): string {
   const worst = `${heat} · ${heatCount} signal${heatCount === 1 ? '' : 's'} on its worst Node`;
-  return totalRiskCount === heatCount ? worst : `${worst}, ${formatCountNumber(totalRiskCount)} in the module`;
+  const counted = totalRiskCount === heatCount ? worst : `${worst}, ${formatCountNumber(totalRiskCount)} in the module`;
+  return severeCount > 0 ? `${counted} · ${formatCountNumber(severeCount)} severe` : counted;
 }
 
 /** A Windows drive root (`C:/`) once backslashes are `/`. */
@@ -649,7 +671,7 @@ export function HealthAuditClusterGrid({
               <span className="code-map__health-card-label">{cluster.label}</span>
             </h3>
             <p className="code-map__health-card-heat">
-              {formatHealthClusterHeat(cluster.heat, cluster.heatCount, cluster.totalRiskCount)}
+              {formatHealthClusterHeat(cluster.heat, cluster.heatCount, cluster.totalRiskCount, cluster.severeCount)}
             </p>
             <ul className="code-map__health-rows">
               {/* P0-2c: the key carries the member's POSITION as well as its
