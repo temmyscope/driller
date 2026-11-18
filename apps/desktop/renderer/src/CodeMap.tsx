@@ -115,6 +115,7 @@ import { computeLOD, type Cluster, type ComputeLODResult, type LODInputNode } fr
 import { refreshClearedNote, resolveRefreshOutcome, type CodeMapFetchReply } from './sessionView';
 import { diffScopeSyncTimeFor, mapFooterState, type MapFooterState } from './appFrame';
 import { EMPTY_ID_SET } from './codeMapSentinels';
+import { CanvasHighlightLegend } from './canvasHighlightLegend';
 import {
 
   formatCandidateLocation,
@@ -679,6 +680,8 @@ export { GRAPH_SERVICE_UNAVAILABLE_TITLE, sectionSwitchButtonProps, SERVICE_UNAV
 // `format.ts`. Re-exported here unchanged.
 export { foldedTypeNoun, formatContractDependents, nodeModuleLine } from './format';
 export { EMPTY_ID_SET } from './codeMapSentinels';
+// W-021: the canvas highlight legend lives in `canvasHighlightLegend.tsx`.
+export { CanvasHighlightLegend, type CanvasHighlights } from './canvasHighlightLegend';
 export * from './prReviewMetrics';
 
 // Health Audit Mode's banding, grouping and grid live in `healthAudit.tsx`.
@@ -698,6 +701,7 @@ export {
   HealthAuditClusterRow,
   healthRowLocation,
   healthRowLocations,
+  HealthHeatLegend,
   heatForRiskCount,
   qualifiedSymbolName,
   riskCountForNode,
@@ -10216,6 +10220,16 @@ export function CodeMap({
                   line is always mounted with it, so its text is announced:
                   the listing's loading line, or the switch to Full a
                   navigation to a hidden Node made. */}
+              {/* W-021: what the markings on the canvas mean — only the ones
+                  drawn right now (`canvasHighlightLegend.tsx`). */}
+              <CanvasHighlightLegend
+                highlights={{
+                  changed: renderChangedIds.size > 0,
+                  traced: pathHighlightNodeIds.size > 0,
+                  blastRadiusHops: blastRadiusNodeIds.size > 0 ? blastRadiusDepth : null,
+                  lastOpened: edgeAnchorId !== null && renderedVisibleIds.has(edgeAnchorId),
+                }}
+              />
               {mode === 'codeMap' && (
                 <>
                   <RevealViewToggle view={revealView} onChange={changeRevealView} />

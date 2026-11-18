@@ -1969,6 +1969,46 @@ code,
   color: var(--shared-reach-edge);
 }
 
+/* W-021: the canvas highlight legend — Revealed's legend layout, each glyph
+   in the colour of the border it stands for. */
+.code-map__highlight-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 16rem;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.code-map__highlight-legend-glyph {
+  display: inline-block;
+  min-width: 1.6em;
+  font-weight: 700;
+}
+
+.code-map__highlight-legend-glyph--changed {
+  color: var(--accent);
+}
+
+.code-map__highlight-legend-glyph--traced {
+  color: var(--trace-cyan);
+}
+
+.code-map__highlight-legend-glyph--blast-radius {
+  color: var(--accent-dim);
+}
+
+.code-map__highlight-legend-glyph--last-opened {
+  color: var(--text-dim);
+}
+
+/* W-022: Health Audit's band legend, under the grid heading. */
+.code-map__health-legend {
+  margin: 0 0 0.5rem;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 .code-map__node-detail-shared-reach {
   margin: 0;
   font-size: var(--detail-fine-size);

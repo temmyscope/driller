@@ -50,17 +50,37 @@ import {
  * medium, `6+` → strong. Returns `null` for `0` so the caller can render no
  * modifier class/tint at all rather than a zero-opacity one.
  */
+/** The highest count in each of the two lower bands; `HealthHeatLegend` states them too. */
+const COOL_MAX = 2;
+const WARM_MAX = 5;
+
 function riskCountBucket(riskCount: number): 'low' | 'medium' | 'high' | null {
   if (riskCount <= 0) {
     return null;
   }
-  if (riskCount <= 2) {
+  if (riskCount <= COOL_MAX) {
     return 'low';
   }
-  if (riskCount <= 5) {
+  if (riskCount <= WARM_MAX) {
     return 'medium';
   }
   return 'high';
+}
+
+/**
+ * W-022: what the heat bands mean, stated once above the grid — built from
+ * the same thresholds `riskCountBucket` bands by, so the two cannot drift.
+ * Each card already names its band and count; this says where each band
+ * begins, and why a cooler module can sit above a hotter one (W-038).
+ * Hookless.
+ */
+export function HealthHeatLegend() {
+  return (
+    <p className="code-map__health-legend">
+      Heat counts the signals on a module’s worst Node: hot {WARM_MAX + 1}+, warm {COOL_MAX + 1}–{WARM_MAX}, cool 1–
+      {COOL_MAX}, healthy 0. Modules with severe signals come first.
+    </p>
+  );
 }
 
 /**
@@ -655,6 +675,7 @@ export function HealthAuditClusterGrid({
       <h2 className="code-map__health-heading" id={HEALTH_GRID_HEADING_ID}>
         Risk signals clustered by module
       </h2>
+      <HealthHeatLegend />
       <ol className="code-map__health-cards">
         {grouping.clusters.map((cluster) => {
           const locations = healthRowLocations(

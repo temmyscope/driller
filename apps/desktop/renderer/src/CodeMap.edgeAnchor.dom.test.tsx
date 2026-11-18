@@ -119,4 +119,12 @@ describe('W-058: the Node an edge click resolves from is marked on the map', () 
     fireEvent.click(edge);
     await waitFor(() => assert.deepEqual(markedIds(), [N.serviceB.id]), FIND);
   });
+
+  it('the map legend explains the mark once there is one (W-021)', BUDGET, async () => {
+    await mount();
+    assert.equal(screen.queryByRole('list', { name: 'Map highlights' }), null, 'no legend for marks that are not there');
+    await openAndClose(N.handleRequest.name);
+    const legend = await screen.findByRole('list', { name: 'Map highlights' }, FIND);
+    assert.match(legend.textContent ?? '', /Last opened: clicking one of its edges opens the other end/);
+  });
 });
