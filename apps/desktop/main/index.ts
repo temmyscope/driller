@@ -121,6 +121,7 @@ import {
 import { createDiffScopeCarryRelay, isDiffScopeCarryResultMessage } from './diff-scope-carry-relay';
 import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, type PendingHeadMove } from './head-drift';
 import { relayKeyChange } from './key-change-relay';
+import { createRendererRelay } from './renderer-relay';
 import { cancelPendingDiffScope } from './diff-scope-cancel';
 import { closeProject } from './project-close';
 import { decideFolderOpen } from './project-open';
@@ -436,82 +437,80 @@ let pendingPathTraceToken: number | null = null;
 // establishes the process boundary and the alive/status handshake.
 // ---------------------------------------------------------------------------
 
+/**
+ * W-063: every message relayed to the window goes through here. A message
+ * sent while there is no window (macOS), or while its page is still loading,
+ * used to be dropped; the state channels below are now kept and told to the
+ * next page that loads (`renderer-relay.ts`). The progress streams are not:
+ * a page that loads fetches the map, which holds what they carried.
+ */
+const rendererRelay = createRendererRelay([
+  IpcChannels.graphServiceStatus,
+  IpcChannels.modelStatus,
+  IpcChannels.hardwareAdvisory,
+  IpcChannels.mcpServerStatus,
+  IpcChannels.cloudKeyRejected,
+]);
+
 function sendGraphServiceStatus(status: GraphServiceStatusMessage): void {
-  // A Graph Service status event can arrive after the window's webContents
-  // was torn down during quit; guard against sending into a destroyed
-  // WebContents, which would throw.
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.graphServiceStatus, status);
-  }
+  rendererRelay.send(IpcChannels.graphServiceStatus, status);
 }
 
 /**
  * Relays a local-model download/verify status (Story 1.5 Phase 1, AD-18) to
- * the renderer — same destroyed-webContents guard as
+ * the renderer — sent through `rendererRelay` like
  * `sendGraphServiceStatus`, and deliberately a separate channel/stream from
  * it (see `ModelStatusMessage`'s doc comment) since the two run in parallel
  * and either can fail independently of the other.
  */
 function sendModelStatus(status: ModelStatusMessage): void {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.modelStatus, status);
-  }
+  rendererRelay.send(IpcChannels.modelStatus, status);
 }
 
 /**
  * Relays batched summary-generation progress (Story 1.5 Phase 2, AD-8) to
- * the renderer — same destroyed-webContents guard and same "own channel,
+ * the renderer — sent through `rendererRelay`, with the same "own channel,
  * distinguished by `type`" pattern as `sendModelStatus`.
  */
 function sendSummaryProgress(message: SummaryProgressMessage): void {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.summaryProgress, message);
-  }
+  rendererRelay.send(IpcChannels.summaryProgress, message);
 }
 
 /**
- * Relays a batch of staleness verdicts (W-005) to the renderer — same
- * destroyed-webContents guard and "own channel" pattern as
+ * Relays a batch of staleness verdicts (W-005) to the renderer — sent through
+ * `rendererRelay`, with the same "own channel" pattern as
  * `sendSummaryProgress`.
  */
 function sendStalenessProgress(message: StalenessProgressMessage): void {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.stalenessProgress, message);
-  }
+  rendererRelay.send(IpcChannels.stalenessProgress, message);
 }
 
 /**
  * Relays batched LLM-judgment generation progress (Story 2.2, Phase 2, AD-8)
- * to the renderer — same destroyed-webContents guard and "own channel,
+ * to the renderer — sent through `rendererRelay`, with the same "own channel,
  * distinguished by `type`" pattern as `sendModelStatus`/`sendSummaryProgress`.
  * No renderer subscriber consumes this yet (Phase 3's job).
  */
 function sendLlmJudgmentProgress(message: LlmJudgmentProgressMessage): void {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.llmJudgmentProgress, message);
-  }
+  rendererRelay.send(IpcChannels.llmJudgmentProgress, message);
 }
 
 /**
  * Relays the hardware-adequacy advisory (Story 1.5 Phase 3) to the renderer
- * — same destroyed-webContents guard and "own channel" pattern as
+ * — sent through `rendererRelay`, with the same "own channel" pattern as
  * `sendModelStatus`/`sendSummaryProgress`.
  */
 function sendHardwareAdvisory(message: HardwareAdvisoryMessage): void {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.hardwareAdvisory, message);
-  }
+  rendererRelay.send(IpcChannels.hardwareAdvisory, message);
 }
 
 /**
  * Relays the MCP listener's own bind/error status (Story 5.2) to the
- * renderer — same destroyed-webContents guard and "own channel" pattern as
+ * renderer — sent through `rendererRelay`, with the same "own channel" pattern as
  * `sendModelStatus`/`sendHardwareAdvisory`.
  */
 function sendMcpServerStatus(message: McpServerStatusMessage): void {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.mcpServerStatus, message);
-  }
+  rendererRelay.send(IpcChannels.mcpServerStatus, message);
 }
 
 /**
@@ -603,11 +602,9 @@ function isSummaryProgressMessage(message: unknown): message is SummaryProgressM
   return (message as { type?: unknown }).type === 'graphService:summaryProgress';
 }
 
-/** W-037: relays a rejected-cloud-key report to the renderer, same guard as `sendStalenessProgress`. */
+/** W-037: relays a rejected-cloud-key report to the renderer, through `rendererRelay`, kept for the next page until the key or backend changes. */
 function sendCloudKeyRejected(message: CloudKeyRejectedMessage): void {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send(IpcChannels.cloudKeyRejected, message);
-  }
+  rendererRelay.send(IpcChannels.cloudKeyRejected, message);
 }
 
 /** True for a `graphService:cloudKeyRejected` post (W-037), by `type`, same convention as the progress streams. */
@@ -1157,6 +1154,8 @@ function checkHeadOnFocus(): void {
  * Returns whether a message was posted.
  */
 function relayKeyChangeToGraphService(): boolean {
+  // W-063: a refusal of the key just replaced or removed no longer holds.
+  rendererRelay.forget(IpcChannels.cloudKeyRejected);
   return relayKeyChange({
     getConfig: getBackendConfig,
     decrypt: getDecryptedCloudApiKey,
@@ -2089,6 +2088,8 @@ function registerIpcHandlers(): void {
     // P5-g: a failed save logs its raw error locally and rejects with the
     // actionable message only — the notice never shows a userData path.
     saveActiveBackend(backend, { save: setActiveBackend, log: appendDiagnosticLogEntry });
+    // W-063: a cloud-key refusal no longer holds once the backend changes.
+    rendererRelay.forget(IpcChannels.cloudKeyRejected);
     // Story 1.6 (Phase 2): relay the switch to a running Graph Service only
     // when a project is actually open — a no-op backend change before any
     // project has ever been opened has nothing to clear/re-queue, and the
@@ -2560,6 +2561,7 @@ const createWindow = (): BrowserWindow => {
 
   win.webContents.on('did-start-loading', () => {
     mainWindowLoaded = false;
+    rendererRelay.pageUnloaded();
   });
 
   // P2-9: reapply the persisted zoom on every load (including a renderer
@@ -2572,6 +2574,14 @@ const createWindow = (): BrowserWindow => {
     win.webContents.setZoomFactor(uiSettings.getZoomFactor());
     win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined);
     mainWindowLoaded = true;
+    // W-063: the page has subscribed; it hears from now on, current state first.
+    rendererRelay.pageLoaded({
+      send: (channel, message) => {
+        if (!win.webContents.isDestroyed()) {
+          win.webContents.send(channel, message);
+        }
+      },
+    });
     if (pendingMenuOpenFolder) {
       pendingMenuOpenFolder = false;
       win.webContents.send(IpcChannels.menuOpenFolder);
@@ -2606,6 +2616,7 @@ const createWindow = (): BrowserWindow => {
       mainWindow = null;
       mainWindowLoaded = false;
       pendingMenuOpenFolder = false;
+      rendererRelay.pageUnloaded();
     }
   });
 
