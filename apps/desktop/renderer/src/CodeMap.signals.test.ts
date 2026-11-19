@@ -200,3 +200,24 @@ describe('the canvas card keeps its findings compact (W-062)', () => {
     assert.equal(textOf(more?.props.children), '+2 more');
   });
 });
+
+describe('a measurement of zero shows no chip', () => {
+  const zero = (type: DeterministicRiskSignalType, value = 0): DeterministicRiskSignal => ({
+    family: 'deterministic',
+    type,
+    value,
+    severity: 'moderate',
+    location: { file: 'util/a.ts', startLine: 1, endLine: 3 },
+  });
+  const toggles = { showDeterministicSignals: true, showLlmJudgment: true, showIngestedFindings: true };
+
+  it('the card draws only the signals above zero', () => {
+    const tree = elementsOf(NodeRiskSignalSections({ signals: [zero('complexity'), zero('blast-radius'), zero('hotspot', 2)], toggles }));
+    const chips = tree.filter((element) => String(element.props.className ?? '').startsWith('code-map__signal-chip'));
+    assert.deepEqual(chips.map((chip) => chip.props['aria-label']), ['Hotspot: 2']);
+  });
+
+  it('a Node whose every measurement is zero draws no signal strip at all', () => {
+    assert.equal(NodeRiskSignalSections({ signals: [zero('complexity'), zero('cognitive-complexity'), zero('blast-radius')], toggles }), null);
+  });
+});

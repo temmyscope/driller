@@ -497,3 +497,23 @@ describe('W-038: a severe signal outranks a pile of moderate ones', () => {
     );
   });
 });
+
+describe('a measurement of zero is not a risk signal', () => {
+  const quiet = (id: string, file: string) =>
+    node({
+      id,
+      file,
+      riskSignals: [deterministic('complexity', 0), deterministic('cognitive-complexity', 0), deterministic('blast-radius', 0), deterministic('hotspot', 1)],
+    });
+
+  it('a function measured at zero complexity and zero reach counts only what it does carry', () => {
+    assert.equal(riskCountForNode(quiet('util/a.ts::helper', 'util/a.ts')), 1);
+  });
+
+  it('a module of such functions is cool, not warm, and its rows list only the signals that carry a risk', () => {
+    const [cluster] = groupNodesIntoHealthClusters([quiet('util/a.ts::helper', 'util/a.ts')]).clusters;
+    assert.equal(cluster?.heat, 'cool');
+    assert.equal(cluster?.heatCount, 1);
+    assert.deepEqual(cluster?.nodes[0]?.deterministicSignals.map((signal) => signal.type), ['hotspot']);
+  });
+});

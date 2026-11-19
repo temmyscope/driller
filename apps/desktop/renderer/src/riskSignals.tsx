@@ -165,6 +165,20 @@ export function selectDeterministicSignals(signals: RiskSignal[]): Deterministic
 }
 
 /**
+ * The deterministic signals that carry a risk: `selectDeterministicSignals`
+ * without the ones measured at zero. A function of complexity 0, or one
+ * nothing reaches, has nothing to warn about, so it gets no chip and adds
+ * nothing to a Health Audit count — the rule co-change already keeps at the
+ * source ("absent rather than zero"). The other measurements are still
+ * emitted at zero, because the severity percentiles rank every Node, and
+ * PR Review's metrics table shows the measured 0; that table reads
+ * `selectDeterministicSignals`, so it is unaffected.
+ */
+export function selectRiskBearingSignals(signals: RiskSignal[]): DeterministicRiskSignal[] {
+  return selectDeterministicSignals(signals).filter((signal) => signal.value > 0);
+}
+
+/**
  * At most one `'llm-judgment'` signal per Node by construction
  * (`buildRiskSignals`/the judgment generator never emit more than one), so
  * `find` (not `filter`) is enough — and unlike the deterministic family
@@ -243,7 +257,7 @@ export function selectIngestedSignals(signals: RiskSignal[]): IngestedRiskSignal
  * absent entirely, not an empty container").
  */
 export function hasVisibleRiskSignals(signals: RiskSignal[], toggles: RiskSignalFamilyToggles): boolean {
-  if (toggles.showDeterministicSignals && selectDeterministicSignals(signals).length > 0) {
+  if (toggles.showDeterministicSignals && selectRiskBearingSignals(signals).length > 0) {
     return true;
   }
   if (toggles.showLlmJudgment) {
@@ -289,7 +303,7 @@ export function NodeRiskSignalSections({
   density?: 'card' | 'detail';
 }) {
   const detail = density === 'detail';
-  const deterministicSignals = selectDeterministicSignals(signals);
+  const deterministicSignals = selectRiskBearingSignals(signals);
   const llmJudgmentSignal = selectLlmJudgmentSignal(signals);
   const ingestedSignals = selectIngestedSignals(signals);
   const visibleIngestedSignals = detail ? ingestedSignals : ingestedSignals.slice(0, MAX_RENDERED_INGESTED_FINDINGS);
@@ -419,7 +433,7 @@ export function NodeRiskSignalSections({
 export function countToggleHiddenSignals(signals: RiskSignal[], toggles: RiskSignalFamilyToggles): number {
   let hidden = 0;
   if (!toggles.showDeterministicSignals) {
-    hidden += selectDeterministicSignals(signals).length;
+    hidden += selectRiskBearingSignals(signals).length;
   }
   if (!toggles.showLlmJudgment) {
     const judgment = selectLlmJudgmentSignal(signals);

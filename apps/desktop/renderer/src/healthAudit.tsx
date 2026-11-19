@@ -38,7 +38,7 @@ import { formatCandidateLocation, formatCount, formatCountNumber } from './forma
 import {
   DETERMINISTIC_SIGNAL_ICONS,
   formatDeterministicSignalLabel,
-  selectDeterministicSignals,
+  selectRiskBearingSignals,
   selectLlmJudgmentSignal,
   SEVERE_SIGNAL_GLYPH,
 } from './riskSignals';
@@ -102,8 +102,8 @@ function selectCountedLlmJudgment(signals: RiskSignal[]): LlmJudgmentRiskSignal 
 
 /**
  * P0-2a: the per-Node risk-signal count Health Audit Mode ranks by —
- * deterministic signals (de-duplicated per `DeterministicRiskSignalType` by
- * `selectDeterministicSignals`) plus one for a judgment that passes
+ * deterministic signals above zero (de-duplicated per `DeterministicRiskSignalType`,
+ * `selectRiskBearingSignals`) plus one for a judgment that passes
  * `selectCountedLlmJudgment`. `family: 'ingested'` is excluded: that is
  * Epic 3's PR-bot-findings concept, not part of Epic 2's Risk Overlay.
  *
@@ -116,7 +116,7 @@ function selectCountedLlmJudgment(signals: RiskSignal[]): LlmJudgmentRiskSignal 
  */
 export function riskCountForNode(node: CodeMapNode): number {
   const judgmentCount = selectCountedLlmJudgment(node.riskSignals) !== undefined ? 1 : 0;
-  return selectDeterministicSignals(node.riskSignals).length + judgmentCount;
+  return selectRiskBearingSignals(node.riskSignals).length + judgmentCount;
 }
 
 /**
@@ -275,7 +275,7 @@ export function groupNodesIntoHealthClusters(nodes: readonly CodeMapNode[]): Hea
     const directory = separator > 0 ? node.file.slice(0, separator) : HEALTH_CLUSTER_ROOT_KEY;
     const judgment = selectCountedLlmJudgment(node.riskSignals);
     const members = byDirectory.get(directory);
-    const deterministicSignals = selectDeterministicSignals(node.riskSignals).sort((a, b) =>
+    const deterministicSignals = selectRiskBearingSignals(node.riskSignals).sort((a, b) =>
       compareAscending(a.type, b.type),
     );
     const member: HealthClusterNode = {

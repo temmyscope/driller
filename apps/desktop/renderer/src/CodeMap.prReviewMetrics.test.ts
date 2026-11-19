@@ -22,6 +22,7 @@ import { BLAST_RADIUS_DEFAULT_HOPS } from '@driller/ipc-contracts';
 import {
   beginMetricsTableDrag,
   buildPrReviewMetricRows,
+  formatMetricSignalCell,
   canvasResizeEffect,
   clampMetricsTableHeight,
   CODE_MAP_CANVAS_HEIGHT,
@@ -291,6 +292,15 @@ describe('buildPrReviewMetricRows', () => {
 // ---------------------------------------------------------------------------
 // resolvePrReviewView: the table's gate
 // ---------------------------------------------------------------------------
+
+describe('the metrics table keeps a measured zero', () => {
+  it('a changed function with zero complexity reads 0 there, not the empty "—"', () => {
+    const flat = node('src/a.ts::flat', { riskSignals: [det('complexity', 0), det('blast-radius', 0)] });
+    const [row] = buildPrReviewMetricRows([flat], new Set([flat.id]), null, 0).rows;
+    assert.equal(formatMetricSignalCell(row!.complexity).text, '0');
+    assert.equal(formatMetricSignalCell(row!.blastRadius).text, '0');
+  });
+});
 
 describe('resolvePrReviewView: the metrics table gate', () => {
   const map = ready([unchanged, ...THREE]);
