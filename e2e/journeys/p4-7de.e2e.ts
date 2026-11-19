@@ -22,7 +22,8 @@ import { createFixtureProject } from '../fixtureProject';
 import type { Journey } from '../journey';
 import { canvas, card, cardNames, eventually, landingStep, mapShowsStep, openProjectStep, tabTo, until } from './common';
 
-const CANDIDATE_NAME = 'Function handleRequest, entry candidate, reaches 4 Nodes, open Node detail';
+// W-058: once handleRequest is the Node last opened or travelled to, its name says so.
+const CANDIDATE_NAME = /^Function handleRequest(, last opened)?, entry candidate, reaches 4 Nodes, open Node detail$/;
 const CANDIDATE_REASON = 'candidate · no callers in indexed code · reaches 4 Nodes';
 
 const viewButton = (page: Page, name: 'Revealed' | 'Full map') =>
@@ -69,7 +70,7 @@ export const p4_7de: Journey = {
       run: async ({ page, ipc }) => {
         await pressOn(page, viewButton(page, 'Revealed'), 'Enter');
         await until(async () => (await viewButton(page, 'Revealed').getAttribute('aria-pressed')) === 'true', 'Revealed not pressed');
-        const candidate = canvas(page).getByRole('button', { name: CANDIDATE_NAME, exact: true });
+        const candidate = canvas(page).getByRole('button', { name: CANDIDATE_NAME });
         await candidate.waitFor({ state: 'visible' });
         await candidate.getByText(CANDIDATE_REASON).waitFor({ state: 'visible' });
         await expectShown(page, ['handleRequest']);
@@ -80,7 +81,7 @@ export const p4_7de: Journey = {
     {
       name: 'Keyboard: + on the candidate → serviceA, serviceB, then repository; a "shown above" ref',
       run: async ({ page }) => {
-        const candidate = canvas(page).getByRole('button', { name: CANDIDATE_NAME, exact: true });
+        const candidate = canvas(page).getByRole('button', { name: CANDIDATE_NAME });
         await pressOn(page, candidate, '+');
         await page.getByText(/^Revealed 3 callees of handleRequest in 2 layers/).waitFor({ state: 'visible' });
         await expectShown(page, ['handleRequest', 'repository', 'serviceA', 'serviceB']);
@@ -103,7 +104,7 @@ export const p4_7de: Journey = {
         await pressOn(page, viewButton(page, 'Full map'), 'Enter');
         await card(page, 'cacheLookup').first().waitFor({ state: 'visible' });
         await pressOn(page, viewButton(page, 'Revealed'), 'Enter');
-        await canvas(page).getByRole('button', { name: CANDIDATE_NAME, exact: true }).waitFor({ state: 'visible' });
+        await canvas(page).getByRole('button', { name: CANDIDATE_NAME }).waitFor({ state: 'visible' });
         await expectShown(page, ['handleRequest']);
         const listings = await ipc.count('listEntryCandidates');
         if (listings !== 1) throw new Error(`listEntryCandidates called ${listings} times (expected the first listing reused)`);

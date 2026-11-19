@@ -54,11 +54,11 @@ async function expectPinnedFirst(page: Page, projectPath: string): Promise<void>
     20_000,
   );
   for (const pin of PINS) {
-    const pinned = canvas(page).getByRole('button', { name: new RegExp(`^Function ${pin}, pinned entry point, reaches \\d+ Nodes?, open Node detail$`) });
+    const pinned = canvas(page).getByRole('button', { name: new RegExp(`^Function ${pin}(, last opened)?, pinned entry point, reaches \\d+ Nodes?, open Node detail$`) });
     await pinned.waitFor({ state: 'visible' });
     await pinned.getByText('pinned by you').waitFor({ state: 'visible' });
   }
-  await canvas(page).getByRole('button', { name: /^Function handleRequest, entry candidate, reaches 4 Nodes, open Node detail$/ }).waitFor({ state: 'visible' });
+  await canvas(page).getByRole('button', { name: /^Function handleRequest(, last opened)?, entry candidate, reaches 4 Nodes, open Node detail$/ }).waitFor({ state: 'visible' });
   const order = ['serviceB', 'cacheLookup', 'handleRequest'];
   await eventually(
     () => canvasTopToBottom(page, order),
