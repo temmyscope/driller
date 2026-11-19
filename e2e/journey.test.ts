@@ -102,10 +102,10 @@ describe('formatReport', () => {
 });
 
 describe('JOURNEYS', () => {
-  it('covers P0-3 (smoke), the 8 P4-8i row groups, FIX-7’s regressions and P5-a, each journey with a unique id', () => {
+  it('covers P0-3 (smoke), the 8 P4-8i row groups, FIX-7’s regressions, P5-a and the 2026-11-18 P2 pass, each journey with a unique id', () => {
     assert.deepEqual(
       JOURNEYS.flatMap((j) => j.rows),
-      ['P0-3', 'P0-5', 'P1-5/6', 'P2-1', 'P2-5', 'P4-3c', 'P4-4i', 'P4-7d', 'P4-7e', 'P4-7g', 'P2-4', 'P3-11/12', 'P4-7e', 'FIX-5', 'P5-f', 'P5-a'],
+      ['P0-3', 'P0-5', 'P1-5/6', 'P2-1', 'P2-5', 'P4-3c', 'P4-4i', 'P4-7d', 'P4-7e', 'P4-7g', 'P2-4', 'P3-11/12', 'P4-7e', 'FIX-5', 'P5-f', 'P5-a', 'W-058', 'W-062', 'W-021', 'W-022'],
     );
     assert.equal(new Set(JOURNEYS.map((j) => j.id)).size, JOURNEYS.length);
   });
@@ -121,13 +121,13 @@ describe('JOURNEYS', () => {
     assert.equal(E2E_RUN_LIMIT_MS, 15 * 60_000);
   });
 
-  it('cites its tracker row in each journey file, and locates by role and text only, never CSS', () => {
+  it('cites its tracker row or backlog item in each journey file, and locates by role and text only, never CSS', () => {
     const dir = path.join(E2E_DIR, 'journeys');
     const files = readdirSync(dir).filter((name) => name.endsWith('.ts'));
     for (const file of files) {
       const source = readFileSync(path.join(dir, file), 'utf8');
       assert.doesNotMatch(source, /\.locator\(|\$\(|\$\$\(|querySelector|className|\bcss=/, file);
-      if (file.endsWith('.e2e.ts')) assert.match(source, /tracker rows? \*\*P\d/, file);
+      if (file.endsWith('.e2e.ts')) assert.match(source, /tracker rows? \*\*P\d|backlog items? \*\*W-\d/, file);
     }
   });
 });

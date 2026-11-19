@@ -1,5 +1,6 @@
 /**
  * The 2026-11-18 P2 pass, in the real app on the basic fixture:
+ * backlog items **W-058**, **W-062**, **W-021** and **W-022**.
  *
  * 1. W-058: a Node opened and closed again is marked on the map — "Last
  *    opened" on its card and in its accessible name — and W-021's legend
