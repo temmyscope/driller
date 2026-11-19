@@ -1986,6 +1986,20 @@ code,
   font-weight: 700;
 }
 
+/* A line that wraps continues under its own text, not under the glyph
+   (seen live 2026-11-19): the glyph keeps its own column. Revealed's legend
+   gets the same. */
+.code-map__highlight-legend li,
+.code-map__reveal-legend li {
+  display: flex;
+  align-items: baseline;
+}
+
+.code-map__highlight-legend-glyph,
+.code-map__reveal-legend-glyph {
+  flex: none;
+}
+
 .code-map__highlight-legend-glyph--changed {
   color: var(--accent);
 }
