@@ -1048,8 +1048,10 @@ describe('A toggle resets the cluster expansions (replaces the toggle wiring pin
   // full-suite load (P5-c's run); the doubled budget its siblings use.
   it('a cluster expanded in Full is a cluster again after Revealed and back', { timeout: 2 * BUDGET.timeout }, async () => {
     const map = syntheticMapForClusters();
-    await mountClusters(map);
-    showAllNodes();
+    // All Nodes first, then zoom out: LOD clusters form over Node cards, not
+    // over the grouped overview's community cards, and that overview now fits
+    // at a readable zoom (W-023), so zooming it out never reached them.
+    await mountClusters(map, showAllNodes);
     const cluster = expandableCluster();
     const clusterId = cluster.getAttribute('data-id') ?? '';
     fireEvent.click(cluster);
@@ -1078,8 +1080,11 @@ function drawnIdsWithClusters(): string[] {
   return [...document.querySelectorAll<HTMLElement>('.react-flow__node[data-id]')].map((node) => node.getAttribute('data-id') ?? '');
 }
 
-/** Mounts a 300-Node map and zooms out (with the canvas's control) until clusters are drawn. */
-async function mountClusters(map: CodeMapOk): Promise<void> {
+/**
+ * Mounts a 300-Node map, runs `beforeZoom` (e.g. switching to All Nodes), and
+ * zooms out (with the canvas's control) until clusters are drawn.
+ */
+async function mountClusters(map: CodeMapOk, beforeZoom: () => void = () => {}): Promise<void> {
   revealFake({
     getCodeMap: async () => structuredClone(map),
     listEntryCandidates: async () => foundListing([entryCandidate(map.nodes[0]!, 3)]),
@@ -1089,6 +1094,8 @@ async function mountClusters(map: CodeMapOk): Promise<void> {
     measure();
     assert.ok(drawnIds().length > 0);
   }, FIND);
+  beforeZoom();
+  await settleViewport();
   for (let step = 0; step < 6 && document.querySelector('.react-flow__node[data-id^="cluster:"]') === null; step += 1) {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom Out' }));
     await settleViewport();

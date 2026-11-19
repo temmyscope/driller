@@ -18,6 +18,8 @@ import {
   communityLayout,
   communityPositions,
   communityStructure,
+  COMMUNITY_GAP_X,
+  COMMUNITY_GAP_Y,
   EMPTY_COMMUNITY_LAYOUT,
   FOLDED_BLOCK_ID,
   samePositions,
@@ -356,5 +358,69 @@ describe('relaxBlockOrder', () => {
     const links = [link('a', 'd', 3), link('b', 'c', 2)];
     assert.deepEqual(relaxBlockOrder(communities, links), relaxBlockOrder(communities, links));
     assert.deepEqual(relaxBlockOrder(communities, []), [0, 1, 2, 3]);
+  });
+});
+
+/**
+ * W-023: the collapsed overview has to be readable when the map first fits.
+ * Measured on driller's own map: 34 community cards, each one card of about
+ * 240 × 86, laid out with the gaps meant for expanded blocks (520 × 220) —
+ * so the cards filled about 11% of the overview, and fitting it to a
+ * 1440 × 760 canvas drew every label at under 4 px.
+ */
+describe('W-023: the collapsed overview reads at fit', () => {
+  const CARD: LayeredCardSize = { width: 240, height: 86 };
+  /** `count` single-member communities, every one collapsed. */
+  function collapsedOverview(count: number) {
+    const communities = Array.from({ length: count }, (_, index) => ({
+      id: `community:${index}`,
+      label: `module${index}`,
+      memberIds: [id(`m${index}`)],
+      internalEdges: 0,
+      externalEdges: 0,
+    }));
+    const structure = {
+      partition: { communities, communityOfNode: new Map(), links: [] },
+      callees: new Map(),
+      inDegree: new Map(),
+    } as unknown as Parameters<typeof communityPositions>[0];
+    return communityPositions(structure, [], () => CARD, new Set(communities.map((community) => community.id)));
+  }
+  /** The zoom `fitView` reaches: the whole layout inside the canvas, with React Flow's default 10% padding. */
+  function fitZoom(blocks: readonly CommunityBlock[], canvas: { width: number; height: number }): number {
+    const width = Math.max(...blocks.map((block) => block.x + CARD.width));
+    const height = Math.max(...blocks.map((block) => block.y + CARD.height));
+    return Math.min((canvas.width * 0.9) / width, (canvas.height * 0.9) / height);
+  }
+
+  it('fits 34 collapsed communities on a laptop canvas at a zoom where a card label still reads', () => {
+    const { blocks } = collapsedOverview(34);
+    const zoom = fitZoom(blocks, { width: 1440, height: 760 });
+    // The label is 0.9rem (14.4 px); 0.7 draws it at 10 px.
+    assert.ok(zoom >= 0.7, `fit zoom ${zoom.toFixed(2)} draws the label at ${(14.4 * zoom).toFixed(1)} px`);
+  });
+
+  it('still keeps collapsed cards apart, so the links between them have room', () => {
+    const { blocks } = collapsedOverview(34);
+    for (const a of blocks) {
+      for (const b of blocks) {
+        if (a === b) continue;
+        const apartX = Math.max(b.x - (a.x + CARD.width), a.x - (b.x + CARD.width));
+        const apartY = Math.max(b.y - (a.y + CARD.height), a.y - (b.y + CARD.height));
+        assert.ok(apartX >= 40 || apartY >= 24, `${a.communityId} and ${b.communityId} are crowded`);
+      }
+    }
+  });
+
+  it('a collapsed card next to an expanded block keeps the block gap', () => {
+    const { nodes, edges } = twoCliques();
+    const structure = communityStructure(nodes, edges);
+    const [first] = structure.partition.communities;
+    assert.ok(first);
+    const { blocks } = communityPositions(structure, [], () => CARD, new Set([first.id]));
+    const [left, right] = [...blocks].sort((a, b) => a.y - b.y || a.x - b.x);
+    assert.ok(left && right);
+    const apart = left.y === right.y ? right.x - (left.x + left.width) : right.y - (left.y + left.height);
+    assert.equal(apart, left.y === right.y ? COMMUNITY_GAP_X : COMMUNITY_GAP_Y);
   });
 });

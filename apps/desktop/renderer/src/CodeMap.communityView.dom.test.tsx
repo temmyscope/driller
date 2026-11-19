@@ -13,7 +13,7 @@ import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { env } from 'node:process';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import { communityCardNodesText } from './communityView';
@@ -187,7 +187,9 @@ describe('opening and closing a community', () => {
     await mountGrouped();
     const card = communityCardEls()[0]!;
     const label = card.querySelector('code')?.textContent ?? '';
-    card.focus();
+    // Focusing a card updates the canvas (it is brought into view), so it
+    // happens inside act, like every other focus these tests make.
+    act(() => card.focus());
     fireEvent.keyDown(card, { key: '+' });
     await waitFor(() => {
       measure();

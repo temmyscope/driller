@@ -55,6 +55,33 @@ import { measuredGridLayout, measuredGridPosition } from './measuredGrid';
 export const COMMUNITY_GAP_X = 2 * NODE_COLUMN_GAP;
 export const COMMUNITY_GAP_Y = 2 * NODE_ROW_GAP;
 
+/**
+ * W-023: the clear space between two COLLAPSED community cards. Each is one
+ * card, not a block of them, so the block gaps above — sized to keep whole
+ * blocks apart — left the cards filling about 11% of the overview, and
+ * fitting driller's own 34 drew every label at under 4 px. Wide enough for
+ * the counted link between two cards to show; a gap next to an expanded
+ * block keeps the block gap. Constants, so the shape never depends on a
+ * measurement (closed-work.md, lesson 1).
+ */
+export const COLLAPSED_GAP_X = 48;
+export const COLLAPSED_GAP_Y = 32;
+
+/**
+ * W-023: the width-to-height the all-collapsed overview is shelved toward.
+ * The square target suits blocks of cards; a collapsed card is wide and
+ * short, so a square in pixels made nine rows and a landscape canvas ran out
+ * of height first. 16:9 is a constant, never the live canvas size, so a
+ * window resize never reshapes the map.
+ */
+export const COLLAPSED_OVERVIEW_ASPECT = 16 / 9;
+
+/** The gap between two neighbouring blocks: tight only when both are collapsed cards. */
+const gapBetween = (a: { collapsed: boolean }, b: { collapsed: boolean }, axis: 'x' | 'y'): number =>
+  a.collapsed && b.collapsed
+    ? axis === 'x' ? COLLAPSED_GAP_X : COLLAPSED_GAP_Y
+    : axis === 'x' ? COMMUNITY_GAP_X : COMMUNITY_GAP_Y;
+
 /** The block holding the render-only folded Type/Module cards — not a community. */
 export const FOLDED_BLOCK_ID = 'block:folded';
 export const FOLDED_BLOCK_LABEL = 'types & modules';
@@ -406,11 +433,13 @@ export function communityPositions(
   // times wider than tall, so the first fit zoomed out to 0.54 where the old
   // grid reached 1.52. Cards the engineer cannot read are not an improvement
   // on cards in the wrong place.
+  const allCollapsed = laidOut.every(({ block }) => block.collapsed);
   const targetWidth = Math.max(
     ...laidOut.map(({ block }) => block.width),
     Math.sqrt(
+      (allCollapsed ? COLLAPSED_OVERVIEW_ASPECT : 1) *
       laidOut.reduce(
-        (area, { block }) => area + (block.width + COMMUNITY_GAP_X) * (block.height + COMMUNITY_GAP_Y),
+        (area, { block }) => area + (block.width + gapBetween(block, block, 'x')) * (block.height + gapBetween(block, block, 'y')),
         0,
       ),
     ),
@@ -432,19 +461,29 @@ export function communityPositions(
   let left = 0;
   let rowTop = 0;
   let rowHeight = 0;
+  // W-023: the gap before a block depends on its neighbour, so the row tracks
+  // the block just placed and whether every block in it was collapsed.
+  let previous: { collapsed: boolean } | null = null;
+  let rowAllCollapsed = true;
   for (const { entry } of seated) {
     const { block, positions: blockPositions } = entry;
-    if (left > 0 && left + block.width > targetWidth) {
+    const gapX = previous === null ? 0 : gapBetween(previous, block, 'x');
+    if (previous !== null && left + gapX + block.width > targetWidth) {
       left = 0;
-      rowTop += rowHeight + COMMUNITY_GAP_Y;
+      rowTop += rowHeight + gapBetween({ collapsed: rowAllCollapsed }, block, 'y');
       rowHeight = 0;
+      rowAllCollapsed = true;
+    } else {
+      left += gapX;
     }
     for (const [cardId, at] of blockPositions) {
       positions.set(cardId, { x: left + at.x, y: rowTop + at.y });
     }
     blocks.push({ ...block, x: left, y: rowTop });
-    left += block.width + COMMUNITY_GAP_X;
+    left += block.width;
     rowHeight = Math.max(rowHeight, block.height);
+    rowAllCollapsed &&= block.collapsed;
+    previous = block;
   }
   return { positions, blocks };
 }

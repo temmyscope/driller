@@ -81,9 +81,10 @@ section says what it means for the build, not what to do about it.
   **Closed 2026-11-13** (`W-012`): the diff now names files from the opened
   folder, so a project opened inside a monorepo diffs like one at its root.
   No P1 remains open.
-- **The only overview driller offers cannot be read at fit** (`W-023`), and half
-  the edge-crossing win is unrealized with no way back to it from the stable
-  version (`W-025`).
+- ~~**The only overview driller offers cannot be read at fit**~~ **Closed
+  2026-11-18** (`W-023`): collapsed community cards get their own gaps and a
+  16:9 shelf. Half the edge-crossing win is still unrealized, with no way back
+  to it from the stable version (`W-025`).
 - **The accessibility pass over the review journey is owed** (`W-152`). NFR5's
   two floors hold — nothing distinguished by colour alone, a keyboard path
   exists. Real speech output, focus under clustering and culling, and zoom have
