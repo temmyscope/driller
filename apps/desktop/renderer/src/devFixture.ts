@@ -15,7 +15,15 @@
  * from a shipped build.
  */
 
-import type { CodeMapEdge, CodeMapEdgeKind, CodeMapNode, CodeMapNodeKind } from '@driller/ipc-contracts';
+import {
+  buildDirectedAdjacency,
+  computeBlastRadiusFromAdjacency,
+  type CodeMapEdge,
+  type CodeMapEdgeKind,
+  type CodeMapNode,
+  type CodeMapNodeKind,
+  type DeterministicRiskSignal,
+} from '@driller/ipc-contracts';
 
 const NODE_KINDS: CodeMapNodeKind[] = ['Function', 'Interface', 'Type', 'Module'];
 const EDGE_KINDS: CodeMapEdgeKind[] = ['CALLS', 'IMPORTS', 'USAGE'];
@@ -65,13 +73,16 @@ function pick<T>(values: readonly T[], index: number): T {
  * requirement): roughly 1-in-7 coverage-gap, half of the remainder ready,
  * the rest pending.
  */
-function pickSummaryState(index: number): { summaryStatus: CodeMapNode['summaryStatus']; summary?: string } {
+function pickSummaryState(index: number): { summaryStatus: CodeMapNode['summaryStatus']; summary?: string; stale?: boolean } {
   if (index % 7 === 0) {
     return { summaryStatus: 'coverage-gap' };
   }
   if (index % 2 === 0) {
     return {
       summaryStatus: 'ready',
+      // W-137: about one ready summary in five has gone stale, so the
+      // staleness line renders at scale too.
+      ...(index % 10 === 0 ? { stale: true } : {}),
       // Deliberately long enough to exercise the two-line CSS clamp
       // (`.code-map__node-summary`'s `-webkit-line-clamp: 2`) at scale, not
       // just a short placeholder that always fits on one line.
@@ -113,12 +124,7 @@ export function generateSyntheticCodeMap(nodeCount: number, edgeFanout: number):
       // covers the real/ready and coverage-gap rendering paths too (review
       // finding, Low — see `pickSummaryState`).
       ...pickSummaryState(index),
-      // Story 2.1 (Phase 1): always `[]` here — matches
-      // `CodeMapNode.riskSignals`'s required-array contract (never
-      // omitted/undefined). This phase has no rendering consumer yet (Phase
-      // 3 does); populating this fixture's synthetic edges into a real
-      // blast-radius signal so 10k-Node profiling exercises the signal-strip
-      // path too is deferred to Phase 3, once that path exists to profile
+      // Filled in once the edges exist (W-138, below).
       riskSignals: [],
     });
   }
@@ -142,5 +148,35 @@ export function generateSyntheticCodeMap(nodeCount: number, edgeFanout: number):
     }
   }
 
+  // W-138 / W-139: measured signals, so the chip strip and Health Audit's
+  // heat bands have something to draw at scale. Blast radius is the real
+  // traversal over these edges; the rest vary deterministically by index, and
+  // a few cross a severe line. A measurement of zero is left out, as the
+  // Graph Service leaves co-change out.
+  const adjacency = buildDirectedAdjacency(nodes, edges);
+  nodes.forEach((node, index) => {
+    node.riskSignals = syntheticSignals(node, index, computeBlastRadiusFromAdjacency(adjacency, node.id));
+  });
+
   return { nodes, edges };
+}
+
+function syntheticSignals(node: CodeMapNode, index: number, blastRadius: number): DeterministicRiskSignal[] {
+  const location = { file: node.file, startLine: node.startLine, endLine: node.endLine };
+  const fileIndex = Math.floor(index / 50);
+  const measured: [DeterministicRiskSignal['type'], number, number][] = [
+    ['complexity', 1 + ((index * 37) % 40), 30],
+    ['cognitive-complexity', (index * 23) % 45, 35],
+    ['hotspot', (fileIndex * 13) % 12, 10],
+    ['blast-radius', blastRadius, 40],
+  ];
+  return measured
+    .filter(([, value]) => value > 0)
+    .map(([type, value, severeAt]) => ({
+      family: 'deterministic' as const,
+      type,
+      value,
+      severity: value >= severeAt ? ('severe' as const) : ('moderate' as const),
+      location,
+    }));
 }

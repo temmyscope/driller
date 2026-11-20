@@ -118,6 +118,12 @@ export {
  * expand (Option C was rejected).
  */
 export { entryReachAdjacency } from '@driller/graph-contracts';
+/**
+ * W-138: re-exported so the renderer's dev scale fixture (`devFixture.ts`)
+ * rates each synthetic Node's blast radius with the real traversal, never a
+ * second implementation.
+ */
+export { buildDirectedAdjacency, computeBlastRadiusFromAdjacency } from '@driller/graph-contracts';
 export type { DirectedAdjacency } from '@driller/graph-contracts';
 
 // ---------------------------------------------------------------------------
