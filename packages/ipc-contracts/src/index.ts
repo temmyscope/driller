@@ -118,7 +118,7 @@ export {
  * expand (Option C was rejected).
  */
 export { entryReachAdjacency } from '@driller/graph-contracts';
-export type { BidirectionalAdjacency } from '@driller/graph-contracts';
+export type { DirectedAdjacency } from '@driller/graph-contracts';
 
 // ---------------------------------------------------------------------------
 // Recent Projects (AD-5: persisted via electron-store under userData)

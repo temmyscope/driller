@@ -329,12 +329,12 @@ function asQualifiedNameFragment(query: string): string {
 export const BLAST_RADIUS_DEFAULT_HOPS = 2;
 
 /**
- * Reusable adjacency built once by `buildBidirectionalAdjacency`, consumed by
+ * Reusable adjacency built once by `buildDirectedAdjacency`, consumed by
  * `blastRadiusNodeIds`/`computeBlastRadiusFromAdjacency` and
  * `computeBlastRadiusHopDistances`. Both directions are kept as separate maps
  * (never unioned) so each search follows exactly one direction.
  */
-export interface BidirectionalAdjacency {
+export interface DirectedAdjacency {
   validNodeIds: Set<string>;
   /** source -> targets: the Nodes each Node reaches in one hop. */
   forward: Map<string, string[]>;
@@ -356,7 +356,7 @@ export interface BidirectionalAdjacency {
  * once — O(V+E) — and reuses it across every per-Node call, instead of the
  * O(N·(V+E)) that rebuilding it inside a per-Node call produced.
  */
-export function buildBidirectionalAdjacency(nodes: PathTraceNode[], edges: PathTraceEdge[]): BidirectionalAdjacency {
+export function buildDirectedAdjacency(nodes: PathTraceNode[], edges: PathTraceEdge[]): DirectedAdjacency {
   const validNodeIds = new Set(nodes.map((node) => node.id));
   const forward = new Map<string, string[]>();
   const backward = new Map<string, string[]>();
@@ -447,7 +447,7 @@ function directionalHopDistances(
  * `@driller/ipc-contracts` or any other package.
  */
 export function blastRadiusNodeIds(
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   nodeId: string,
   maxHops: number = BLAST_RADIUS_DEFAULT_HOPS,
 ): Set<string> {
@@ -476,7 +476,7 @@ export function blastRadiusNodeIds(
  * `@driller/ipc-contracts` or any other package.
  */
 export function computeBlastRadiusFromAdjacency(
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   nodeId: string,
   maxHops: number = BLAST_RADIUS_DEFAULT_HOPS,
 ): number {
@@ -484,7 +484,7 @@ export function computeBlastRadiusFromAdjacency(
 }
 
 /**
- * Single-shot convenience wrapper (`buildBidirectionalAdjacency` +
+ * Single-shot convenience wrapper (`buildDirectedAdjacency` +
  * `computeBlastRadiusFromAdjacency`) for a caller computing blast radius for
  * just one Node — e.g. ad hoc/test use. A caller computing it for many
  * Nodes against the same `nodes`/`edges` (the Code Map fetch path) should
@@ -497,7 +497,7 @@ export function computeBlastRadius(
   nodeId: string,
   maxHops: number = BLAST_RADIUS_DEFAULT_HOPS,
 ): number {
-  return computeBlastRadiusFromAdjacency(buildBidirectionalAdjacency(nodes, edges), nodeId, maxHops);
+  return computeBlastRadiusFromAdjacency(buildDirectedAdjacency(nodes, edges), nodeId, maxHops);
 }
 
 /**
@@ -536,7 +536,7 @@ export function computeBlastRadius(
  * other package.
  */
 export function computeBlastRadiusHopDistances(
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   nodeIds: string[],
 ): Map<string, number> {
   const seedIds = [...new Set(nodeIds)].filter((nodeId) => adjacency.validNodeIds.has(nodeId));
@@ -699,14 +699,14 @@ export interface EntryCandidatesOptions {
 
 /**
  * P4-7: the adjacency a candidate's reach is counted on, and the one a
- * drill from it walks — `buildBidirectionalAdjacency` over only the
+ * drill from it walks — `buildDirectedAdjacency` over only the
  * `ENTRY_CALLER_EDGE_KINDS` edges, so a stated reach always equals what a
  * full drill reveals. Dangling edges are dropped by
- * `buildBidirectionalAdjacency`; self-loops are kept there, and ignored by
+ * `buildDirectedAdjacency`; self-loops are kept there, and ignored by
  * `listEntryCandidates`.
  */
-export function entryReachAdjacency(nodes: PathTraceNode[], edges: PathTraceEdge[]): BidirectionalAdjacency {
-  return buildBidirectionalAdjacency(
+export function entryReachAdjacency(nodes: PathTraceNode[], edges: PathTraceEdge[]): DirectedAdjacency {
+  return buildDirectedAdjacency(
     nodes,
     edges.filter((edge) => ENTRY_CALLER_EDGE_KINDS.includes(edge.kind)),
   );
@@ -728,7 +728,7 @@ export function isEntryCandidateExcludedFile(file: string): boolean {
 }
 
 /** `true` when `id` has no caller in `adjacency` other than itself (a self-loop is not a caller). */
-function hasNoCaller(adjacency: BidirectionalAdjacency, id: string): boolean {
+function hasNoCaller(adjacency: DirectedAdjacency, id: string): boolean {
   const callers = adjacency.backward.get(id);
   return callers === undefined || callers.every((caller) => caller === id);
 }
@@ -1217,7 +1217,7 @@ export function listEntryCandidates(
 //
 // Lives here, not `services/graph-service` (Design Notes: "transport-
 // agnostic, pure... since Phase 3's Qodo adapter needs the identical
-// lookup — same reasoning as Story 2.1's `buildBidirectionalAdjacency`
+// lookup — same reasoning as Story 2.1's `buildDirectedAdjacency`
 // extraction"). Its Node shape is deliberately minimal, not the full
 // `CodeMapNode` (the same stance `PathTraceNode`/`PathTraceEdge` take
 // above) — any caller with compatible `{id, file, startLine, endLine}`

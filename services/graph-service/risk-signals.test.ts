@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type { BidirectionalAdjacency } from '@driller/graph-contracts';
+import type { DirectedAdjacency } from '@driller/graph-contracts';
 import type { CodeMapNode, DeterministicRiskSignalType, RiskSignal } from '@driller/ipc-contracts';
 
 import type { LcovCoverage, LcovReport } from './lcov';
@@ -246,7 +246,7 @@ describe('attachProjectRiskSignals — the fetch path', () => {
   function population() {
     const ids = range(1, 20).map((k) => `n${k}`);
     const forward = new Map(ids.map((id, i) => [id, range(1, i + 1).map((j) => `${id}-callee-${j}`)]));
-    const adjacency: BidirectionalAdjacency = { validNodeIds: new Set(ids), forward, backward: new Map() };
+    const adjacency: DirectedAdjacency = { validNodeIds: new Set(ids), forward, backward: new Map() };
     const sources: CodeMapNodeWithSignalSources[] = ids.map((id, i) => ({
       id,
       name: id,
@@ -324,7 +324,7 @@ describe('attachProjectRiskSignals — testCoverageAvailable / testCoverageHit (
       summaryStatus: 'pending',
       riskSignals: [],
     }));
-    const adjacency: BidirectionalAdjacency = {
+    const adjacency: DirectedAdjacency = {
       validNodeIds: new Set(sources.map((node) => node.id)),
       forward: new Map(),
       backward: new Map(),
@@ -426,7 +426,7 @@ describe('attachProjectRiskSignals — testCoverageAvailable / testCoverageHit (
       testCoverageAvailable: true,
       testCoverageHit: true,
     } as const satisfies CodeMapNodeWithSignalSources;
-    const adjacency: BidirectionalAdjacency = { validNodeIds: new Set(['u']), forward: new Map(), backward: new Map() };
+    const adjacency: DirectedAdjacency = { validNodeIds: new Set(['u']), forward: new Map(), backward: new Map() };
     const [node] = attachProjectRiskSignals([{ ...source }], [source], adjacency, REPORT, () => undefined);
     assert.ok(node !== undefined && !('testCoverageAvailable' in node) && !('testCoverageHit' in node));
   });
@@ -442,7 +442,7 @@ describe('attachProjectRiskSignals — testCoverageAvailable / testCoverageHit (
       summaryStatus: 'pending',
       riskSignals: [],
     };
-    const adjacency: BidirectionalAdjacency = { validNodeIds: new Set(['h']), forward: new Map(), backward: new Map() };
+    const adjacency: DirectedAdjacency = { validNodeIds: new Set(['h']), forward: new Map(), backward: new Map() };
     const [cached] = attachProjectRiskSignals([{ ...source }], [source], adjacency, REPORT, () => undefined);
     assert.ok(cached !== undefined);
     assert.equal(cached.testCoverageAvailable, true);

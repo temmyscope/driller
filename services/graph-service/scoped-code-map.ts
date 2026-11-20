@@ -12,14 +12,14 @@
  *  4. `attachFoldedModuleLinks` → `attachTypeUses` → `attachSimilar` (each
  *     re-derived from the scoped set, so nothing names an out-of-scope id);
  *  5. `annotateNodesWithSummaryState`;
- *  6. `buildBidirectionalAdjacency` (blast radius walks scoped edges only);
+ *  6. `buildDirectedAdjacency` (blast radius walks scoped edges only);
  *  7. `attachProjectRiskSignals` — severity cut over THIS file set, plus the
  *     LCOV `testCoverageAvailable` / `testCoverageHit` flags.
  * It never fetches and never awaits: everything it reads is in `RawCodeMap`
  * (plus the Node record store, through the injectable `getRecord`).
  */
 import {
-  buildBidirectionalAdjacency,
+  buildDirectedAdjacency,
   CROSS_SECTION_CALLS_MAX,
   findChangedContracts,
   findChangedNodeIds,
@@ -447,7 +447,7 @@ export interface ScopedCodeMap {
  * same "no dangling edges to entities outside the fetched node set"
  * reasoning `mcp-client.ts`'s `CODE_MAP_EDGES_QUERY` comment already
  * establishes for its own label filtering (a dangling edge is harmless —
- * React Flow silently drops it — but `buildBidirectionalAdjacency`'s blast-
+ * React Flow silently drops it — but `buildDirectedAdjacency`'s blast-
  * radius BFS has no reason to walk through a Node this filter just
  * excluded, and `traceCallPath` has no reason to trace through one either).
  */
@@ -537,7 +537,7 @@ export function buildScopedCodeMap(
   // 5. Summary state from the record store and the index's coverage gaps.
   const annotatedNodes = annotateNodesWithSummaryState(preSignalNodes, raw.coverageGapFiles, getRecord);
   // 6. Blast-radius adjacency over this file set's edges, built once.
-  const adjacency = buildBidirectionalAdjacency(preSignalNodes, edges);
+  const adjacency = buildDirectedAdjacency(preSignalNodes, edges);
   // 7. Signals built off `preSignalNodes` (which still carry the raw
   // complexity/cognitive/hotspot fields), rated across this file set in one
   // pass, and zipped onto `annotatedNodes` (1:1 in order).

@@ -121,7 +121,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import {
-  buildBidirectionalAdjacency,
+  buildDirectedAdjacency,
   computeBlastRadiusHopDistances,
   FOLDED_TYPE_IPC_MAX_USED_BY,
   listEntryCandidates,
@@ -554,7 +554,7 @@ let activeCodeMapNodes: CodeMapNode[] | undefined;
 // `undefined` alongside `activeCodeMapNodes` in `handleIndexRequest`.
 // Genuinely new cached state: before this, `edges` lived only inside
 // `handleGetCodeMapRequest`'s own local scope and was discarded once the
-// `graphService:codeMap` message posted — `buildBidirectionalAdjacency`
+// `graphService:codeMap` message posted — `buildDirectedAdjacency`
 // (used per-fetch there) needs both `nodes` and `edges`, but only `nodes`
 // was ever cached for a later on-demand call
 // (`computeBlastRadiusExpansionResult`) to reuse.
@@ -3389,7 +3389,7 @@ function handleListEntryCandidatesRequest(projectPath: string, requestId: number
  * `activeCodeMapNodes` from), never a fresh fetch.
  *
  * Unlike `computeDiffScopeResult` (which awaits slow git subprocess calls),
- * this is a plain synchronous computation — `buildBidirectionalAdjacency`
+ * this is a plain synchronous computation — `buildDirectedAdjacency`
  * and `computeBlastRadiusHopDistances` are both pure, no-I/O functions
  * (`@driller/graph-contracts`) over data already cached in this process.
  * Still applies the same `activeSummaryGenerationId`/`activeProjectPath`
@@ -3474,7 +3474,7 @@ export function computeBlastRadiusExpansionResult(
       }
       ({ nodes: scopedNodes, edges: scopedEdges } = filterToSection(projectRoot, nodes, edges, keepFile));
     }
-    const adjacency = buildBidirectionalAdjacency(scopedNodes, scopedEdges);
+    const adjacency = buildDirectedAdjacency(scopedNodes, scopedEdges);
     const hopDistancesById = computeBlastRadiusHopDistances(adjacency, nodeIds);
 
     if (activeSummaryGenerationId !== generationId || activeProjectPath !== projectRoot) {

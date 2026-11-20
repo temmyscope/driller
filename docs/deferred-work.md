@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**101 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision.
+**100 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision.
 
 ## How this is prioritized
 
@@ -229,7 +229,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
 | **W-142** | The Code Map canvas hardcodes `colorMode="dark"` on `<ReactFlow>`, while the rest of the app's styling uses theme-aware CSS custom properties — a light-mode consistency gap if/when light mode is wired up. *(was 1-3p1b)* | P4 · 0·0·0 | S | `apps/desktop/renderer/src/CodeMap.tsx:9699` |
-| **W-144** | `BidirectionalAdjacency`/`buildBidirectionalAdjacency` keep their "Bidirectional" names although the structure now holds separate `forward`/`backward` maps (the merged `neighborsById` is gone), which suggests the old undirected… *(was p0-5c)* | P4 · 0·0·0 | S | `packages/graph-contracts/src/index.ts:300-327` |
 
 ### Packaging and the release pipeline
 
@@ -279,7 +278,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **P1** | 0 | — |
 | **P2** | 1 | `W-152` |
 | **P3** | 82 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-117`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-136`, `W-153`, `W-154`, `W-157`, `W-162`, `W-163`, `W-167`, `W-171` |
-| **P4** | 18 | `W-081`, `W-086`, `W-137`, `W-138`, `W-139`, `W-140`, `W-142`, `W-144`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-166`, `W-169` |
+| **P4** | 17 | `W-081`, `W-086`, `W-137`, `W-138`, `W-139`, `W-140`, `W-142`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-166`, `W-169` |
 | **Unscored (needs a run)** | 0 | — |
 
 ## Where this came from

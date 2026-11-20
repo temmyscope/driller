@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  type BidirectionalAdjacency,
+  type DirectedAdjacency,
   blastRadiusNodeIds,
   ENTRY_CALLER_EDGE_KINDS,
   ENTRY_CANDIDATE_LOADED_BY_MAX,
@@ -282,7 +282,7 @@ function referenceEntryCandidates(graphNodes: EntryCandidateInputNode[], graphEd
   for (const graphEdge of callerEdges) {
     forward.set(graphEdge.source, [...(forward.get(graphEdge.source) ?? []), graphEdge.target]);
   }
-  const forwardOnly: BidirectionalAdjacency = { validNodeIds: new Set(byId.keys()), forward, backward: new Map() };
+  const forwardOnly: DirectedAdjacency = { validNodeIds: new Set(byId.keys()), forward, backward: new Map() };
   const qualifying = [...byId.values()]
     .filter((graphNode) => !called.has(graphNode.id) && !referenceExcludedFile(graphNode.file))
     .map((graphNode) => ({ graphNode, reach: blastRadiusNodeIds(forwardOnly, graphNode.id, Number.MAX_SAFE_INTEGER).size }))
@@ -354,7 +354,7 @@ function excludedRootCount(graph: { nodes: EntryCandidateInputNode[]; edges: Pat
  * string-keyed `blastRadiusNodeIds`, intersected as plain `Set`s with both
  * candidates removed, zero overlaps dropped, sorted by count then ids.
  */
-function referenceRelations(forwardOnly: BidirectionalAdjacency, ids: readonly string[]) {
+function referenceRelations(forwardOnly: DirectedAdjacency, ids: readonly string[]) {
   const reachOf = new Map(ids.map((id) => [id, blastRadiusNodeIds(forwardOnly, id, Number.MAX_SAFE_INTEGER)]));
   const relations: { a: string; b: string; sharedReach: number }[] = [];
   for (const first of ids) {
@@ -374,7 +374,7 @@ function referenceRelations(forwardOnly: BidirectionalAdjacency, ids: readonly s
 }
 
 /** P4-7h: the forward-only CALLS/USAGE map `referenceRelations` walks, built from the raw edges. */
-function referenceForward(graphNodes: EntryCandidateInputNode[], graphEdges: PathTraceEdge[]): BidirectionalAdjacency {
+function referenceForward(graphNodes: EntryCandidateInputNode[], graphEdges: PathTraceEdge[]): DirectedAdjacency {
   const ids = new Set(graphNodes.map((graphNode) => graphNode.id));
   const forward = new Map<string, string[]>();
   for (const graphEdge of graphEdges) {

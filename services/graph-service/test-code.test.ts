@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { buildBidirectionalAdjacency } from '@driller/graph-contracts';
+import { buildDirectedAdjacency } from '@driller/graph-contracts';
 import type { CodeMapEdge, CodeMapNode, RiskSignal } from '@driller/ipc-contracts';
 
 import { joinHotspotChangeCounts, type CodeMapNodeWithSignalSources } from './mcp-client';
@@ -189,7 +189,7 @@ function signalsOf(nodes: readonly CodeMapNode[], id: string): RiskSignal[] {
 }
 
 function riskFor(nodes: CodeMapNodeWithSignalSources[], edges: CodeMapEdge[]): CodeMapNode[] {
-  const adjacency = buildBidirectionalAdjacency(nodes, edges);
+  const adjacency = buildDirectedAdjacency(nodes, edges);
   return attachProjectRiskSignals(
     nodes.map((n) => ({ ...n })),
     nodes,

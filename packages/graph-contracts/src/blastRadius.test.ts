@@ -17,7 +17,7 @@ import {
   type PathTraceEdge,
   type PathTraceNode,
   blastRadiusNodeIds,
-  buildBidirectionalAdjacency,
+  buildDirectedAdjacency,
   computeBlastRadius,
   computeBlastRadiusFromAdjacency,
   computeBlastRadiusHopDistances,
@@ -62,13 +62,13 @@ describe('BLAST_RADIUS_DEFAULT_HOPS', () => {
 
 describe('blast radius — spec matrix', () => {
   it('chain A->B->C->D->E, Node C: 4 (D, E forward; B, A backward)', () => {
-    const adjacency = buildBidirectionalAdjacency(CHAIN_NODES, CHAIN_EDGES);
+    const adjacency = buildDirectedAdjacency(CHAIN_NODES, CHAIN_EDGES);
     assert.deepEqual(sorted(blastRadiusNodeIds(adjacency, 'C')), ['A', 'B', 'D', 'E']);
     assert.equal(computeBlastRadius(CHAIN_NODES, CHAIN_EDGES, 'C'), 4);
   });
 
   it('chain, Node A: 2 (B, C) — differs from C', () => {
-    const adjacency = buildBidirectionalAdjacency(CHAIN_NODES, CHAIN_EDGES);
+    const adjacency = buildDirectedAdjacency(CHAIN_NODES, CHAIN_EDGES);
     assert.deepEqual(sorted(blastRadiusNodeIds(adjacency, 'A')), ['B', 'C']);
     assert.deepEqual(
       CHAIN_NODES.map((node) => computeBlastRadiusFromAdjacency(adjacency, node.id)),
@@ -77,7 +77,7 @@ describe('blast radius — spec matrix', () => {
   });
 
   it('hub calling 5 spokes: hub 5, each spoke 1 (only H depends on it)', () => {
-    const adjacency = buildBidirectionalAdjacency(HUB_NODES, HUB_EDGES);
+    const adjacency = buildDirectedAdjacency(HUB_NODES, HUB_EDGES);
     assert.equal(computeBlastRadiusFromAdjacency(adjacency, 'H'), 5);
     for (const spoke of SPOKES) {
       assert.deepEqual(sorted(blastRadiusNodeIds(adjacency, spoke)), ['H'], spoke);
@@ -85,10 +85,10 @@ describe('blast radius — spec matrix', () => {
   });
 
   it('siblings S1, S3 both called by H: S1 does not count S3', () => {
-    const adjacency = buildBidirectionalAdjacency(HUB_NODES, HUB_EDGES);
+    const adjacency = buildDirectedAdjacency(HUB_NODES, HUB_EDGES);
     assert.equal(blastRadiusNodeIds(adjacency, 'S1').has('S3'), false);
     // Same for a shared callee: X -> T <- Y, X does not count Y.
-    const shared = buildBidirectionalAdjacency(nodes('X', 'Y', 'T'), [edge('X', 'T'), edge('Y', 'T')]);
+    const shared = buildDirectedAdjacency(nodes('X', 'Y', 'T'), [edge('X', 'T'), edge('Y', 'T')]);
     assert.deepEqual(sorted(blastRadiusNodeIds(shared, 'X')), ['T']);
   });
 
@@ -119,7 +119,7 @@ describe('blast radius — edge cases', () => {
 
   it('a Node exactly at the bound is counted but not expanded', () => {
     // A -> B -> C -> D: C is at 2 hops from A and has a further neighbour D.
-    const adjacency = buildBidirectionalAdjacency(nodes('A', 'B', 'C', 'D'), [
+    const adjacency = buildDirectedAdjacency(nodes('A', 'B', 'C', 'D'), [
       edge('A', 'B'),
       edge('B', 'C'),
       edge('C', 'D'),
@@ -154,7 +154,7 @@ describe('blast radius — edge cases', () => {
       edge('E', 'A'),
     ];
     const snapshot = (ns: PathTraceNode[], es: PathTraceEdge[]) => {
-      const adjacency = buildBidirectionalAdjacency(ns, es);
+      const adjacency = buildDirectedAdjacency(ns, es);
       return Object.fromEntries(
         graphNodes.map((node) => [node.id, sorted(blastRadiusNodeIds(adjacency, node.id))] as const),
       );
@@ -190,7 +190,7 @@ describe('blast radius — edge cases', () => {
 
 describe('computeBlastRadiusHopDistances (directional)', () => {
   it('keeps the smaller of forward and backward distance, seeds excluded', () => {
-    const adjacency = buildBidirectionalAdjacency(CHAIN_NODES, CHAIN_EDGES);
+    const adjacency = buildDirectedAdjacency(CHAIN_NODES, CHAIN_EDGES);
     assert.deepEqual(
       Object.fromEntries(computeBlastRadiusHopDistances(adjacency, ['C'])),
       { D: 1, E: 2, B: 1, A: 2 },
@@ -198,7 +198,7 @@ describe('computeBlastRadiusHopDistances (directional)', () => {
   });
 
   it('is unbounded: distances run past the badge cap', () => {
-    const adjacency = buildBidirectionalAdjacency(CHAIN_NODES, CHAIN_EDGES);
+    const adjacency = buildDirectedAdjacency(CHAIN_NODES, CHAIN_EDGES);
     assert.deepEqual(
       Object.fromEntries(computeBlastRadiusHopDistances(adjacency, ['A'])),
       { B: 1, C: 2, D: 3, E: 4 },
@@ -206,12 +206,12 @@ describe('computeBlastRadiusHopDistances (directional)', () => {
   });
 
   it('never reaches a sibling through a shared caller', () => {
-    const adjacency = buildBidirectionalAdjacency(HUB_NODES, HUB_EDGES);
+    const adjacency = buildDirectedAdjacency(HUB_NODES, HUB_EDGES);
     assert.deepEqual(Object.fromEntries(computeBlastRadiusHopDistances(adjacency, ['S1'])), { H: 1 });
   });
 
   it('multi-source: minimum over seeds; unknown and duplicate seeds are harmless', () => {
-    const adjacency = buildBidirectionalAdjacency(CHAIN_NODES, CHAIN_EDGES);
+    const adjacency = buildDirectedAdjacency(CHAIN_NODES, CHAIN_EDGES);
     assert.deepEqual(
       Object.fromEntries(computeBlastRadiusHopDistances(adjacency, ['A', 'E', 'A', 'missing'])),
       { B: 1, C: 2, D: 1 },
@@ -219,7 +219,7 @@ describe('computeBlastRadiusHopDistances (directional)', () => {
   });
 
   it('cycle terminates', () => {
-    const adjacency = buildBidirectionalAdjacency(CYCLE_NODES, CYCLE_EDGES);
+    const adjacency = buildDirectedAdjacency(CYCLE_NODES, CYCLE_EDGES);
     assert.deepEqual(Object.fromEntries(computeBlastRadiusHopDistances(adjacency, ['A'])), { B: 1, C: 1 });
   });
 });
@@ -233,7 +233,7 @@ describe('PR Review default highlight parity', () => {
       [nodes('X', 'Y', 'T', 'U'), [edge('X', 'T'), edge('Y', 'T'), edge('T', 'U'), edge('U', 'U')]],
     ];
     for (const [graphNodes, graphEdges] of graphs) {
-      const adjacency = buildBidirectionalAdjacency(graphNodes, graphEdges);
+      const adjacency = buildDirectedAdjacency(graphNodes, graphEdges);
       for (const node of graphNodes) {
         const highlighted = [...computeBlastRadiusHopDistances(adjacency, [node.id])]
           .filter(([, distance]) => distance >= 1 && distance <= BLAST_RADIUS_DEFAULT_HOPS)
@@ -258,7 +258,7 @@ describe('PR Review multi-seed parity', () => {
       edge('R', 'Z'),
       edge('S', 'T', 'IMPORTS'),
     ];
-    const adjacency = buildBidirectionalAdjacency(graphNodes, graphEdges);
+    const adjacency = buildDirectedAdjacency(graphNodes, graphEdges);
     for (const seeds of [['S', 'T'], ['S', 'R'], ['P', 'Z', 'M'], ['T']]) {
       const highlighted = [...computeBlastRadiusHopDistances(adjacency, seeds)]
         .filter(([, distance]) => distance >= 1 && distance <= BLAST_RADIUS_DEFAULT_HOPS)

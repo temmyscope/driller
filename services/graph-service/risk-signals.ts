@@ -9,7 +9,7 @@
  */
 import {
   computeBlastRadiusFromAdjacency,
-  type BidirectionalAdjacency,
+  type DirectedAdjacency,
 } from '@driller/graph-contracts';
 import type {
   CodeMapNode,
@@ -110,7 +110,7 @@ export type UnratedRiskSignal = Exclude<RiskSignal, DeterministicRiskSignal> | U
  */
 export function buildRiskSignals(
   node: CodeMapNodeWithSignalSources,
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   coverage: LcovCoverage | undefined,
   getRecord: (id: string) => NodeRecord | undefined = getNodeRecord,
 ): UnratedRiskSignal[] {
@@ -319,7 +319,7 @@ export function assignDeterministicSeverities(nodesSignals: readonly (readonly U
 export function attachProjectRiskSignals(
   annotatedNodes: readonly CodeMapNode[],
   sources: readonly CodeMapNodeWithSignalSources[],
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   coverage: LcovReport | undefined,
   getRecord: (id: string) => NodeRecord | undefined = getNodeRecord,
 ): CodeMapNode[] {

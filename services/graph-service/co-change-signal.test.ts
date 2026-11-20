@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type { BidirectionalAdjacency } from '@driller/graph-contracts';
+import type { DirectedAdjacency } from '@driller/graph-contracts';
 import type { CoChangingFile, DeterministicRiskSignal, RiskSignal } from '@driller/ipc-contracts';
 
 import type { CodeMapNodeWithSignalSources } from './mcp-client';
@@ -21,7 +21,7 @@ import {
   type UnratedRiskSignal,
 } from './risk-signals';
 
-const NO_ADJACENCY: BidirectionalAdjacency = { validNodeIds: new Set(), forward: new Map(), backward: new Map() };
+const NO_ADJACENCY: DirectedAdjacency = { validNodeIds: new Set(), forward: new Map(), backward: new Map() };
 
 const partners = (count: number): CoChangingFile[] =>
   Array.from({ length: count }, (_unused, index) => ({

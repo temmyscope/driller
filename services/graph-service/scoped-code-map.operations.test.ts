@@ -30,7 +30,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import {
-  buildBidirectionalAdjacency,
+  buildDirectedAdjacency,
   computeBlastRadiusHopDistances,
   findChangedContracts,
   findChangedNodeIds,
@@ -412,7 +412,7 @@ describe('P4-4 phase 2a: Blast Radius expansion with a section', () => {
       await fetchWholeMap();
       const { nodes, edges } = caches();
       for (const seeds of [['s1', 'w1'], ['p1'], ['aw1', 'ghost'], []]) {
-        const expected = Object.fromEntries(computeBlastRadiusHopDistances(buildBidirectionalAdjacency(nodes, edges), seeds));
+        const expected = Object.fromEntries(computeBlastRadiusHopDistances(buildDirectedAdjacency(nodes, edges), seeds));
         assert.deepEqual(await expandIpc(seeds), { status: 'resolved', hopDistances: expected }, `${seeds.join(',')} in ${scope.join(',')}`);
       }
     }
@@ -435,7 +435,7 @@ describe('P4-4 phase 2a: Blast Radius expansion with a section', () => {
     const { raw, appliedScope } = active();
     const section = buildScopedCodeMap(raw, keepFileForSection('api', appliedScope));
     const expected = computeBlastRadiusHopDistances(
-      buildBidirectionalAdjacency(section.preSignalNodes, section.edges),
+      buildDirectedAdjacency(section.preSignalNodes, section.edges),
       ['s1', 'w1'],
     );
     assert.deepEqual(api, Object.fromEntries(expected));

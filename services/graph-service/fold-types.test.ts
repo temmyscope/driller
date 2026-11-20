@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  buildBidirectionalAdjacency,
+  buildDirectedAdjacency,
   computeBlastRadiusFromAdjacency,
   type CodeMapEdge,
   type FoldedModule,
@@ -206,9 +206,9 @@ describe('foldTypes', () => {
     // f uses t; with t on the map, t is within f's forward reach.
     const nodes = [node('f', 'a.ts'), node('g', 'b.ts'), node('t', 'c.ts', 'Type')];
     const edges = [edge('f', 't', 'USAGE'), edge('g', 't', 'USAGE')];
-    const before = computeBlastRadiusFromAdjacency(buildBidirectionalAdjacency(nodes, edges), 'f');
+    const before = computeBlastRadiusFromAdjacency(buildDirectedAdjacency(nodes, edges), 'f');
     const result = foldTypes(nodes, edges);
-    const after = computeBlastRadiusFromAdjacency(buildBidirectionalAdjacency(result.nodes, result.edges), 'f');
+    const after = computeBlastRadiusFromAdjacency(buildDirectedAdjacency(result.nodes, result.edges), 'f');
     assert.equal(before, 1);
     assert.equal(after, 0);
   });

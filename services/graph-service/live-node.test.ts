@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { buildBidirectionalAdjacency } from '@driller/graph-contracts';
+import { buildDirectedAdjacency } from '@driller/graph-contracts';
 import type { CodeMapNode, IngestedRiskSignal, RiskSignal } from '@driller/ipc-contracts';
 
 import { deriveLiveNode } from './live-node';
@@ -156,7 +156,7 @@ describe('parity with the Code Map fetch path', () => {
    */
   function fetchPath(raw: CodeMapNodeWithSignalSources, gaps: ReadonlySet<string>, coverage?: LcovCoverage) {
     const population = [raw, ...PEERS];
-    const adjacency = buildBidirectionalAdjacency(population, []);
+    const adjacency = buildDirectedAdjacency(population, []);
     const annotated = annotateNodesWithSummaryState(population, gaps);
     const report = coverage && { lines: coverage, functions: new Map(), staleFiles: new Set<string>() };
     const node = attachProjectRiskSignals(annotated, population, adjacency, report).find((n) => n.id === raw.id);

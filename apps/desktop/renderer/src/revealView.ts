@@ -17,7 +17,7 @@
  */
 import {
   entryReachAdjacency,
-  type BidirectionalAdjacency,
+  type DirectedAdjacency,
   type CodeMapEdge,
   type CodeMapNode,
   type EntryCandidate,
@@ -1034,7 +1034,7 @@ export interface ReachById {
  * condensation, minus itself — one int-indexed walk per component, memoized,
  * so every Node of a big cycle shares one walk.
  */
-export function computeReachById(adjacency: BidirectionalAdjacency): ReachById {
+export function computeReachById(adjacency: DirectedAdjacency): ReachById {
   let index: ComponentReachIndex | null = null;
   return {
     get(id: string): number {
@@ -1056,7 +1056,7 @@ class ComponentReachIndex {
   private readonly queue: Int32Array;
   private stamp = 0;
 
-  constructor(adjacency: BidirectionalAdjacency) {
+  constructor(adjacency: DirectedAdjacency) {
     const ids = [...adjacency.validNodeIds];
     const count = ids.length;
     ids.forEach((id, i) => this.indexOf.set(id, i));
@@ -1211,7 +1211,7 @@ class ComponentReachIndex {
 export interface RevealDrillGraph {
   /** The fetch's edges array — its identity (`mapStamp`). */
   edges: readonly CodeMapEdge[];
-  adjacency: BidirectionalAdjacency;
+  adjacency: DirectedAdjacency;
   reachById: ReachById;
 }
 
@@ -1235,7 +1235,7 @@ export function revealDrillGraphFor(
 }
 
 /** `id`'s distinct callees in the drill adjacency, in adjacency order. */
-function calleesOf(adjacency: BidirectionalAdjacency, id: string): string[] {
+function calleesOf(adjacency: DirectedAdjacency, id: string): string[] {
   return [...new Set(adjacency.forward.get(id) ?? [])];
 }
 
@@ -1254,7 +1254,7 @@ function byReachThenId(reachById: ReachById): (a: string, b: string) => number {
 function revealChildren(
   entries: RevealEntry[],
   revealedIds: Set<string>,
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   reachById: ReachById,
   parentId: string,
   depth: number,
@@ -1294,7 +1294,7 @@ function isExpanded(state: RevealState, id: string): boolean {
  */
 export function expandNode(
   state: RevealState,
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   reachById: ReachById,
   id: string,
 ): RevealState {
@@ -1337,7 +1337,7 @@ function representedUnder(state: RevealState, parentId: string): Set<string> {
  */
 export function expandStub(
   state: RevealState,
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
   reachById: ReachById,
   parentId: string,
 ): RevealState {
@@ -1439,7 +1439,7 @@ export function collapseNode(state: RevealState, id: string): RevealState {
 export function pruneRevealState(
   state: RevealState,
   nodeIds: ReadonlySet<string>,
-  adjacency?: BidirectionalAdjacency,
+  adjacency?: DirectedAdjacency,
 ): RevealState {
   const calls = (parentId: string, id: string) =>
     adjacency === undefined || (adjacency.forward.get(parentId) ?? []).includes(id);
@@ -1500,7 +1500,7 @@ export function pruneRevealState(
 function completeExpandedParents(
   entries: readonly RevealEntry[],
   depthOf: ReadonlyMap<string, number>,
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
 ): RevealEntry[] {
   const represented = new Map<string, Set<string>>();
   for (const entry of entries) {
@@ -1580,7 +1580,7 @@ export type RevealDrillControl = { kind: 'expand'; count: number } | { kind: 'co
  */
 export function revealDrillControls(
   state: RevealState,
-  adjacency: BidirectionalAdjacency,
+  adjacency: DirectedAdjacency,
 ): ReadonlyMap<string, RevealDrillControl> {
   const parents = new Set<string>();
   for (const entry of state.entries) {
@@ -1618,7 +1618,7 @@ export type RevealAuxCard =
 export function revealAuxCards(
   state: RevealState,
   nameOf: (id: string) => string | undefined,
-  adjacency?: BidirectionalAdjacency,
+  adjacency?: DirectedAdjacency,
 ): RevealAuxCard[] {
   const cards: RevealAuxCard[] = [];
   const seen = new Set<string>();
