@@ -4425,6 +4425,8 @@ interface DrillerDevPerfWindow {
     frameDeltaWriteIndex: number;
     frameDeltaCount: number;
     selectionToDetailMs: number[];
+    /** W-140: a card's Source pill click until the source view responds (shown, or its error). */
+    sourceOpenMs: number[];
   };
 }
 
@@ -4438,9 +4440,19 @@ function getDevPerfState(): NonNullable<DrillerDevPerfWindow['__drillerPerf']> {
       frameDeltaWriteIndex: 0,
       frameDeltaCount: 0,
       selectionToDetailMs: [],
+      sourceOpenMs: [],
     };
   }
   return perfWindow.__drillerPerf;
+}
+
+/**
+ * W-140: whether a Source pill click has been answered. The dev fixture's
+ * files back nothing on disk, so its error state is a response too; only
+ * "still loading" is not.
+ */
+export function sourceViewResponded(view: SourceViewState): boolean {
+  return view.status === 'open' || view.status === 'error';
 }
 
 /** O(1) ring-buffer write — see `DrillerDevPerfWindow`'s doc comment. */
@@ -5771,6 +5783,8 @@ export function CodeMap({
   // set right before a click/activation opens the source view, read back out
   // once `sourceView` actually reaches `'open'` (see the effect below).
   const selectionStartRef = useRef<number | null>(null);
+  // W-140: the same, for a card's Source pill (dev fixture mode only).
+  const sourceStartRef = useRef<number | null>(null);
 
   // Story 1.4 Design Notes: "track the most recently `navigateToNode`'d or
   // clicked Node ID in a ref" — a traversal-local concept, not a new global
@@ -6762,6 +6776,18 @@ export function CodeMap({
   // the `focusedNodeIdRef` write, and the dev-fixture selection timer — now
   // genuinely a selection-to-*detail* measurement, read back by the effect
   // keyed on `nodeDetail` further below.
+  // W-140: what a card's Source pill calls — the source open, timed in dev
+  // fixture mode. Every other way into the source viewer is untimed.
+  const openSourceFromCard = useCallback(
+    (node: CodeMapNode) => {
+      if (isDevFixtureMode) {
+        sourceStartRef.current = performance.now();
+      }
+      openSourceForNode(node);
+    },
+    [isDevFixtureMode, openSourceForNode],
+  );
+
   const activateNode = useCallback(
     (node: CodeMapNode) => {
       // Design Notes: a click/keyboard activation counts as "focusing" a
@@ -7095,6 +7121,16 @@ export function CodeMap({
   // alone left this array permanently empty — that whole hazard is gone now
   // that what activation opens is rendered from already-fetched Node data
   // with no disk I/O in the path at all.
+  // W-140: a card's Source pill, timed until the source view responds.
+  useEffect(() => {
+    if (!isDevFixtureMode || sourceStartRef.current === null || !sourceViewResponded(sourceView)) {
+      return;
+    }
+    const elapsed = performance.now() - sourceStartRef.current;
+    sourceStartRef.current = null;
+    getDevPerfState().sourceOpenMs.push(elapsed);
+  }, [isDevFixtureMode, sourceView]);
+
   useEffect(() => {
     if (!isDevFixtureMode || selectionStartRef.current === null) {
       return;
@@ -7687,7 +7723,7 @@ export function CodeMap({
               fullPopulation?.mapNodes ?? population.riskNodes,
               activateNode,
               showNeighbors,
-              openSourceForNode,
+              openSourceFromCard,
               adjacency,
               noSummaryBackendAvailable,
               cloudSelectedNoKey,
@@ -7709,7 +7745,7 @@ export function CodeMap({
               revealCanvas.population.mapNodes,
               activateNode,
               showNeighbors,
-              openSourceForNode,
+              openSourceFromCard,
               adjacency,
               noSummaryBackendAvailable,
               cloudSelectedNoKey,
@@ -7732,7 +7768,7 @@ export function CodeMap({
       fullGrid,
       activateNode,
       showNeighbors,
-      openSourceForNode,
+      openSourceFromCard,
       adjacency,
       noSummaryBackendAvailable,
       cloudSelectedNoKey,
