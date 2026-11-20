@@ -415,6 +415,17 @@ describe('styles.css floated-control disabled state (FIX-4)', () => {
     );
   });
 
+  it('W-160: every notice tone\'s glyph is at least 3:1 on every --panel-alt definition (a non-text graphic, WCAG 1.4.11)', () => {
+    for (const tone of ['--accent', '--risk-amber', '--risk-red']) {
+      for (const glyph of hexDefinitionsOf(tone)) {
+        for (const surface of hexDefinitionsOf('--panel-alt')) {
+          const ratio = contrastRatio(glyph, surface);
+          assert.ok(ratio >= 3, `${tone} ${glyph} on --panel-alt ${surface} is ${ratio.toFixed(2)}:1`);
+        }
+      }
+    }
+  });
+
   it('--text-mute is at least 4.5:1 on every --panel-alt definition', () => {
     for (const text of hexDefinitionsOf('--text-mute')) {
       for (const surface of hexDefinitionsOf('--panel-alt')) {
