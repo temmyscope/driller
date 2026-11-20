@@ -1,5 +1,5 @@
 /**
- * Live checks that were owed and never run, on the basic fixture — backlog items **W-158**, **W-161** and **W-156**:
+ * Live checks that were owed and never run, on the basic fixture — backlog items **W-158**, **W-161**, **W-156** and **W-171**:
  *
  * 1. W-158: in the Full map no two Node cards overlap. Every card grew a
  *    pill row (source is always available) against a fixed 110 px row
@@ -10,6 +10,8 @@
  *    button comes back; a Path Trace search replaces the neighbour trace.
  * 3. W-156: at the 640 × 480 minimum window, the Path Trace search (top
  *    left) and the history toolbar (top right) do not overlap.
+ * 4. W-171: at that window the map controls fold behind one button and
+ *    leave the call tree clear; opened, their toggles show.
  *
  * With `E2E_SHOT_DIR` set, each step also saves a screenshot there.
  *
@@ -63,8 +65,8 @@ const neighbourPanel = (page: Page, direction: 'Callers' | 'Callees', origin: st
 
 export const owed: Journey = {
   id: 'owed',
-  rows: ['W-158', 'W-161', 'W-156'],
-  title: 'owed live checks: Full cards never overlap; neighbour pills round trip; toolbars clear at the minimum window',
+  rows: ['W-158', 'W-161', 'W-156', 'W-171'],
+  title: 'owed live checks: Full cards never overlap; neighbour pills round trip; toolbars clear and map controls fold at the minimum window',
   prepare: (env) => ({ projectPath: createFixtureProject(env.fixtureSource) }),
   steps: [
     landingStep,
@@ -129,6 +131,26 @@ export const owed: Journey = {
         if (overlaps(search, history)) {
           throw new Error(`overlap at ${await page.evaluate(() => `${window.innerWidth}×${window.innerHeight}`)}: search ${JSON.stringify(search)}, history ${JSON.stringify(history)}`);
         }
+      },
+    },
+    {
+      name: 'W-171: at the minimum window the map controls fold, clear of the call tree, and open on demand',
+      run: async ({ page }) => {
+        const controls = page.getByRole('group', { name: 'Map controls' });
+        const fold = controls.getByRole('button', { name: 'Map controls', exact: true });
+        await fold.waitFor({ state: 'visible' });
+        if ((await fold.getAttribute('aria-expanded')) !== 'false') throw new Error('the map controls did not start folded');
+        const folded = await boxOf(controls, 'folded map controls');
+        const callTree = await boxOf(page.getByRole('region', { name: 'Call tree' }), 'call tree');
+        await shot(page, 'controls-folded');
+        if (overlaps(folded, callTree)) {
+          throw new Error(`folded controls overlap the call tree: ${JSON.stringify(folded)} vs ${JSON.stringify(callTree)}`);
+        }
+        await fold.click();
+        await controls.getByRole('checkbox', { name: 'Risk signals' }).waitFor({ state: 'visible' });
+        await shot(page, 'controls-open');
+        await fold.click();
+        await controls.getByRole('checkbox', { name: 'Risk signals' }).waitFor({ state: 'detached' });
       },
     },
   ],

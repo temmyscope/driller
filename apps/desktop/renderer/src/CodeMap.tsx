@@ -3591,6 +3591,22 @@ export function resolvePrReviewView(
 }
 
 /**
+ * W-171: below this canvas size the floating map controls (signal toggles,
+ * legend, view toggle and its notice) fold behind one "Map controls" button.
+ * Open, the panel is about 220 px wide and 300 px tall; on a canvas under
+ * 800 × 360 it covered most of the map and the Path Trace call tree.
+ */
+export const MAP_CONTROLS_FOLD_BELOW = { width: 800, height: 360 } as const;
+
+/** Whether the map controls fold on a canvas of `size`. An unmeasured canvas (0 × 0) does not fold. */
+export function mapControlsFold(size: { width: number; height: number }): boolean {
+  if (size.width <= 0 || size.height <= 0) {
+    return false;
+  }
+  return size.width < MAP_CONTROLS_FOLD_BELOW.width || size.height < MAP_CONTROLS_FOLD_BELOW.height;
+}
+
+/**
  * P4-3a: the canvas's height — `.code-map` minus the metrics table's band
  * (`--code-map-table-height`, 0 without the table), so nothing floats over
  * the table and the canvas resizes when the table appears or goes.
@@ -5731,6 +5747,11 @@ export function CodeMap({
   const [mapHeight, setMapHeight] = useState(0);
   const [requestedMetricsTableHeight, setRequestedMetricsTableHeight] = useState<number | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  // W-171: on a small canvas the map controls fold behind one button; this
+  // is whether the user has opened them there.
+  const [mapControlsOpen, setMapControlsOpen] = useState(false);
+  const mapControlsFolded = mapControlsFold(containerSize);
+  const mapControlsShown = !mapControlsFolded || mapControlsOpen;
   // FIX-1: the same size as a ref, so `fitViewToPath` reads the latest value
   // without depending on it (a resize must never re-create — and so never
   // re-trigger — the route fit and throw away the user's own pan/zoom).
@@ -10153,101 +10174,126 @@ export function CodeMap({
               position="bottom-right"
               className="code-map__signal-toggle-panel"
               role="group"
-              aria-label="Risk signal layer controls"
+              aria-label="Map controls"
             >
-              <label className="code-map__signal-toggle">
-                <input
-                  type="checkbox"
-                  checked={showDeterministicSignals}
-                  onChange={(event) => setShowDeterministicSignals(event.target.checked)}
-                />
-                Risk signals
-              </label>
-              {/* Story 2.2 (Phase 3): the LLM-judgment layer's own checkbox —
-                  added to this same Panel rather than a new one (Boundaries &
-                  Constraints: "not a second floating Panel" — every remaining
-                  map corner is already claimed, per Story 2.1 Phase 3's own
-                  review-round finding cited on the Panel above). A fully
-                  independent `useState`/handler — never reads or writes
-                  `showDeterministicSignals`. Visible label reads "AI
-                  judgment", matching the callout's own "AI judgment:" framing
-                  (this story's Intent) rather than the internal `'llm-
-                  judgment'` family name. */}
-              <label className="code-map__signal-toggle">
-                <input
-                  type="checkbox"
-                  checked={showLlmJudgment}
-                  onChange={(event) => setShowLlmJudgment(event.target.checked)}
-                />
-                AI judgment
-              </label>
-              {/* Story 2.3 (Phase 4): the ingested-PR-bot-findings layer's own
-                  checkbox — added to this same Panel rather than a new one
-                  (same "not a second floating Panel" reasoning Story 2.2
-                  Phase 3's own comment above already cites), a fully
-                  independent `useState`/handler that never reads or writes
-                  `showDeterministicSignals`/`showLlmJudgment`. Visible label
-                  reads "PR-bot findings" — a user with no visibility into the
-                  internal `'ingested'` family name couldn't infer what the
-                  checkbox does from that term alone (same reasoning the
-                  Panel's own doc comment above applies to "Risk signals"/"AI
-                  judgment"). */}
-              <label className="code-map__signal-toggle">
-                <input
-                  type="checkbox"
-                  checked={showIngestedFindings}
-                  onChange={(event) => setShowIngestedFindings(event.target.checked)}
-                />
-                PR-bot findings
-              </label>
-              {/* P4-2 phase 3c: "Show types & modules" — draws the folded
-                  Types/Interfaces/Modules back on the canvas, render only; off
-                  by default and remembered per project. The hint says what it
-                  doesn't do: no risk number moves. */}
-              <label className="code-map__signal-toggle" title={SHOW_FOLDED_KINDS_HINT}>
-                <input
-                  type="checkbox"
-                  checked={showFoldedKinds}
-                  onChange={(event) => changeShowFoldedKinds(event.target.checked)}
-                  aria-describedby={SHOW_FOLDED_KINDS_HINT_ID}
-                />
-                Show types &amp; modules
-              </label>
-              <span id={SHOW_FOLDED_KINDS_HINT_ID} className="code-map__signal-toggle-hint">
-                Risk numbers unchanged
-                <span className="visually-hidden">: {SHOW_FOLDED_KINDS_HINT}</span>
-              </span>
-              {/* P4-7d: "Revealed / Full map" — Code Map mode only (PR Review
-                  always renders Full; Health Audit has no canvas). The status
-                  line is always mounted with it, so its text is announced:
-                  the listing's loading line, or the switch to Full a
-                  navigation to a hidden Node made. */}
-              {/* W-021: what the markings on the canvas mean — only the ones
-                  drawn right now (`canvasHighlightLegend.tsx`). */}
-              <CanvasHighlightLegend
-                highlights={{
-                  changed: renderChangedIds.size > 0,
-                  traced: pathHighlightNodeIds.size > 0,
-                  blastRadiusHops: blastRadiusNodeIds.size > 0 ? blastRadiusDepth : null,
-                  lastOpened: edgeAnchorId !== null && renderedVisibleIds.has(edgeAnchorId),
-                }}
-              />
+              {/* W-171: on a small canvas everything below folds behind this
+                  one button (`mapControlsFold`), except the status line,
+                  which stays mounted so a Revealed / Full change is still
+                  announced. */}
+              {mapControlsFolded && (
+                <button
+                  type="button"
+                  className="code-map__controls-fold"
+                  aria-expanded={mapControlsOpen}
+                  onClick={() => setMapControlsOpen((open) => !open)}
+                >
+                  Map controls
+                </button>
+              )}
+              {mapControlsShown && (
+                <>
+                  <label className="code-map__signal-toggle">
+                    <input
+                      type="checkbox"
+                      checked={showDeterministicSignals}
+                      onChange={(event) => setShowDeterministicSignals(event.target.checked)}
+                    />
+                    Risk signals
+                  </label>
+                  {/* Story 2.2 (Phase 3): the LLM-judgment layer's own checkbox —
+                      added to this same Panel rather than a new one (Boundaries &
+                      Constraints: "not a second floating Panel" — every remaining
+                      map corner is already claimed, per Story 2.1 Phase 3's own
+                      review-round finding cited on the Panel above). A fully
+                      independent `useState`/handler — never reads or writes
+                      `showDeterministicSignals`. Visible label reads "AI
+                      judgment", matching the callout's own "AI judgment:" framing
+                      (this story's Intent) rather than the internal `'llm-
+                      judgment'` family name. */}
+                  <label className="code-map__signal-toggle">
+                    <input
+                      type="checkbox"
+                      checked={showLlmJudgment}
+                      onChange={(event) => setShowLlmJudgment(event.target.checked)}
+                    />
+                    AI judgment
+                  </label>
+                  {/* Story 2.3 (Phase 4): the ingested-PR-bot-findings layer's own
+                      checkbox — added to this same Panel rather than a new one
+                      (same "not a second floating Panel" reasoning Story 2.2
+                      Phase 3's own comment above already cites), a fully
+                      independent `useState`/handler that never reads or writes
+                      `showDeterministicSignals`/`showLlmJudgment`. Visible label
+                      reads "PR-bot findings" — a user with no visibility into the
+                      internal `'ingested'` family name couldn't infer what the
+                      checkbox does from that term alone (same reasoning the
+                      Panel's own doc comment above applies to "Risk signals"/"AI
+                      judgment"). */}
+                  <label className="code-map__signal-toggle">
+                    <input
+                      type="checkbox"
+                      checked={showIngestedFindings}
+                      onChange={(event) => setShowIngestedFindings(event.target.checked)}
+                    />
+                    PR-bot findings
+                  </label>
+                  {/* P4-2 phase 3c: "Show types & modules" — draws the folded
+                      Types/Interfaces/Modules back on the canvas, render only; off
+                      by default and remembered per project. The hint says what it
+                      doesn't do: no risk number moves. */}
+                  <label className="code-map__signal-toggle" title={SHOW_FOLDED_KINDS_HINT}>
+                    <input
+                      type="checkbox"
+                      checked={showFoldedKinds}
+                      onChange={(event) => changeShowFoldedKinds(event.target.checked)}
+                      aria-describedby={SHOW_FOLDED_KINDS_HINT_ID}
+                    />
+                    Show types &amp; modules
+                  </label>
+                  <span id={SHOW_FOLDED_KINDS_HINT_ID} className="code-map__signal-toggle-hint">
+                    Risk numbers unchanged
+                    <span className="visually-hidden">: {SHOW_FOLDED_KINDS_HINT}</span>
+                  </span>
+                  {/* P4-7d: "Revealed / Full map" — Code Map mode only (PR Review
+                      always renders Full; Health Audit has no canvas). The status
+                      line is always mounted with it, so its text is announced:
+                      the listing's loading line, or the switch to Full a
+                      navigation to a hidden Node made. */}
+                  {/* W-021: what the markings on the canvas mean — only the ones
+                      drawn right now (`canvasHighlightLegend.tsx`). */}
+                  <CanvasHighlightLegend
+                    highlights={{
+                      changed: renderChangedIds.size > 0,
+                      traced: pathHighlightNodeIds.size > 0,
+                      blastRadiusHops: blastRadiusNodeIds.size > 0 ? blastRadiusDepth : null,
+                      lastOpened: edgeAnchorId !== null && renderedVisibleIds.has(edgeAnchorId),
+                    }}
+                  />
+                </>
+              )}
               {mode === 'codeMap' && (
                 <>
-                  <RevealViewToggle view={revealView} onChange={changeRevealView} />
-                  <p className="code-map__reveal-status" role="status">
+                  {mapControlsShown && <RevealViewToggle view={revealView} onChange={changeRevealView} />}
+                  <p
+                    className={mapControlsShown ? 'code-map__reveal-status' : 'code-map__reveal-status visually-hidden'}
+                    role="status"
+                  >
                     {revealStatus}
                   </p>
-                  {/* Full map's collapsed community view: grouped cards, or
-                      every Node as Full always drew it. */}
-                  {!revealDrawn && communityApplies && (
-                    <CommunityViewToggle mode={communityMode} onChange={changeCommunityMode} />
+                  {mapControlsShown && (
+                    <>
+                      {/* Full map's collapsed community view: grouped cards, or
+                          every Node as Full always drew it. */}
+                      {!revealDrawn && communityApplies && (
+                        <CommunityViewToggle mode={communityMode} onChange={changeCommunityMode} />
+                      )}
+                      {/* Full map's collapsed community view, when it has no
+                          community cards to show and owes the reason. */}
+                      {!revealDrawn && communityNotice !== null && <CommunityNoticeLine notice={communityNotice} />}
+                      {/* P4-7h: the shared-reach edge's legend, Revealed only. */}
+                      {revealDrawn && <RevealEdgeLegend />}
+                    </>
                   )}
-                  {/* Full map's collapsed community view, when it has no
-                      community cards to show and owes the reason. */}
-                  {!revealDrawn && communityNotice !== null && <CommunityNoticeLine notice={communityNotice} />}
-                  {/* P4-7h: the shared-reach edge's legend, Revealed only. */}
-                  {revealDrawn && <RevealEdgeLegend />}
                 </>
               )}
             </Panel>
