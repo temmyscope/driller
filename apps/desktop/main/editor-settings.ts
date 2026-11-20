@@ -23,7 +23,7 @@
  */
 
 import Store from 'electron-store';
-import type { EditorPreference } from '@driller/ipc-contracts';
+import { isEditorPreference, type EditorPreference } from '@driller/ipc-contracts';
 
 import { coerceJetBrainsProduct } from './jetbrains-editor';
 
@@ -45,9 +45,7 @@ const DEFAULT_EDITOR_PREFERENCE: EditorPreference = 'system-default';
  * the key is entirely absent.
  */
 function coerceEditorPreference(value: unknown): EditorPreference {
-  return value === 'vscode' || value === 'jetbrains' || value === 'system-default'
-    ? value
-    : DEFAULT_EDITOR_PREFERENCE;
+  return isEditorPreference(value) ? value : DEFAULT_EDITOR_PREFERENCE;
 }
 
 /** The subset of electron-store's API this module actually uses. */
@@ -143,7 +141,7 @@ export function getEditorPreference(): EditorPreference {
 
 /** Sets the external editor preference choice. */
 export function setEditorPreference(value: EditorPreference): void {
-  if (value !== 'vscode' && value !== 'jetbrains' && value !== 'system-default') {
+  if (!isEditorPreference(value)) {
     // Defensive: a renderer-supplied value crosses the contextBridge
     // boundary as an untyped value at runtime (same precedent as
     // backend-settings.ts's setActiveBackend) — silently ignored rather

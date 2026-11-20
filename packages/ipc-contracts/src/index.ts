@@ -1209,7 +1209,15 @@ export type DiagnosticLogEntry =
  * `'system-default'` is the always-safe fallback (no line-jump support in
  * Phase 2); `'vscode'`/`'jetbrains'` get exact-line-jump there.
  */
-export type EditorPreference = 'vscode' | 'jetbrains' | 'system-default';
+/** W-141: every editor a preference may name — the one list the IPC handler, the setter and the stored-value coercion all check against. */
+export const EDITOR_PREFERENCES = ['vscode', 'jetbrains', 'system-default'] as const;
+
+export type EditorPreference = (typeof EDITOR_PREFERENCES)[number];
+
+/** W-141: whether an untrusted value (from the renderer, or a hand-edited settings file) names an editor. */
+export function isEditorPreference(value: unknown): value is EditorPreference {
+  return typeof value === 'string' && (EDITOR_PREFERENCES as readonly string[]).includes(value);
+}
 
 /**
  * W-047: one JetBrains IDE registered on this machine — its URL scheme

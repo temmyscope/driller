@@ -34,6 +34,7 @@ import {
   type DiffScopeCarryResult,
   type DiffScopeResult,
   type EditorPreference,
+  isEditorPreference,
   type JetBrainsProducts,
   type EntryCandidatesResult,
   type EntryPinUpdateResult,
@@ -2141,7 +2142,7 @@ function registerIpcHandlers(): void {
     // runtime (same precedent as settingsSetActiveBackend above);
     // setEditorPreference itself also defensively no-ops on an invalid
     // value.
-    if (value !== 'vscode' && value !== 'jetbrains' && value !== 'system-default') {
+    if (!isEditorPreference(value)) {
       return;
     }
     setEditorPreference(value);
