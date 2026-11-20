@@ -32,6 +32,7 @@ import {
   diffSnapshots,
   findCbmProcesses,
   forgeStartCommand,
+  launchCommand,
   formatStepTable,
   graphServiceGuardCaptured,
   groupMembers,
@@ -609,6 +610,26 @@ describe('spawn environment', () => {
     assert.throws(() => forgeStartCommand(os.tmpdir(), '/x'), /electron-forge is not installed/);
   });
 
+  it('W-168: with E2E_APP set, launches that packaged app itself, with the same DevTools port and temp userData', () => {
+    const exe = '/Users/me/builds/driller.app/Contents/MacOS/driller';
+    assert.deepEqual(launchCommand(APP_ROOT, '/tmp/driller-e2e-userdata-2', { E2E_APP: exe }), {
+      command: exe,
+      args: ['--remote-debugging-port=0', '--user-data-dir=/tmp/driller-e2e-userdata-2'],
+      cwd: '/Users/me/builds/driller.app/Contents/MacOS',
+    });
+  });
+
+  it('W-168: without E2E_APP, launches the dev app through electron-forge, as before', () => {
+    assert.deepEqual(launchCommand(APP_ROOT, '/tmp/u', {}), forgeStartCommand(APP_ROOT, '/tmp/u'));
+  });
+
+  it('W-168: refuses a packaged app inside the repository, which would resolve into its node_modules', () => {
+    assert.throws(
+      () => launchCommand(APP_ROOT, '/tmp/u', { E2E_APP: path.join(APP_ROOT, 'apps/desktop/out/driller-darwin-arm64/driller.app/Contents/MacOS/driller') }),
+      /outside the repository/,
+    );
+  });
+
   it("collects the hosts the network guard refused, from both of its messages", () => {
     const output = [
       'Error: NetworkDisabledInTests: huggingface.co (in graph-service.js: non-loopback network is disabled …)',
@@ -647,6 +668,15 @@ describe('spawn environment', () => {
     });
   });
 
+  it('W-168: against a packaged build the check is reported skipped, with why, and fails nothing', () => {
+    // Electron's fuses switch NODE_OPTIONS off in a packaged app, so the guard cannot load there.
+    const check = noHuggingFaceHostCheck('no guard output at all', { packaged: true });
+    assert.equal(check.ok, true, 'a check that cannot run does not fail the journey');
+    assert.equal(check.skipped, true);
+    assert.match(check.name, /packaged build/);
+    assert.match(formatStepTable([check]), /SKIP/);
+  });
+
   it("P5-c review round 1: the check fails when the Graph Service's guard output wasn't captured (positive control)", () => {
     const missing = noHuggingFaceHostCheck('NetworkGuardActive: node_modules/@electron-forge/cli/dist/electron-forge-start.js\nall quiet');
     assert.equal(missing.ok, false);
@@ -682,7 +712,7 @@ describe('spawn environment', () => {
 
   it('P5-c: run.ts adds the check over the whole app output to every journey, and no longer calls a refusal expected (source)', () => {
     const run = readFileSync(fileURLToPath(new URL('./run.ts', import.meta.url)), 'utf8');
-    assert.match(run, /const appOutput = outputs\.map\(\(o\) => o\(\)\)\.join\('\\n'\);\s*const refused = refusedHosts\(appOutput\);\s*const checks: StepResult\[\] = \[[\s\S]*?noHuggingFaceHostCheck\(appOutput\),\s*\];/);
+    assert.match(run, /const appOutput = outputs\.map\(\(o\) => o\(\)\)\.join\('\\n'\);\s*const refused = refusedHosts\(appOutput\);\s*const checks: StepResult\[\] = \[[\s\S]*?noHuggingFaceHostCheck\(appOutput(, \{[^}]*\})?\),\s*\];/);
     assert.doesNotMatch(run, /expected, e\.g\. the local-model download/);
   });
 });

@@ -7,6 +7,8 @@
  *   npm run e2e                         every journey
  *   npm run e2e -- --report             … and one `✅ <date> (e2e)` / `❌ <step>` line per row
  *   npm run e2e -- --only P0-5          only the journey covering that row (or journey id); repeatable
+ *   E2E_APP=<packaged executable> npm run e2e   the same journeys against a packaged
+ *                                       build, copied outside the repository (W-168)
  *
  * Journeys are independent: each starts its own app on a fresh temp
  * userData (P4-7g's relaunch restarts it on the same one). A failing journey
@@ -47,7 +49,7 @@ import {
   decidePreflight,
   diffSnapshots,
   findCbmProcesses,
-  forgeStartCommand,
+  launchCommand,
   formatStepTable,
   groupMembers,
   installExitHandlers,
@@ -246,7 +248,7 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
           error: report.failures.map((f) => `${f.phase}: ${f.message}`).join(' | ') || undefined,
         },
         // P5-c: every journey seeds Cloud, so no local-model download.
-        noHuggingFaceHostCheck(appOutput),
+        noHuggingFaceHostCheck(appOutput, { packaged: Boolean(process.env.E2E_APP) }),
       ];
       log(`\n${formatStepTable([...results, ...checks])}`);
       if (refused.length > 0) log(`network guard refused: ${refused.join(', ')}`);
@@ -324,7 +326,7 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
       const until = Date.now() + limitMs;
       const left = () => Math.max(1_000, until - Date.now());
       await waitForPortFree(Math.min(30_000, left()));
-      const { command, args, cwd } = forgeStartCommand(APP_ROOT, userDataDir);
+      const { command, args, cwd } = launchCommand(APP_ROOT, userDataDir, process.env);
       app = startAppProcess(command, args, {
         cwd,
         env: appEnv({ base: process.env, guardPath: NETWORK_GUARD, cbmCacheDir, appTmpDir }),

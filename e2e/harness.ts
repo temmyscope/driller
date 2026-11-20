@@ -418,7 +418,7 @@ export async function runSteps<C>(
 
 /** The per-step pass/fail table `npm run e2e` prints. */
 export function formatStepTable(results: readonly StepResult[]): string {
-  const status = (r: StepResult) => (r.ok ? 'PASS' : r.skipped ? 'SKIP' : r.timedOut ? 'TIMEOUT' : 'FAIL');
+  const status = (r: StepResult) => (r.skipped ? 'SKIP' : r.ok ? 'PASS' : r.timedOut ? 'TIMEOUT' : 'FAIL');
   const nameWidth = Math.max(4, ...results.map((r) => r.name.length));
   const lines = [`${'step'.padEnd(nameWidth)}  result   time`, `${'-'.repeat(nameWidth)}  -------  ------`];
   for (const r of results) {
@@ -534,7 +534,17 @@ export function graphServiceGuardCaptured(output: string): boolean {
  * (review round 1, the positive control) the Graph Service's guard output
  * was captured, so an empty refusal list means something.
  */
-export function noHuggingFaceHostCheck(output: string): StepResult {
+export function noHuggingFaceHostCheck(output: string, { packaged = false }: { packaged?: boolean } = {}): StepResult {
+  if (packaged) {
+    // W-168: a packaged app's Electron fuses switch NODE_OPTIONS off, so the
+    // guard cannot load there and there is nothing to read. Said, not failed.
+    return {
+      name: 'No Hugging Face host check: not possible in a packaged build (NODE_OPTIONS is fused off)',
+      ok: true,
+      skipped: true,
+      ms: 0,
+    };
+  }
   const hosts = huggingFaceHosts(refusedHosts(output));
   const captured = graphServiceGuardCaptured(output);
   const errors = [
@@ -632,6 +642,34 @@ export function forgeStartCommand(appRoot: string, userDataDir: string): { comma
     command: process.execPath,
     args: [forgeStart, '--', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`],
     cwd: path.join(appRoot, 'apps', 'desktop'),
+  };
+}
+
+/**
+ * W-168: the command a journey's app starts with. `E2E_APP`, when set, names
+ * a packaged app's executable, launched with the same DevTools port and temp
+ * userData as the dev app, so every journey can run against a packaged
+ * build. It must live outside the repository: a packaged build inside it
+ * resolves modules into the repo's own `node_modules` and proves nothing
+ * about the package (status.md). Unset, the dev app through electron-forge.
+ */
+export function launchCommand(
+  appRoot: string,
+  userDataDir: string,
+  env: { E2E_APP?: string },
+): { command: string; args: string[]; cwd: string } {
+  const packaged = env.E2E_APP;
+  if (packaged === undefined || packaged === '') {
+    return forgeStartCommand(appRoot, userDataDir);
+  }
+  const relative = path.relative(path.resolve(appRoot), path.resolve(packaged));
+  if (!relative.startsWith('..') && !path.isAbsolute(relative)) {
+    throw new Error(`E2E_APP must be a packaged app copied outside the repository (${packaged} is inside ${appRoot})`);
+  }
+  return {
+    command: packaged,
+    args: ['--remote-debugging-port=0', `--user-data-dir=${userDataDir}`],
+    cwd: path.dirname(packaged),
   };
 }
 
