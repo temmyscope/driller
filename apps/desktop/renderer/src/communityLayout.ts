@@ -276,6 +276,40 @@ function gridBlock(
  * its members, which is what Full did before the collapsed view existed.
  */
 /**
+ * The grid `relaxBlockOrder` seats over: how many communities a row holds,
+ * and how far apart neighbouring cells are across and down.
+ */
+export interface SeatingGrid {
+  columns: number;
+  pitchX: number;
+  pitchY: number;
+}
+
+/** The stand-in for shelves of mixed blocks: a square grid of unit cells. */
+export function squareSeatingGrid(count: number): SeatingGrid {
+  return { columns: Math.max(1, Math.ceil(Math.sqrt(count))), pitchX: 1, pitchY: 1 };
+}
+
+/**
+ * W-025 (2026-11-20): the all-collapsed overview's REAL shelves. Every block
+ * there is one community card, whose footprint is a constant (one grid pitch,
+ * `NODE_COLUMN_GAP` × `NODE_ROW_GAP`, a single card sitting at its origin)
+ * and whose gaps are constants too, so the packer's rows are known from the
+ * count alone — no measurement, nothing a re-measure could move. Seating over
+ * this grid rather than the square stand-in put a pair the stand-in called
+ * neighbours a whole row apart whenever the two grids' columns differed: on
+ * driller's own map, 121 link crossings against 23.
+ */
+function collapsedShelfGrid(count: number, blockWidth: number, blockHeight: number): SeatingGrid {
+  const pitchX = blockWidth + COLLAPSED_GAP_X;
+  const pitchY = blockHeight + COLLAPSED_GAP_Y;
+  const targetWidth = Math.max(blockWidth, Math.sqrt(COLLAPSED_OVERVIEW_ASPECT * count * pitchX * pitchY));
+  // The packer starts a new row once the next block would pass `targetWidth`.
+  const columns = Math.max(1, Math.floor((targetWidth + COLLAPSED_GAP_X) / pitchX));
+  return { columns, pitchX, pitchY };
+}
+
+/**
  * The order to shelve communities in, so ones that call each other sit near
  * each other. Decided from the partition and its links ALONE — never from a
  * measured size or a packed position.
@@ -299,14 +333,15 @@ function gridBlock(
 export function relaxBlockOrder(
   communities: readonly { id: string }[],
   links: readonly CommunityLink[],
+  grid: SeatingGrid = squareSeatingGrid(communities.length),
   maxPasses = 4,
 ): number[] {
   const slotOf = communities.map((_community, index) => index);
   if (communities.length < 2 || links.length === 0) {
     return slotOf;
   }
-  const columns = Math.max(1, Math.ceil(Math.sqrt(communities.length)));
-  const cell = (slot: number) => ({ x: slot % columns, y: Math.floor(slot / columns) });
+  const { columns, pitchX, pitchY } = grid;
+  const cell = (slot: number) => ({ x: (slot % columns) * pitchX, y: Math.floor(slot / columns) * pitchY });
   const indexOf = new Map(communities.map((community, index) => [community.id, index]));
   const neighbours = communities.map((): { index: number; weight: number }[] => []);
   for (const { sourceCommunityId, targetCommunityId, count } of links) {
@@ -451,7 +486,21 @@ export function communityPositions(
   // `cluster:<cellX>:<cellY>` id the canvas derives from card positions with
   // it. Block sizes still decide where the shelves break, as they always have;
   // what must not move when a card is re-measured is who sits where.
-  const order = relaxBlockOrder(partition.communities, partition.links);
+  // W-025: in the all-collapsed overview every block has the same constant
+  // footprint, so seat over the shelves the packer will really draw.
+  const [firstBlock] = laidOut;
+  const uniform =
+    allCollapsed &&
+    firstBlock !== undefined &&
+    laidOut.length === partition.communities.length &&
+    laidOut.every(({ block }) => block.width === firstBlock.block.width && block.height === firstBlock.block.height);
+  const order = relaxBlockOrder(
+    partition.communities,
+    partition.links,
+    uniform
+      ? collapsedShelfGrid(laidOut.length, firstBlock.block.width, firstBlock.block.height)
+      : squareSeatingGrid(partition.communities.length),
+  );
   const seated = laidOut
     .map((entry, index) => ({ entry, slot: order[index] ?? index }))
     .sort((a, b) => a.slot - b.slot);

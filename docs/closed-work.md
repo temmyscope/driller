@@ -31,6 +31,9 @@ debugging.
    simple way to guarantee that, but not the only one: a measurement may be
    used once it has been made stable — measured once and frozen, say — and that
    is the route back toward the 69 edge crossings the measured seating reached.
+   `[2026-11-20]` The route taken in the end needed no measurement at all: once
+   the collapsed overview's blocks had a constant footprint (`W-023`), its real
+   shelves follow from the count alone, and seating over them reached 23.
    Fixed in `92b2526`; `a87e057` moved community seating onto the partition.
    (This was first blamed for a red Linux CI run. It was not the cause — see
    #2.)
@@ -141,6 +144,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-7` | Progressive entry-point drill-down reveal | all phases 2026-10-05 |
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
+
+## Closed 2026-11-20
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-025` | Half the edge-crossing win was unrealized in the collapsed overview: seating over the measured slots gave 69 crossings, the stable partition-only seating 222, none 425 (driller's own map, 33 communities, 56 links). Shaping the nominal grid like the packer had made it worse. | ✅ | `relaxBlockOrder` now seats over a `SeatingGrid`, and in the all-collapsed overview `communityPositions` passes its real shelves (`collapsedShelfGrid`): since `W-023` every block there has a constant footprint and constant gaps, so the packer's columns and cell pitch follow from the community count alone, with no measurement. The square stand-in had six columns where the shelves have five, so pairs it called neighbours straddled a row break. Measured on driller/app's map (card sizes estimated, so counts run about a third under the live ones): 388 crossings unseated, 121 with the square stand-in, 23 now, below the 67 that seating over the real packed slots reaches; link length 31,927 → 18,395. Pinned in `communityLayout.test.ts`. A map with expanded blocks still seats over the square stand-in; it was never measured to need more. Not yet seen live. |
 
 ## Closed 2026-11-18
 

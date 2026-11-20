@@ -370,8 +370,8 @@ describe('relaxBlockOrder', () => {
  */
 describe('W-023: the collapsed overview reads at fit', () => {
   const CARD: LayeredCardSize = { width: 240, height: 86 };
-  /** `count` single-member communities, every one collapsed. */
-  function collapsedOverview(count: number) {
+  /** `count` single-member communities, every one collapsed, joined by `links`. */
+  function collapsedOverview(count: number, links: readonly { sourceCommunityId: string; targetCommunityId: string; count: number }[] = []) {
     const communities = Array.from({ length: count }, (_, index) => ({
       id: `community:${index}`,
       label: `module${index}`,
@@ -380,7 +380,7 @@ describe('W-023: the collapsed overview reads at fit', () => {
       externalEdges: 0,
     }));
     const structure = {
-      partition: { communities, communityOfNode: new Map(), links: [] },
+      partition: { communities, communityOfNode: new Map(), links },
       callees: new Map(),
       inDegree: new Map(),
     } as unknown as Parameters<typeof communityPositions>[0];
@@ -422,5 +422,29 @@ describe('W-023: the collapsed overview reads at fit', () => {
     assert.ok(left && right);
     const apart = left.y === right.y ? right.x - (left.x + left.width) : right.y - (left.y + left.height);
     assert.equal(apart, left.y === right.y ? COMMUNITY_GAP_X : COMMUNITY_GAP_Y);
+  });
+
+  it('W-025: seats communities that call each other in touching cells on the shelves it really draws', () => {
+    // 34 cards in pairs, each pair calling only itself. The overview shelves
+    // them five to a row; seated over a square six-column stand-in, a pair
+    // that grid calls neighbours could straddle a row break and sit a whole
+    // row apart.
+    const links = Array.from({ length: 17 }, (_, pair) => ({
+      sourceCommunityId: `community:${2 * pair}`,
+      targetCommunityId: `community:${2 * pair + 1}`,
+      count: 5,
+    }));
+    const { blocks } = collapsedOverview(34, links);
+    const at = new Map(blocks.map((block) => [block.communityId, block]));
+    const pitchX = Math.min(...blocks.filter((b) => b.x > 0).map((b) => b.x));
+    const pitchY = Math.min(...blocks.filter((b) => b.y > 0).map((b) => b.y));
+    for (const { sourceCommunityId, targetCommunityId } of links) {
+      const a = at.get(sourceCommunityId)!;
+      const b = at.get(targetCommunityId)!;
+      // Touching cells, a diagonal included: the seating is a local search,
+      // so it promises neighbours, not which side.
+      const touching = Math.abs(a.x - b.x) <= pitchX && Math.abs(a.y - b.y) <= pitchY;
+      assert.ok(touching, `${sourceCommunityId} at (${a.x}, ${a.y}) and ${targetCommunityId} at (${b.x}, ${b.y}) are not neighbours`);
+    }
   });
 });
