@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { createFixtureProject, readRecentProjects, seedUserData, SEEDED_LAST_OPENED_AT } from './fixtureProject';
+import { createFixtureProject, createLongModuleFixture, LONG_MODULE_DIR, LONG_MODULE_LENGTH, readRecentProjects, seedUserData, SEEDED_LAST_OPENED_AT } from './fixtureProject';
 import { LANDING_LIMIT_MS, makeTempDir, removeTempDirs, TEMP_PREFIXES } from './harness';
 import { HANDLE_REQUEST_CALL_TREE, smokeJourney } from './smoke.e2e';
 
@@ -91,5 +91,26 @@ describe('smokeJourney', () => {
   it('locates by role and text only, never CSS', () => {
     const source = readFileSync(path.join(E2E_DIR, 'smoke.e2e.ts'), 'utf8');
     assert.doesNotMatch(source, /\.locator\(|\$\(|\$\$\(|querySelector|className|\bcss=/);
+  });
+});
+
+describe('createLongModuleFixture (W-157: a Health Audit card over the 8-row cap)', () => {
+  it('adds one folder whose functions call each other in a chain, all committed, beside path-trace-basic', () => {
+    const dir = createLongModuleFixture(SOURCE);
+    made.push(dir);
+    assert.ok(path.basename(dir).startsWith(TEMP_PREFIXES.fixture));
+    assert.ok(existsSync(path.join(dir, 'entry.ts')), 'path-trace-basic is still the project');
+    const source = readdirSync(path.join(dir, LONG_MODULE_DIR))
+      .map((name) => readFileSync(path.join(dir, LONG_MODULE_DIR, name), 'utf8'))
+      .join('\n');
+    const declared = [...source.matchAll(/export function (\w+)/g)].map((match) => match[1]);
+    assert.ok(LONG_MODULE_LENGTH > 8, 'more Nodes than a card shows');
+    assert.equal(declared.length, LONG_MODULE_LENGTH);
+    // Every function but the last calls the next, so each one reaches others.
+    for (let index = 0; index < declared.length - 1; index += 1) {
+      assert.match(source, new RegExp(`\\b${declared[index + 1]}\\(`), `${declared[index]} calls ${declared[index + 1]}`);
+    }
+    const status = spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(status.stdout, '', 'every file committed');
   });
 });

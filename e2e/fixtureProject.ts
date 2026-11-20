@@ -91,6 +91,30 @@ export function createSectionedFixture(sourceDir: string, tmpRoot = os.tmpdir())
   return dir;
 }
 
+/** W-157: the folder `createLongModuleFixture` adds, and how many functions it holds. */
+export const LONG_MODULE_DIR = 'pipeline';
+export const LONG_MODULE_LENGTH = 14;
+
+/**
+ * A copy of `sourceDir` (path-trace-basic) plus `pipeline/`, one folder of
+ * `LONG_MODULE_LENGTH` functions each calling the next, so every one reaches
+ * others and carries a blast radius: one Health Audit card over the 8-row cap.
+ */
+export function createLongModuleFixture(sourceDir: string, tmpRoot = os.tmpdir()): string {
+  const dir = makeTempDir(TEMP_PREFIXES.fixture, tmpRoot);
+  cpSync(sourceDir, dir, { recursive: true });
+  mkdirSync(path.join(dir, LONG_MODULE_DIR));
+  const stage = (index: number) => `stage${String(index).padStart(2, '0')}`;
+  const lines: string[] = [];
+  for (let index = 0; index < LONG_MODULE_LENGTH; index += 1) {
+    const next = index + 1 < LONG_MODULE_LENGTH ? `  return ${stage(index + 1)}(value + ${index});\n` : '  return value;\n';
+    lines.push(`export function ${stage(index)}(value: number): number {\n${next}}\n`);
+  }
+  writeFileSync(path.join(dir, LONG_MODULE_DIR, 'stages.ts'), lines.join('\n'));
+  commitAll(dir);
+  return dir;
+}
+
 /** The branch the scratch repo's base commit sits on; PR Review's base ref. */
 export const SCRATCH_BASE_REF = 'main';
 
