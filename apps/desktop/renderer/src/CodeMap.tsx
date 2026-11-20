@@ -1913,7 +1913,8 @@ export function NeighborTraceSteps({
 }
 
 /** FIX-1: the slice of `@xyflow/react`'s store `fitViewToPath` reads. */
-type FlowStoreSize = { getState: () => { width: number; height: number } };
+// W-165: `domNode` too — the container React Flow measured, to tell its 500×500 stand-in from a real size.
+type FlowStoreSize = { getState: () => { width: number; height: number; domNode?: HTMLElement | null } };
 
 /**
  * FIX-1: hands `<CodeMap>` a handle on `@xyflow/react`'s store. `CodeMap`
@@ -8589,12 +8590,22 @@ export function CodeMap({
   // FIX-1: the map's measured size — this component's ResizeObserver first,
   // then `@xyflow/react`'s store — or 0×0 when neither has measured yet.
   // Reads refs only, so it is stable across renders.
+  //
+  // W-165: React Flow writes 500×500 into its store when its container
+  // measures 0 (`useResizeHandler`'s `size.width || 500`), so the store is
+  // trusted only while its own container really has a size — the same
+  // `offsetWidth`/`offsetHeight` React Flow reads. A first fit to the
+  // stand-in was marked done and never redone when the real size came.
   const measuredViewportSize = useCallback((): { width: number; height: number } => {
     const own = containerSizeRef.current;
     if (own.width > 0 && own.height > 0) {
       return own;
     }
     const store = reactFlowStoreRef.current?.getState();
+    const container = store?.domNode;
+    if (container !== null && container !== undefined && (container.offsetWidth === 0 || container.offsetHeight === 0)) {
+      return { width: 0, height: 0 };
+    }
     return { width: store?.width ?? 0, height: store?.height ?? 0 };
   }, []);
 
