@@ -341,6 +341,66 @@ function jsonToolResult(result: unknown): { content: [{ type: 'text'; text: stri
 }
 
 /**
+ * W-167 (founder, 2026-11-20): what every agent reply carries, as
+ * `projectClosed`, after the human closes the project in driller. The tools
+ * keep answering, so an agent mid-task keeps its map; the notice says that
+ * map is no longer kept up to date.
+ */
+export interface ClosedProject {
+  projectPath: string;
+  /** When the human closed it (ISO 8601). */
+  closedAt: string;
+}
+
+export interface ClosedProjectNotice extends ClosedProject {
+  notice: string;
+}
+
+export const CLOSED_PROJECT_NOTICE =
+  'The human closed this project in driller. These answers come from the last map indexed for it, which driller is no longer keeping up to date: no re-index, no staleness checks, and no new summaries or AI judgments until the project is reopened.';
+
+/** W-167: `result` with `projectClosed` (`closed` and the notice) added to its JSON object; anything else (an error, an open project) unchanged. */
+export function withClosedProjectNotice<T>(result: T, closed: ClosedProject | null): T {
+  if (closed === null || typeof result !== 'object' || result === null) {
+    return result;
+  }
+  const { content, isError } = result as { content?: unknown; isError?: unknown };
+  if (isError === true || !Array.isArray(content) || content.length === 0) {
+    return result;
+  }
+  const [first, ...rest] = content as { type?: unknown; text?: unknown }[];
+  if (first?.type !== 'text' || typeof first.text !== 'string') {
+    return result;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(first.text);
+  } catch {
+    return result;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return result;
+  }
+  const projectClosed: ClosedProjectNotice = { projectPath: closed.projectPath, closedAt: closed.closedAt, notice: CLOSED_PROJECT_NOTICE };
+  return { ...result, content: [{ ...first, text: JSON.stringify({ ...parsed, projectClosed }) }, ...rest] };
+}
+
+/**
+ * W-167: `server`, but every tool registered through it adds the closed
+ * project's notice (`getClosedProject`, read at call time) to its reply.
+ */
+export function markingClosedProject(
+  server: Pick<McpServer, 'registerTool'>,
+  getClosedProject: () => ClosedProject | null,
+): Pick<McpServer, 'registerTool'> {
+  type AnyHandler = (...args: unknown[]) => unknown;
+  const register = server.registerTool.bind(server) as unknown as (name: string, config: unknown, handler: AnyHandler) => unknown;
+  const registerTool = (name: string, config: unknown, handler: AnyHandler) =>
+    register(name, config, async (...args: unknown[]) => withClosedProjectNotice(await handler(...args), getClosedProject()));
+  return { registerTool: registerTool as unknown as McpServer['registerTool'] };
+}
+
+/**
  * P4-4 phase 2b (AD-13 "Section scope"): the optional `section` input shared
  * by `lookup_node`, `trace_path`, `expand_blast_radius` and
  * `compute_diff_scope`. Omitted, each tool is exactly what it was before
@@ -405,7 +465,7 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
 
 /** The Agent-Facing Query Surface's contract version (semver; see `startMcpServer`). */
 // P5-i (founder 2026-10-15, §2.9): at first release, collapse the unreleased 1.5.0–1.11.0 series into one minor bump.
-export const MCP_SERVER_VERSION = '1.13.0';
+export const MCP_SERVER_VERSION = '1.14.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,
@@ -695,6 +755,8 @@ export function startMcpServer(
   // P4-4 phase 2b: `index.ts`'s memoized section build, for `lookup_node`
   // with a `section` only.
   getSectionCodeMap: (section: string) => SectionCodeMapResult,
+  // W-167: the closed project's notice, `null` while it is open.
+  getClosedProject: () => ClosedProject | null = () => null,
 ): () => Promise<void> {
   // Phase 1 shipped '1.0.0' as the documented v1 contract covering
   // `lookup_node` alone. Phase 2 bumps the MINOR version (semver:
@@ -751,7 +813,13 @@ export function startMcpServer(
   // (2026-10-05): agents get the 50 strongest pairs plus `relationsTotal`
   // (IPC keeps every pair) — still 1.11.0, since the 1.1x series is
   // unreleased.
-  const server = new McpServer({ name: 'driller-code-map', version: MCP_SERVER_VERSION });
+  // W-167 (1.14.0): after the human closes the project, every reply gains
+  // `projectClosed` ({projectPath, closedAt, notice}) — additive, absent
+  // while the project is open.
+  const mcpServer = new McpServer({ name: 'driller-code-map', version: MCP_SERVER_VERSION });
+  // W-167: every tool is registered through this, so each reply says when
+  // the project is closed.
+  const server = markingClosedProject(mcpServer, getClosedProject);
 
   registerLookupNodeTool(
     server,
@@ -869,7 +937,7 @@ export function startMcpServer(
     });
   });
 
-  server
+  mcpServer
     .connect(transport)
     .then(() => {
       // Binds strictly to the loopback interface (Always: never `0.0.0.0`,
@@ -903,7 +971,7 @@ export function startMcpServer(
       });
     });
     try {
-      await server.close();
+      await mcpServer.close();
     } catch (error) {
       console.error('[mcp-server] error while closing the MCP server:', error);
     }

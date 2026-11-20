@@ -385,7 +385,7 @@ describe('P5-a: HEAD drift through index.ts', { skip: !GIT_AVAILABLE && 'git is 
     assert.deepEqual(JSON.parse(reply.content[0]!.text), driftError(indexed, current));
     await handler({ projectPath: PROJECT, baseRef: 'main' });
     assert.equal(headChangedSince(from).length, 1);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.13.0', 'P5-a itself changed no result shape; 1.13.0 is trace_path naming its project (W-068)');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.14.0', 'P5-a itself changed no result shape; 1.14.0 is the closed-project notice (W-167)');
     await settle();
   });
 });

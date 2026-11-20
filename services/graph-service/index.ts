@@ -222,7 +222,7 @@ import {
 } from './scoped-code-map';
 import { toProjectRelativePosixPath } from './project-path';
 import { isTestPath } from './test-code';
-import { startMcpServer, type SectionCodeMapLookup } from './mcp-server';
+import { startMcpServer, type ClosedProject, type SectionCodeMapLookup } from './mcp-server';
 import { QODO_SOURCE_TOOL, runQodoIngestion } from './qodo-adapter';
 import {
   flushNodeRecordStore,
@@ -262,6 +262,10 @@ let activeIndexRequest: Promise<void> | null = null;
 // W-028: cancels the index in flight — aborted when another project's index
 // takes its place or its project is closed (see `handleIndexRequest`).
 let activeIndexAbort: AbortController | null = null;
+// W-167: set when the human closes the project whose map the agent tools
+// serve; they keep answering, and each reply carries this notice. Cleared
+// when any project is opened (an index request).
+let closedProject: ClosedProject | null = null;
 // Bug fix (2026-09-23): `activeIndexPath` alone means "the last project an
 // index was *requested* for," not "an index is *currently running* for
 // this project" — it's set once at the top of `handleIndexRequest` and,
@@ -1053,6 +1057,8 @@ try {
     () => activeFoldedTypes,
     // P4-4 phase 2b: `lookup_node` with a `section` (memoized section build).
     getSectionCodeMap,
+    // W-167: every agent reply says when the project has been closed.
+    () => closedProject,
   );
 } catch (error) {
   console.error('[graph-service] failed to start the Agent-Facing Query Surface (mcp-server.ts):', error);
@@ -1820,6 +1826,9 @@ function handleProjectClosedRequest(projectPath: string): void {
   if (projectPath !== activeProjectPath && projectPath !== activeIndexPath) {
     return;
   }
+  if (projectPath === activeProjectPath) {
+    closedProject = { projectPath, closedAt: now() };
+  }
   supersedeGeneration();
   // W-028: an index still running for the closed project is cancelled.
   if (projectPath === activeIndexPath && activeIndexInFlight) {
@@ -1977,6 +1986,7 @@ async function handleIndexRequest(
   entryPins: readonly string[] = [],
 ): Promise<void> {
   activeIndexPath = projectPath;
+  closedProject = null;
   const abort = new AbortController();
   activeIndexAbort = abort;
   // P4-7g: this request carries the project's pins as main read them just

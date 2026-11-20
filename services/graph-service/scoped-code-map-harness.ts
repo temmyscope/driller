@@ -92,8 +92,9 @@ const MODEL_MANAGER_STUB = toDataUrl(
 );
 const MCP_SERVER_STUB = toDataUrl(
   // P4-4 phase 2b: also keeps the live derivation and the section-build
-  // getter (`undefined` on a baseline that has none).
-  'export function startMcpServer(getNodes, _post, derive, getFolded, getFoldedTypes, getSectionCodeMap) { globalThis.__harnessGetters = { getNodes, getFolded, getFoldedTypes, derive, getSectionCodeMap }; return async () => {}; }',
+  // getter (`undefined` on a baseline that has none). W-167: and the
+  // closed-project getter.
+  'export function startMcpServer(getNodes, _post, derive, getFolded, getFoldedTypes, getSectionCodeMap, getClosedProject) { globalThis.__harnessGetters = { getNodes, getFolded, getFoldedTypes, derive, getSectionCodeMap, getClosedProject }; return async () => {}; }',
 );
 
 // P5-b: the real `lcov.ts`, re-exported, with `loadLcovCoverage` counted.
@@ -238,6 +239,8 @@ export function getters(): {
   derive: (node: unknown) => unknown;
   /** P4-4 phase 2b: `index.ts`'s memoized `getSectionCodeMap`. */
   getSectionCodeMap: (section: string) => unknown;
+  /** W-167: `index.ts`'s closed-project notice, `null` while the project is open. */
+  getClosedProject?: () => unknown;
 } {
   const captured = (globalThis as { __harnessGetters?: ReturnType<typeof getters> }).__harnessGetters;
   assert.ok(captured);

@@ -252,9 +252,9 @@ describe('P4-4 phase 2b: MCP without section is unchanged', () => {
     }
   });
 
-  it('the version is 1.13.0 (trace_path names its project), and the descriptions state the section rules', () => {
+  it('the version is 1.14.0 (replies say when the project is closed), and the descriptions state the section rules', () => {
     assert.ok(mcp);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.13.0');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.14.0');
     const tools = registerTools();
     for (const name of ['lookup_node', 'trace_path', 'expand_blast_radius', 'compute_diff_scope']) {
       const description = tools.get(name)?.config.description ?? '';

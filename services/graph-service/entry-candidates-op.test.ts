@@ -627,9 +627,9 @@ describe('P4-7c: IPC and MCP parity', () => {
     assert.match(src.slice(start, end), /\n {2}registerListEntryCandidatesTool\(server\);/);
   });
 
-  it('the tool: name, version 1.13.0, the description’s promises, and its input rules', () => {
+  it('the tool: name, version 1.14.0, the description’s promises, and its input rules', () => {
     assert.ok(mcp);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.13.0');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.14.0');
     const tool = registerTool();
     assert.equal(tool.name, 'list_entry_candidates');
     const description = tool.config.description ?? '';
