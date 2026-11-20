@@ -47,6 +47,7 @@ import type {
  */
 export type {
   PathTraceResult,
+  PathTraceCandidate,
   GapFile,
   IndexCoverageSummary,
   CodeMapNodeKind,

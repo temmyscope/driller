@@ -93,6 +93,7 @@ import type {
   DiffScopeResult,
   FoldedModule,
   FoldedType,
+  PathTraceCandidate,
   PathTraceResult,
   SummaryStatus,
   TopLevelChangedFile,
@@ -389,7 +390,7 @@ export type PathTraceState =
   // `neighborTrace`'s whole snapshot, so the step panel and the highlight
   // (`pathTraceHighlight`) always read the same data, never live adjacency.
   | ({ status: 'neighbors'; originId: string; direction: NeighborDirection } & NeighborTrace)
-  | { status: 'ambiguous'; candidates: { id: string; name: string }[] }
+  | { status: 'ambiguous'; candidates: PathTraceCandidate[] }
   | { status: 'no-path-found' }
   // P4-2 phase 3b: the query names a Type/Interface — folded off the map, so
   // it has no call path. Renderer-local (`resolvePathTraceQuery`), shown as

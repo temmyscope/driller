@@ -68,6 +68,12 @@ export interface PathTraceEdge {
  *    indexed yet, or the Graph Service unavailable) — `message` is safe,
  *    user-facing text.
  */
+/** W-143: one Node a Path Trace query could mean, in an `'ambiguous'` result — shared by the result and the renderer's state. */
+export interface PathTraceCandidate {
+  id: string;
+  name: string;
+}
+
 export type PathTraceResult =
   | {
       status: 'found';
@@ -90,7 +96,7 @@ export type PathTraceResult =
       /** FIX-2: each reached Node's hop distance from the entry in the BFS tree (entry = 0). Null-prototype, like `parents`. */
       depths: Record<string, number>;
     }
-  | { status: 'ambiguous'; candidates: { id: string; name: string }[] }
+  | { status: 'ambiguous'; candidates: PathTraceCandidate[] }
   | { status: 'no-path-found' }
   | { status: 'error'; message: string }
   /**

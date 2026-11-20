@@ -39,6 +39,8 @@ import ts from 'typescript';
 /** The Graph Service operation result types (AD-13 (a)–(f)). */
 const OPERATION_RESULT_TYPES = [
   'PathTraceResult',
+  // W-143: an ambiguous trace's candidate, named once.
+  'PathTraceCandidate',
   'NodeLookupResult',
   'CoverageSummaryResult',
   'IndexCoverageSummary',
