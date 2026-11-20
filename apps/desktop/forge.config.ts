@@ -233,9 +233,10 @@ const config: ForgeConfig = {
     new MakerDeb({ options: { icon: 'assets/icon/icon.png' } }),
   ],
   plugins: [
-    // AD-3: packaging uses Electron Forge with auto-unpack-natives so any
-    // native module (tree-sitter bindings, node-llama-cpp — added in Story
-    // 1.5 Phase 1) is unpacked from the asar correctly.
+    // AD-3: packaging uses Electron Forge with auto-unpack-natives so the
+    // app's native module, node-llama-cpp (Story 1.5 Phase 1), is unpacked
+    // from the asar correctly. (codebase-memory-mcp's binary is unpacked by
+    // `ASAR_UNPACK` above; there are no tree-sitter bindings.)
     new AutoUnpackNativesPlugin({}),
     new VitePlugin({
       build: [
