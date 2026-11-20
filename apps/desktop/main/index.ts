@@ -31,7 +31,6 @@ import {
   type ClearCloudApiKeyResult,
   type BlastRadiusExpansionResult,
   type CodeMapResult,
-  type DiagnosticLogEntry,
   type DiffScopeCarryResult,
   type DiffScopeResult,
   type EditorPreference,
@@ -122,6 +121,7 @@ import { createDiffScopeCarryRelay, isDiffScopeCarryResultMessage } from './diff
 import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, type PendingHeadMove } from './head-drift';
 import { relayKeyChange } from './key-change-relay';
 import { createRendererRelay } from './renderer-relay';
+import { parseRendererDiagnosticEntry } from './renderer-diagnostic-entry';
 import { cancelPendingDiffScope } from './diff-scope-cancel';
 import { closeProject } from './project-close';
 import { decideFolderOpen } from './project-open';
@@ -2487,42 +2487,17 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IpcChannels.diagnosticLog, (_event, entry: unknown): Promise<void> => {
     // Renderer-supplied value crosses the contextBridge boundary untyped at
-    // runtime (same precedent as `sourceReadRange`/`pathTrace`'s own guards
-    // above) — validated here before it reaches the filesystem write.
-    const candidate = entry as {
-      eventType?: unknown;
-      timestamp?: unknown;
-      query?: unknown;
-      resultStatus?: unknown;
-    } | null;
-    if (
-      typeof candidate !== 'object' ||
-      candidate === null ||
-      candidate.eventType !== 'path-trace-dismissed' ||
-      typeof candidate.timestamp !== 'string' ||
-      typeof candidate.query !== 'string' ||
-      (candidate.resultStatus !== 'found' &&
-        candidate.resultStatus !== 'no-path-found' &&
-        candidate.resultStatus !== 'ambiguous')
-    ) {
-      // Review fix: still dropped rather than written (matching this sink's
-      // own best-effort-never-surfaced-to-the-user contract), but no longer
-      // silently — a malformed IPC argument here can only come from a real
-      // bug (never user action), so it's worth a developer-visible signal.
-      console.warn('Dropped malformed diagnostic log entry.', candidate);
+    // runtime — validated before it reaches the filesystem write, and rebuilt
+    // from its own fields so nothing else on the object is persisted
+    // (W-133: one validator per renderer-sent event, `renderer-diagnostic-entry.ts`).
+    const sanitizedEntry = parseRendererDiagnosticEntry(entry);
+    if (sanitizedEntry === undefined) {
+      // Still dropped rather than written (this sink is best-effort and never
+      // surfaced to the user), but not silently: a malformed entry can only
+      // come from a bug, never from user action.
+      console.warn('Dropped malformed diagnostic log entry.', entry);
       return Promise.resolve();
     }
-    // Review fix: rebuilt from just the four validated fields, never the raw
-    // `entry` object forwarded as-is — the validation above only checks that
-    // these fields exist with the right types, so passing `entry` through
-    // unchanged would let any extra enumerable property on it get
-    // `JSON.stringify`'d and persisted to disk verbatim.
-    const sanitizedEntry: DiagnosticLogEntry = {
-      eventType: 'path-trace-dismissed',
-      timestamp: candidate.timestamp,
-      query: candidate.query,
-      resultStatus: candidate.resultStatus,
-    };
     return appendDiagnosticLogEntry(sanitizedEntry);
   });
 }
