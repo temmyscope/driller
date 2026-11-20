@@ -25,6 +25,7 @@ import {
   type UtilityProcess,
 } from 'electron';
 import started from 'electron-squirrel-startup';
+import { updateElectronApp, UpdateSourceType } from 'update-electron-app';
 import {
   IpcChannels,
   type BackendConfig,
@@ -80,6 +81,7 @@ import {
   setActiveBackend,
   setCloudApiKey,
 } from './backend-settings';
+import { autoUpdatePlan } from './auto-update';
 import { buildAppMenu, nextZoomFactor, zoomDirectionForInput, type ZoomDirection } from './app-menu';
 import { mainWindowOptions } from './window-options';
 import { toValidatedDiffScopeResult } from './code-map-reply';
@@ -2652,6 +2654,12 @@ app.on('ready', () => {
   registerIpcHandlers();
   installAppMenu();
   createWindow();
+  // W-146: a packaged Windows install updates itself from the published
+  // releases (update.electronjs.org sees only the app's version and platform).
+  const updates = autoUpdatePlan({ platform: process.platform, isPackaged: app.isPackaged });
+  if (updates.update) {
+    updateElectronApp({ updateSource: { type: UpdateSourceType.ElectronPublicUpdateService, repo: updates.repo } });
+  }
 });
 
 // P5-a (founder decision 6.1): a checkout or commit made outside the app is

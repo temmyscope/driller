@@ -1,0 +1,131 @@
+# W-146: releases for Windows and Linux, x64 (founder, 2026-11-20).
+#
+# Pushing a tag `v<version>` (the version in apps/desktop/package.json)
+# builds both platforms on their own runners and uploads the installers to a
+# DRAFT GitHub release. Nothing reaches users until a person checks the draft
+# and presses Publish; once published, Windows installs update themselves
+# through update.electronjs.org (main/auto-update.ts). Linux has no
+# auto-update: users install the new .deb or .rpm.
+#
+# macOS is not released here: it is packaged locally (`npm run package`).
+#
+# Windows installers are unsigned unless the repository has the secrets
+# WINDOWS_CERTIFICATE_PFX_BASE64 (a .pfx, base64) and
+# WINDOWS_CERTIFICATE_PASSWORD; with them, the installer is signed
+# (packaging/windows-signing.ts).
+#
+# Each job builds for the machine it runs on, so every native piece (the
+# graph backend, node-llama-cpp) is the target's own; packaging/
+# target-natives.ts covers a build made for another target.
+#
+# Actions are pinned to the same full commit SHAs as ci.yml.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Draft the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: The tag names the app version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/check-release-tag.mjs "$TAG"
+
+      # One draft for both builds to upload into, made before either starts,
+      # so two jobs never race to create it.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "A release for $TAG already exists; uploading into it."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "driller ${TAG#v}" --generate-notes
+          fi
+
+  build:
+    name: ${{ matrix.name }}
+    needs: draft
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+          - name: Linux x64
+            os: ubuntu-latest
+    env:
+      # node-llama-cpp's prebuilt natives come from npm; its postinstall would
+      # only try to build llama.cpp, which a release never needs.
+      NODE_LLAMA_CPP_SKIP_DOWNLOAD: 'true'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Tools for the .rpm package
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes rpm
+
+      - name: Install (npm ci)
+        run: npm ci
+
+      - name: The signing certificate, when there is one
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ($env:PFX_BASE64) {
+            $file = Join-Path $env:RUNNER_TEMP 'driller.pfx'
+            [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:PFX_BASE64))
+            "WINDOWS_CERTIFICATE_FILE=$file" >> $env:GITHUB_ENV
+            "WINDOWS_CERTIFICATE_PASSWORD=$env:PFX_PASSWORD" >> $env:GITHUB_ENV
+            Write-Output 'Signing with the repository certificate.'
+          } else {
+            Write-Output 'No certificate secret: the installer is built unsigned.'
+          }
+
+      - name: Build and upload to the draft release
+        working-directory: apps/desktop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npx electron-forge publish

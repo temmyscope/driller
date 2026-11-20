@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import { MakerSquirrel } from '@electron-forge/maker-squirrel';
+import { PublisherGithub } from '@electron-forge/publisher-github';
 import { MakerZIP } from '@electron-forge/maker-zip';
 import { MakerDeb } from '@electron-forge/maker-deb';
 import { MakerRpm } from '@electron-forge/maker-rpm';
@@ -12,6 +13,7 @@ import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 
 import { installTargetNatives, type PackageLock } from './packaging/target-natives';
+import { windowsSigningFromEnv } from './packaging/windows-signing';
 
 // ---------------------------------------------------------------------------
 // Story 1.5 (Phase 1): vendor npm-workspace-hoisted runtime dependencies into
@@ -213,8 +215,19 @@ const config: ForgeConfig = {
     ],
   },
   rebuildConfig: {},
+  // W-146: `electron-forge publish` (the release workflow) uploads each
+  // platform's installers into the draft release the workflow made for the
+  // tag; a person publishes it. Windows installs then update from it.
+  publishers: [
+    new PublisherGithub({
+      repository: { owner: 'temmyscope', name: 'driller' },
+      draft: true,
+      prerelease: false,
+    }),
+  ],
   makers: [
-    new MakerSquirrel({ setupIcon: 'assets/icon/icon.ico' }),
+    // W-146: signed only when the release workflow provides a certificate.
+    new MakerSquirrel({ setupIcon: 'assets/icon/icon.ico', ...windowsSigningFromEnv(process.env) }),
     new MakerZIP({}, ['darwin']),
     new MakerRpm({ options: { icon: 'assets/icon/icon.png' } }),
     new MakerDeb({ options: { icon: 'assets/icon/icon.png' } }),
