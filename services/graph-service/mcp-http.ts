@@ -20,13 +20,28 @@ import { WebStandardStreamableHTTPServerTransport, type McpServer } from '@model
 
 export function createMcpRequestHandler(buildServer: () => McpServer): (request: Request) => Promise<Response> {
   return async (request) => {
-    const server = buildServer();
-    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    let server: McpServer | undefined;
     try {
+      server = buildServer();
+      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       await server.connect(transport);
       return await transport.handleRequest(request);
+    } catch (error) {
+      // W-070: a server that cannot be built or connected is answered with
+      // a JSON-RPC internal error, never a dropped connection.
+      console.error('[mcp-server] could not serve an agent request:', error);
+      return internalError(error);
     } finally {
-      await server.close();
+      await server?.close();
     }
   };
+}
+
+/** A JSON-RPC 2.0 internal error (-32603) as an HTTP 500 response. */
+function internalError(error: unknown): Response {
+  const detail = error instanceof Error ? error.message : String(error);
+  return Response.json(
+    { jsonrpc: '2.0', id: null, error: { code: -32603, message: `driller could not serve this request: ${detail}` } },
+    { status: 500 },
+  );
 }

@@ -73,3 +73,29 @@ describe('the Agent-Facing Query Surface answers each agent with its own reply',
     assert.equal(built, 2);
   });
 });
+
+describe('W-070: a request whose server cannot be built is answered, not dropped', () => {
+  it('the agent gets a JSON-RPC internal error naming the failure, as HTTP 500', async () => {
+    const handle = createMcpRequestHandler(() => {
+      throw new Error('tool registry broke');
+    });
+    const response = await handle(toolCall({ said: 'x', delayMs: 0 }));
+    assert.equal(response.status, 500);
+    const body = (await response.json()) as { jsonrpc: string; id: unknown; error: { code: number; message: string } };
+    assert.equal(body.jsonrpc, '2.0');
+    assert.equal(body.id, null);
+    assert.equal(body.error.code, -32603);
+    assert.match(body.error.message, /tool registry broke/);
+  });
+
+  it('a later request is served normally', async () => {
+    let calls = 0;
+    const handle = createMcpRequestHandler(() => {
+      calls += 1;
+      if (calls === 1) throw new Error('once');
+      return echoServer();
+    });
+    assert.equal((await handle(toolCall({ said: 'x', delayMs: 0 }))).status, 500);
+    assert.equal(await saidIn(await handle(toolCall({ said: 'recovered', delayMs: 0 }))), 'recovered');
+  });
+});
