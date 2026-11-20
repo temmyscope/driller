@@ -151,7 +151,12 @@ export const owed: Journey = {
         await shot(page, 'controls-open');
         // Opened, every control is usable: nothing (the call tree, a toolbar) sits on top of it.
         const covered: string[] = [];
-        for (const control of await controls.locator('input, button').all()) {
+        const openedControls = [
+          ...(await controls.getByRole('checkbox').all()),
+          ...(await controls.getByRole('button').all()),
+          ...(await controls.getByRole('radio').all()),
+        ];
+        for (const control of openedControls) {
           await control.scrollIntoViewIfNeeded();
           const onTop = await control.evaluate((element) => {
             const box = element.getBoundingClientRect();
