@@ -11,6 +11,8 @@ import { VitePlugin } from '@electron-forge/plugin-vite';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 
+import { installTargetNatives, type PackageLock } from './packaging/target-natives';
+
 // ---------------------------------------------------------------------------
 // Story 1.5 (Phase 1): vendor npm-workspace-hoisted runtime dependencies into
 // the packaged app.
@@ -192,13 +194,21 @@ const config: ForgeConfig = {
     // generated from the founder's icon/logo.png mark.
     icon: 'assets/icon/icon',
     afterCopy: [
-      (buildPath, _electronVersion, _platform, _arch, callback) => {
+      (buildPath, _electronVersion, platform, arch, callback) => {
         try {
           vendorExternalDependencies(buildPath);
-          callback();
         } catch (error) {
           callback(error instanceof Error ? error : new Error(String(error)));
+          return;
         }
+        // W-169: what was vendored is the build machine's natives; a package
+        // for another platform or architecture gets its own, fetched and
+        // checked (`packaging/target-natives.ts`).
+        const lock = JSON.parse(fs.readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8')) as PackageLock;
+        installTargetNatives(buildPath, { platform, arch }, { lock }).then(
+          () => callback(),
+          (error: unknown) => callback(error instanceof Error ? error : new Error(String(error))),
+        );
       },
     ],
   },

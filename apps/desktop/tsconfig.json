@@ -11,6 +11,7 @@
   "include": [
     "main/**/*.ts",
     "preload/**/*.ts",
+    "packaging/**/*.ts",
     "forge.config.ts",
     "forge.env.d.ts",
     "vite.main.config.ts",
