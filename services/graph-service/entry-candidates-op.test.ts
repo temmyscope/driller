@@ -622,9 +622,10 @@ describe('P4-7c: IPC and MCP parity', () => {
   it('review round 1: startMcpServer registers list_entry_candidates (source)', () => {
     const src = readFileSync(fileURLToPath(new URL('./mcp-server.ts', import.meta.url)), 'utf8');
     const start = src.indexOf('export function startMcpServer(');
-    const end = src.indexOf('new WebStandardStreamableHTTPServerTransport(', start);
+    // GHSA-jm63-cq47-j5jp: the tools are registered on each request's own server, in `buildServer`.
+    const end = src.indexOf('createMcpRequestHandler(buildServer)', start);
     assert.ok(start >= 0 && end > start);
-    assert.match(src.slice(start, end), /\n {2}registerListEntryCandidatesTool\(server\);/);
+    assert.match(src.slice(start, end), /\n {4}registerListEntryCandidatesTool\(server\);/);
   });
 
   it('the tool: name, version 1.15.0, the description’s promises, and its input rules', () => {

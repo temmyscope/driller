@@ -58,9 +58,10 @@ import {
   localhostAllowedOrigins,
   McpServer,
   originValidationResponse,
-  WebStandardStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+
+import { createMcpRequestHandler } from './mcp-http';
 import type { CodeMapNode, McpServerStatusMessage } from '@driller/ipc-contracts';
 import {
   BLAST_RADIUS_DEFAULT_HOPS,
@@ -719,16 +720,13 @@ export function registerComputeDiffScopeTool(server: Pick<McpServer, 'registerTo
  * `computeDiffScopeResult`/`getCoverageSummaryResult`) live in `index.ts`
  * itself and already close over that module's own live state directly.
  *
- * `registerTool`/`new WebStandardStreamableHTTPServerTransport(...)` below
- * can throw synchronously (a malformed tool config, etc.) — deliberately
- * left uncaught here so that failure propagates to the caller's own
- * try/catch (`index.ts`, review round 1, Low) rather than being silently
- * swallowed. `server.connect(transport)` is different: it's inherently
- * asynchronous, so its failure is handled with its own `.catch()` below
- * (review round 1, Medium) — `httpServer.listen(...)` is deliberately
- * sequenced to run only after `connect()` resolves, closing a startup race
- * where the HTTP listener could accept a connection before the transport
- * was actually attached.
+ * `registerTool` below can throw synchronously (a malformed tool config,
+ * etc.) — deliberately left uncaught so that failure propagates to the
+ * caller's own try/catch (`index.ts`, review round 1, Low) rather than being
+ * silently swallowed; one server is built at startup for exactly that. Each
+ * HTTP request is then answered by a server and transport of its own
+ * (`mcp-http.ts`, GHSA-jm63-cq47-j5jp): a shared one could hand one agent's
+ * reply to another.
  *
  * `postMcpServerStatus` (Story 5.2) is called exactly once from the listener's
  * own bind/error paths: `{state: 'listening', port}` from `httpServer.listen`'s
@@ -736,14 +734,7 @@ export function registerComputeDiffScopeTool(server: Pick<McpServer, 'registerTo
  * `httpServer.on('error', ...)`. This is the one gap Story 5.1 left: the
  * Graph Service subprocess itself can stay `'alive'`/`'indexed'` while this
  * listener silently fails to bind or crashes — before this, nothing told main
- * or the renderer. Deliberately not posted from `server.connect(transport)`'s
- * own `.catch()` above (Boundaries & Constraints, spec-5-2's Code Map): that
- * failure already logs to console and leaves the listener never started,
- * which the absence of any `'listening'` post already makes silently
- * incomplete rather than falsely healthy — but it's a distinct, rarer failure
- * mode (SDK/transport construction, not a bind/error the socket itself
- * reports) that the spec scopes this new signal to the listener's own two
- * existing event paths, not a third call site.
+ * or the renderer.
  *
  * Returns a close function (review round 1, Medium) — `index.ts`'s
  * `finishShutdown` calls it so this listener is released on a clean
@@ -827,62 +818,63 @@ export function startMcpServer(
   // to a second Node — with the new 'no-route' state and a `role` on
   // 'ambiguous'/'no-path-found', all reachable only with `to`. A call
   // without `to` is byte-for-byte 1.14.0's.
-  const mcpServer = new McpServer({ name: 'driller-code-map', version: MCP_SERVER_VERSION });
-  // W-167: every tool is registered through this, so each reply says when
-  // the project is closed.
-  const server = markingClosedProject(mcpServer, getClosedProject);
+  // GHSA-jm63-cq47-j5jp: a server of its own for every request
+  // (`mcp-http.ts`), built here so each carries every tool.
+  const buildServer = (): McpServer => {
+    const mcpServer = new McpServer({ name: 'driller-code-map', version: MCP_SERVER_VERSION });
+    // W-167: every tool is registered through this, so each reply says when
+    // the project is closed.
+    const server = markingClosedProject(mcpServer, getClosedProject);
 
-  registerLookupNodeTool(
-    server,
-    getActiveCodeMapNodes,
-    deriveLiveNode,
-    getActiveFoldedModules,
-    getActiveFoldedTypes,
-    getSectionCodeMap,
-  );
+    registerLookupNodeTool(
+      server,
+      getActiveCodeMapNodes,
+      deriveLiveNode,
+      getActiveFoldedModules,
+      getActiveFoldedTypes,
+      getSectionCodeMap,
+    );
 
-  // Story 5.1 (Phase 2): the remaining four operations. Each handler calls
-  // straight into its already-exported, already-reviewed compute function
-  // from `index.ts` (AD-13) — never a second copy of any operation's logic —
-  // mirroring `lookup_node`'s own JSON-stringified-result pattern above.
-  // Unlike `lookup_node` (Phase 1, not retrofitted — Design Notes), each of
-  // these three project-scoped tools takes `projectPath` as an explicit
-  // input, mirroring their existing IPC contracts exactly (Always): an
-  // external agent must state which project it's querying, same as the
-  // renderer does.
+    // Story 5.1 (Phase 2): the remaining four operations. Each handler calls
+    // straight into its already-exported, already-reviewed compute function
+    // from `index.ts` (AD-13) — never a second copy of any operation's logic —
+    // mirroring `lookup_node`'s own JSON-stringified-result pattern above.
+    // Unlike `lookup_node` (Phase 1, not retrofitted — Design Notes), each of
+    // these three project-scoped tools takes `projectPath` as an explicit
+    // input, mirroring their existing IPC contracts exactly (Always): an
+    // external agent must state which project it's querying, same as the
+    // renderer does.
 
-  registerTracePathTool(server);
+    registerTracePathTool(server);
 
-  registerExpandBlastRadiusTool(server);
+    registerExpandBlastRadiusTool(server);
 
-  // P4-7c: the sixth tool, shared with the renderer's `entryCandidates:list`.
-  registerListEntryCandidatesTool(server);
+    // P4-7c: the sixth tool, shared with the renderer's `entryCandidates:list`.
+    registerListEntryCandidatesTool(server);
 
-  registerComputeDiffScopeTool(server);
+    registerComputeDiffScopeTool(server);
 
-  server.registerTool(
-    'get_coverage_summary',
-    {
-      title: 'Get the index coverage summary',
-      description:
-        "Retrieve the current index's coverage-check summary (skipped/parse-partial file counts and gap paths) for a project. Returns an explicit result state: 'ok' with the coverage summary, 'unavailable' when the project is indexed but no coverage summary was captured (distinct from an error), or 'error' when the project isn't the currently indexed one.",
-      inputSchema: z.object({
-        projectPath: z.string().describe('The absolute path of the project to query — must match the currently indexed project.'),
-      }),
-    },
-    async ({ projectPath }) => {
-      return jsonToolResult(getCoverageSummaryResult(projectPath));
-    },
-  );
+    server.registerTool(
+      'get_coverage_summary',
+      {
+        title: 'Get the index coverage summary',
+        description:
+          "Retrieve the current index's coverage-check summary (skipped/parse-partial file counts and gap paths) for a project. Returns an explicit result state: 'ok' with the coverage summary, 'unavailable' when the project is indexed but no coverage summary was captured (distinct from an error), or 'error' when the project isn't the currently indexed one.",
+        inputSchema: z.object({
+          projectPath: z.string().describe('The absolute path of the project to query — must match the currently indexed project.'),
+        }),
+      },
+      async ({ projectPath }) => {
+        return jsonToolResult(getCoverageSummaryResult(projectPath));
+      },
+    );
+    return mcpServer;
+  };
 
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    // Stateless mode: no session bookkeeping needed — every tool call above
-    // (Phase 1's `lookup_node` and Phase 2's four additions) is a single
-    // stdio-free request/response with no cross-call state of its own —
-    // matches this transport's own documented "stateless setup" pattern
-    // (`sessionIdGenerator: undefined`).
-    sessionIdGenerator: undefined,
-  });
+  // Built once here, unused, so a malformed tool definition still throws at
+  // startup into `index.ts`'s try/catch rather than failing every request.
+  buildServer();
+  const handleMcpRequest = createMcpRequestHandler(buildServer);
 
   const nodeHandler = toNodeHandler({
     fetch: async (request: Request): Promise<Response> => {
@@ -902,7 +894,7 @@ export function startMcpServer(
         return hostRejection;
       }
 
-      return transport.handleRequest(request);
+      return handleMcpRequest(request);
     },
   });
 
@@ -948,29 +940,21 @@ export function startMcpServer(
     });
   });
 
-  mcpServer
-    .connect(transport)
-    .then(() => {
-      // Binds strictly to the loopback interface (Always: never `0.0.0.0`,
-      // never an externally-reachable interface) — the explicit host
-      // argument is load bearing, not just documentation; `http.Server#listen`'s
-      // default without it varies by platform and can bind all interfaces.
-      httpServer.listen(MCP_SERVER_PORT, '127.0.0.1', () => {
-        console.log(`[mcp-server] Agent-Facing Query Surface listening on 127.0.0.1:${MCP_SERVER_PORT}`);
-        postMcpServerStatus({
-          type: 'graphService:mcpServerStatus',
-          state: 'listening',
-          port: MCP_SERVER_PORT,
-          at: new Date().toISOString(),
-        });
-      });
-    })
-    .catch((error: unknown) => {
-      console.error(
-        '[mcp-server] failed to connect the MCP server to its transport — the Agent-Facing Query Surface will not start:',
-        error,
-      );
+  // Each request connects a server of its own (`mcp-http.ts`), so the
+  // listener has nothing to wait for. Binds strictly to the loopback
+  // interface (Always: never `0.0.0.0`, never an externally-reachable
+  // interface) — the explicit host argument is load bearing, not just
+  // documentation; `http.Server#listen`'s default without it varies by
+  // platform and can bind all interfaces.
+  httpServer.listen(MCP_SERVER_PORT, '127.0.0.1', () => {
+    console.log(`[mcp-server] Agent-Facing Query Surface listening on 127.0.0.1:${MCP_SERVER_PORT}`);
+    postMcpServerStatus({
+      type: 'graphService:mcpServerStatus',
+      state: 'listening',
+      port: MCP_SERVER_PORT,
+      at: new Date().toISOString(),
     });
+  });
 
   return async () => {
     await new Promise<void>((resolve) => {
@@ -981,10 +965,5 @@ export function startMcpServer(
         resolve();
       });
     });
-    try {
-      await mcpServer.close();
-    } catch (error) {
-      console.error('[mcp-server] error while closing the MCP server:', error);
-    }
   };
 }

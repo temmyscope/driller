@@ -1,0 +1,75 @@
+/**
+ * GHSA-jm63-cq47-j5jp (MCP TypeScript SDK < 2.3.0): a stateless HTTP server
+ * that shares one transport, or one server, across requests can deliver one
+ * client's reply to another. Driller's Agent-Facing Query Surface did exactly
+ * that, one transport for every request, so two agents querying at once
+ * could each be handed the other's answer. Each request now gets its own
+ * server and transport (`createMcpRequestHandler`).
+ *
+ * Driven with real SDK servers and real JSON-RPC requests; no port is bound.
+ */
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { McpServer } from '@modelcontextprotocol/server';
+import { z } from 'zod';
+
+import { createMcpRequestHandler } from './mcp-http';
+
+/** A server with one tool, `echo`, that answers `{said}` after `delayMs`. */
+function echoServer(): McpServer {
+  const server = new McpServer({ name: 'test', version: '1.0.0' });
+  server.registerTool(
+    'echo',
+    { description: 'Echo, after a while', inputSchema: z.object({ said: z.string(), delayMs: z.number() }) },
+    async ({ said, delayMs }) => {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      return { content: [{ type: 'text', text: JSON.stringify({ said }) }] };
+    },
+  );
+  return server;
+}
+
+/** A `tools/call` as an agent sends it. Each agent numbers its own requests, so two agents' first calls are both id 1. */
+function toolCall(args: Record<string, unknown>, id = 1): Request {
+  return new Request('http://127.0.0.1:39217/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', host: '127.0.0.1:39217' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'echo', arguments: args } }),
+  });
+}
+
+async function saidIn(response: Response): Promise<string> {
+  const text = await response.text();
+  // A JSON body, or one server-sent event carrying it.
+  const json = text.trimStart().startsWith('{') ? text : (/^data: (.*)$/m.exec(text)?.[1] ?? '');
+  const reply = JSON.parse(json) as { result?: { content: { text: string }[] }; error?: unknown };
+  assert.ok(reply.result, `a tool result, got ${text}`);
+  return (JSON.parse(reply.result.content[0]!.text) as { said: string }).said;
+}
+
+describe('the Agent-Facing Query Surface answers each agent with its own reply', () => {
+  it('one agent’s call is answered', async () => {
+    const handle = createMcpRequestHandler(echoServer);
+    assert.equal(await saidIn(await handle(toolCall({ said: 'lookup_node w1', delayMs: 0 }))), 'lookup_node w1');
+  });
+
+  it('two agents calling at once — both on their first request, id 1 — each get their own answer', async () => {
+    const handle = createMcpRequestHandler(echoServer);
+    const [slow, fast] = await Promise.all([
+      handle(toolCall({ said: 'agent A', delayMs: 60 })),
+      handle(toolCall({ said: 'agent B', delayMs: 0 })),
+    ]);
+    assert.deepEqual([await saidIn(slow), await saidIn(fast)], ['agent A', 'agent B']);
+  });
+
+  it('every request is served by a server of its own', async () => {
+    let built = 0;
+    const handle = createMcpRequestHandler(() => {
+      built += 1;
+      return echoServer();
+    });
+    await Promise.all([handle(toolCall({ said: 'a', delayMs: 0 })), handle(toolCall({ said: 'b', delayMs: 0 }))]);
+    assert.equal(built, 2);
+  });
+});
