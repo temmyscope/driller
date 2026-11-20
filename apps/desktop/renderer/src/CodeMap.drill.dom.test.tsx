@@ -19,6 +19,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { env } from 'node:process';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { findShown, setCanvasForCards, shownCards, waitForAllShown } from './test/canvasShown';
 import userEvent from '@testing-library/user-event';
 import type { CodeMapEdge } from '@driller/ipc-contracts';
 import type { MapFooterState } from './appFrame';
@@ -107,24 +108,22 @@ function measure(): void {
 
 /** Every drawn card's id (a Node's id, or a ref/stub card's), clusters left out. */
 function drawnCardIds(): string[] {
-  return [...document.querySelectorAll<HTMLElement>('.react-flow__node[data-id]')]
+  // W-081: shown, not merely in the DOM — React Flow hides a card until it is measured.
+  return [...shownCards()]
     .map((node) => node.getAttribute('data-id') ?? '')
     .filter((id) => !id.startsWith('cluster:'));
 }
 
-async function waitForDrawn(ids: readonly string[]): Promise<void> {
-  await waitFor(() => {
-    measure();
-    assert.deepEqual([...drawnCardIds()].sort(), [...ids].sort());
-  }, FIND);
+async function waitForDrawn(ids: readonly string[], { fit = true }: { fit?: boolean } = {}): Promise<void> {
+  // W-081: exactly these cards SHOWN (not merely in the DOM), fitting the view once if a drill ran past it;
+  // `fit: false` when the test is about the view itself.
+  await waitForAllShown(ids, drawnCardIds, FIND.timeout, { fit });
 }
 
 /** A button (or a `role="button"` card) on the canvas, once drawn and measured. */
 async function findOnCanvas(name: string | RegExp): Promise<HTMLElement> {
-  return waitFor(() => {
-    measure();
-    return screen.getByRole('button', { name });
-  }, FIND);
+  // W-081: shown, not merely in the DOM; the view fitted once if a drill ran past it.
+  return findShown(name, FIND.timeout);
 }
 
 function viewToggle(view: 'Revealed' | 'Full map'): HTMLElement {
@@ -204,7 +203,7 @@ function hubFake(hubs: readonly DrillHub[]): FakeDrillerApi {
 describe('Expand reveals the callees (replaces the Revealed-canvas controls pin)', () => {
   it('path-trace-basic: two layers in one step; fan-in and the cycle are "↺ shown above" refs with connectors — never a second card, never an IPC call', BUDGET, async () => {
     // Five columns deep at 2×: wide enough that none is culled.
-    elementSize.set(6000, 2000);
+    setCanvasForCards(6000, 2000);
     const fake = drillFake();
     await mountRevealed([N.handleRequest.id]);
     const before = ipcCalls(fake);
@@ -238,7 +237,7 @@ describe('Expand reveals the callees (replaces the Revealed-canvas controls pin)
   });
 
   it(`REVEAL_TWO_LAYER_MAX (${REVEAL_TWO_LAYER_MAX}) new callees open two layers; one more opens one`, BUDGET, async () => {
-    elementSize.set(4000, 16_000);
+    setCanvasForCards(4000, 16_000);
     const twoLayers = drillHub(REVEAL_TWO_LAYER_MAX, { grandchildren: true });
     const oneLayer = drillHub(REVEAL_TWO_LAYER_MAX + 1, { grandchildren: true });
     hubFake([twoLayers, oneLayer]);
@@ -257,7 +256,7 @@ describe('Expand reveals the callees (replaces the Revealed-canvas controls pin)
   });
 
   it(`over REVEAL_LAYER_CAP (${REVEAL_LAYER_CAP}): that many cards and an activatable "+1 more callee" stub; exactly at the cap, no stub`, BUDGET, async () => {
-    elementSize.set(4000, 16_000);
+    setCanvasForCards(4000, 16_000);
     const atCap = drillHub(REVEAL_LAYER_CAP, { grandchildren: false });
     const overCap = drillHub(REVEAL_LAYER_CAP + 1, { grandchildren: false });
     const fake = hubFake([atCap, overCap]);
@@ -288,7 +287,7 @@ describe('Expand reveals the callees (replaces the Revealed-canvas controls pin)
 
 describe('Collapse, and the ref card', () => {
   it('collapse hides the subtree, refs and connectors included; a collapsed candidate stays', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     drillFake();
     await mountRevealed([N.handleRequest.id]);
     await expandHandleRequest();
@@ -306,7 +305,7 @@ describe('Collapse, and the ref card', () => {
   });
 
   it('a ref card (Enter) goes to its target the way any navigation does: the view moves, with a history entry', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     drillFake();
     await mountRevealed([N.handleRequest.id]);
     await expandHandleRequest();
@@ -323,13 +322,13 @@ describe('Collapse, and the ref card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => assert.equal(forward.hasAttribute('disabled'), false), FIND);
     await settleViewport();
-    assert.deepEqual([...drawnCardIds()].sort(), [...HANDLE_REQUEST_EXPANDED].sort(), 'the expand stays');
+    await waitForDrawn(HANDLE_REQUEST_EXPANDED, { fit: false }); // the expand stays
   });
 });
 
 describe('Connectors and render-only cards (replaces the connector, node-type and not-counted pins)', () => {
   it('a click on a ref connector is ignored: no navigation, no history entry, the drill’s line stays', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     drillFake();
     await mountRevealed([N.handleRequest.id]);
     await expandHandleRequest();
@@ -356,7 +355,7 @@ describe('Connectors and render-only cards (replaces the connector, node-type an
   });
 
   it('ref and stub cards are drawn as their own kinds, never as map Nodes: no Node detail, in no Node count', BUDGET, async () => {
-    elementSize.set(4000, 16_000);
+    setCanvasForCards(4000, 16_000);
     const hub = drillHub(REVEAL_LAYER_CAP + 1, { grandchildren: false });
     // The hub beside path-trace-basic, for a stub and a ref at once.
     const map: CodeMapOk = drillMap([hub]);
@@ -399,7 +398,7 @@ describe('Connectors and render-only cards (replaces the connector, node-type an
 
 describe('Refresh and reload (replaces the refresh pin)', () => {
   it('a refresh keeps the expansions — listed again for the new fetch', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const fake = drillFake();
     const { rerender } = await mountRevealed([N.handleRequest.id]);
     await expandHandleRequest();
@@ -454,7 +453,7 @@ describe('The drill graph (replaces the drill-graph pin)', () => {
   });
 
   it('is built once per map fetch — a re-render never reads the map’s edges again', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     let reads = 0;
     const counted = (): CodeMapOk => {
       const map = pathTraceBasicMap();

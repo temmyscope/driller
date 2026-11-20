@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "version": "0.1.0",
-  "description": "driller — a browsable, honestly-indexed Code Map for local codebases",
+  "description": "driller \u2014 a browsable, honestly-indexed Code Map for local codebases",
   "workspaces": [
     "apps/*",
     "services/*",
@@ -17,7 +17,8 @@
     "e2e": "node --import ./scripts/register-ts-test-loader.mjs e2e/run.ts",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p e2e/tsconfig.json",
     "lint": "eslint . --max-warnings=0",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "test:card-sizes": "DRILLER_DOM_CARD_SIZE=260x130 node ./scripts/find-tests.mjs apps/desktop/renderer/src/CodeMap.drill.dom.test.tsx apps/desktop/renderer/src/CodeMap.revealHistory.dom.test.tsx apps/desktop/renderer/src/CodeMap.focusRescue.dom.test.tsx apps/desktop/renderer/src/CodeMap.entryPins.dom.test.tsx && DRILLER_DOM_CARD_SIZE=320x160 node ./scripts/find-tests.mjs apps/desktop/renderer/src/CodeMap.drill.dom.test.tsx apps/desktop/renderer/src/CodeMap.revealHistory.dom.test.tsx apps/desktop/renderer/src/CodeMap.focusRescue.dom.test.tsx apps/desktop/renderer/src/CodeMap.entryPins.dom.test.tsx"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

@@ -17,6 +17,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { findShown, setCanvasForCards, shownCards, waitForAllShown, waitForShown } from './test/canvasShown';
 import { ENTRY_PINS_MAX, type EntryCandidatesResult, type EntryPinUpdateResult } from '@driller/ipc-contracts';
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import { PIN_LIMIT_TEXT } from './entryPins';
@@ -91,24 +92,22 @@ function measure(): void {
 }
 
 function drawnIds(): string[] {
-  return [...document.querySelectorAll<HTMLElement>('.react-flow__node[data-id]')]
+  // W-081: shown, not merely in the DOM — React Flow hides a card until it is measured.
+  return [...shownCards()]
     .map((node) => node.getAttribute('data-id') ?? '')
     .filter((id) => !id.startsWith('cluster:'))
     .sort();
 }
 
-async function waitForDrawn(ids: readonly string[]): Promise<void> {
-  await waitFor(() => {
-    measure();
-    assert.deepEqual(drawnIds(), [...ids].sort());
-  }, FIND);
+async function waitForDrawn(ids: readonly string[], { fit = true }: { fit?: boolean } = {}): Promise<void> {
+  // W-081: exactly these cards SHOWN (not merely in the DOM), fitting the view once if a drill ran past it;
+  // `fit: false` when the test is about the view itself.
+  await waitForAllShown(ids, drawnIds, FIND.timeout, { fit });
 }
 
 async function findOnCanvas(name: string | RegExp): Promise<HTMLElement> {
-  return waitFor(() => {
-    measure();
-    return screen.getByRole('button', { name });
-  }, FIND);
+  // W-081: shown, not merely in the DOM; the view fitted once if a drill ran past it.
+  return findShown(name, FIND.timeout);
 }
 
 function toggleButton(view: 'Revealed' | 'Full map'): HTMLElement {
@@ -232,7 +231,7 @@ describe('Node detail’s toggle (replaces the Node-detail wiring pin)', () => {
 
 describe('Pinning re-lists Revealed on the same map (replaces the pins-revision and listing-effect pins)', () => {
   it('pin from Node detail: one setEntryPins(project, id, true), pressed; one re-list, the pinned Node first; the view doesn’t move', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const store = entryPinsStore();
     const fake = pinsFake(store);
     await mountRevealed();
@@ -257,7 +256,8 @@ describe('Pinning re-lists Revealed on the same map (replaces the pins-revision 
       assert.equal(candidateLines()[N.serviceB.id], '⚑ pinned by you · reaches 2 Nodes in indexed code');
     }, FIND);
     assert.match(candidateLines()[N.handleRequest.id] ?? '', /^◎ candidate/);
-    assert.ok(screen.getByRole('button', { name: /^Function serviceB, last opened, pinned entry point, reaches 2 Nodes/ }));
+    // W-081: shown, not merely in the DOM; never a fit here — the next line checks the view did not move.
+    await waitForShown(() => screen.getByRole('button', { name: /^Function serviceB, last opened, pinned entry point, reaches 2 Nodes/ }), FIND.timeout);
     await settleViewport();
     assert.equal(viewportTransform(), viewport, 'a pin change never re-fits the view');
 
@@ -292,7 +292,7 @@ describe('Pinning re-lists Revealed on the same map (replaces the pins-revision 
   });
 
   it('the same state again sends nothing more: a second activation while saving, and a reply that changes nothing re-lists nothing', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const save = deferred<EntryPinUpdateResult>();
     const fake = pinsFake(entryPinsStore(), { setEntryPins: () => save.promise });
     await mountRevealed();
@@ -312,7 +312,7 @@ describe('Pinning re-lists Revealed on the same map (replaces the pins-revision 
   });
 
   it('a failed save keeps the pins, says why, and re-lists nothing', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const fake = pinsFake(entryPinsStore(), {
       setEntryPins: async () => ({ status: 'error', message: 'The stored entry pins couldn’t be read, so nothing was changed.' }),
     });
@@ -368,7 +368,7 @@ describe('The pin limit (replaces the limit wiring pin)', () => {
 
 describe('A pin change and history (replaces the same-fetch rebase pin)', () => {
   it('Back after a pin change still undoes the expand: the reveal step was rebased onto the new candidates', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const fake = pinsFake();
     await mountRevealed();
     await expandHandleRequest();
@@ -427,7 +427,7 @@ describe('A pin change and history (replaces the same-fetch rebase pin)', () => 
   });
 
   it('after a drill, a failed pin-change listing keeps the drawn state and the reveal steps', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const failing = { now: false };
     const fake = failingListingFake(entryPinsStore(), failing);
     await mountRevealed();
@@ -459,7 +459,7 @@ describe('A pin change and history (replaces the same-fetch rebase pin)', () => 
     'after a drill, a failed pin-change listing is still said in the Panel line',
     BUDGET,
     async () => {
-      elementSize.set(3000, 2000);
+      setCanvasForCards(3000, 2000);
       const failing = { now: false };
       const fake = failingListingFake(entryPinsStore(), failing);
       await mountRevealed();

@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**96 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision.
+**95 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision.
 
 ## How this is prioritized
 
@@ -131,7 +131,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | **W-078** | Toggling the new "Risk signals" checkbox forces a full `layoutNodes` recompute (column/row grid math, every field, for every Node) via the `flowNodes` `useMemo`'s dependency array, even though `showDeterministicSignals` is a… *(was 2-1p3a)* | P3 · 0·0·2 | S | `apps/desktop/renderer/src/CodeMap.tsx:7407,7462` |
 | **W-079** | `onInit` is not synchronous with mount — `@xyflow/react` fires it via `setTimeout(..., 1)` once `viewportInitialized` flips. *(was p0-2bd)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/CodeMap.tsx:1912` |
 | **W-080** | `NodeRiskSignalSections` computes all three signal selections and then calls `hasVisibleRiskSignals`, which recomputes and re-sorts all three; the Node Detail panel's wrapper gate calls it a third time. *(was p0b1f)* | P3 · 0·0·1 | S | `apps/desktop/renderer/src/riskSignals.tsx:243` |
-| **W-081** | Sweep for other tests that assume a layout premise rather than establish one — the shape that cost three wrong diagnoses on 2026-10-25, and which times out instead of failing an assertion. *(was G-P4-e)* `[2026-11-20]` Swept by perturbation: with the DOM tests' measured card size changed from 200 × 80 to 260 × 130, 32 of 276 DOM tests fail. 9 assert on layout itself (grid positions, fits, overlap) and are meant to. 23 fail with "Unable to find" a card or button the bigger cards push out of view — the shape this item names — in `CodeMap.drill` (6), `CodeMap.revealHistory` (7), `CodeMap.focusRescue` (9) and `CodeMap.entryPins` (1); all are Revealed-view drills that assume the new layer is on screen. Each needs to establish the view it relies on; some test focus, so not by one blanket fit. | P4 · 0·0·0 | M | `apps/desktop/renderer/src/*.dom.test.tsx` |
 
 ### Opening a project, and the backend's lifecycle
 
@@ -269,7 +268,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **P1** | 0 | — |
 | **P2** | 1 | `W-152` |
 | **P3** | 82 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-070`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-093`, `W-094`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-117`, `W-118`, `W-119`, `W-120`, `W-121`, `W-122`, `W-123`, `W-124`, `W-125`, `W-127`, `W-128`, `W-131`, `W-132`, `W-134`, `W-136`, `W-153`, `W-154`, `W-157`, `W-162`, `W-163`, `W-167`, `W-171` |
-| **P4** | 13 | `W-081`, `W-086`, `W-142`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-166`, `W-169` |
+| **P4** | 12 | `W-086`, `W-142`, `W-145`, `W-146`, `W-147`, `W-148`, `W-149`, `W-150`, `W-151`, `W-155`, `W-166`, `W-169` |
 | **Unscored (needs a run)** | 0 | — |
 
 ## Where this came from

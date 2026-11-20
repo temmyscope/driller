@@ -14,6 +14,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { findShown, setCanvasForCards, shownCards, waitForAllShown } from './test/canvasShown';
 import userEvent from '@testing-library/user-event';
 import { CodeMap, REVEAL_FOCUS_RESCUE_CAP_MS, type CodeMapProps } from './CodeMap';
 import { ENTRY_CANDIDATES_LOADING_TEXT, REVEAL_LAYER_CAP, revealRefCardId } from './revealView';
@@ -77,25 +78,23 @@ function measure(): void {
 
 /** Every drawn card's id (a Node's, or a ref/stub card's), clusters left out, sorted. */
 function drawnIds(): string[] {
-  return [...document.querySelectorAll<HTMLElement>('.react-flow__node[data-id]')]
+  // W-081: shown, not merely in the DOM — React Flow hides a card until it is measured.
+  return [...shownCards()]
     .map((node) => node.getAttribute('data-id') ?? '')
     .filter((id) => !id.startsWith('cluster:'))
     .sort();
 }
 
-async function waitForDrawn(ids: readonly string[]): Promise<void> {
-  await waitFor(() => {
-    measure();
-    assert.deepEqual(drawnIds(), [...ids].sort());
-  }, FIND);
+async function waitForDrawn(ids: readonly string[], { fit = true }: { fit?: boolean } = {}): Promise<void> {
+  // W-081: exactly these cards SHOWN (not merely in the DOM), fitting the view once if a drill ran past it;
+  // `fit: false` when the test is about the view itself.
+  await waitForAllShown(ids, drawnIds, FIND.timeout, { fit });
 }
 
 /** A button (or a `role="button"` card) on the canvas, once drawn and measured. */
 async function findOnCanvas(name: string | RegExp): Promise<HTMLElement> {
-  return waitFor(() => {
-    measure();
-    return screen.getByRole('button', { name });
-  }, FIND);
+  // W-081: shown, not merely in the DOM; the view fitted once if a drill ran past it.
+  return findShown(name, FIND.timeout);
 }
 
 function toggleButton(view: 'Revealed' | 'Full map'): HTMLElement {
@@ -257,7 +256,7 @@ function holdMutationObservers(): { observers: HeldObserver[]; restore(): void }
 describe('The focus rescue waits for the card to go (FIX-5 review round 1)', () => {
   /** Revealed, drilled to cacheLookup, focus on its card, observers held, then Back (which removes the card). */
   async function backFromCacheLookupHeld() {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const view = await drillToCacheLookup();
     focusCard(N.cacheLookup.id);
     const held = holdMutationObservers();
@@ -295,7 +294,7 @@ describe('The focus rescue waits for the card to go (FIX-5 review round 1)', () 
   });
 
   it('a focused card the step keeps keeps focus, and no rescue waits', LONG, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     await drillToCacheLookup();
     focusCard(N.handleRequest.id);
     const held = holdMutationObservers();
@@ -311,7 +310,7 @@ describe('The focus rescue waits for the card to go (FIX-5 review round 1)', () 
   });
 
   it('a focused cluster card still drawn after the step counts as kept (its id is only in the rendered set)', LONG, async () => {
-    elementSize.set(4000, 16_000);
+    setCanvasForCards(4000, 16_000);
     const hub = drillHub(REVEAL_LAYER_CAP + 5, { grandchildren: false });
     historyFake({ getCodeMap: async () => drillMap([hub]), listEntryCandidates: async () => foundListing([hub.candidate]) });
     await mountRevealed([hub.hub.id]);
@@ -320,7 +319,7 @@ describe('The focus rescue waits for the card to go (FIX-5 review round 1)', () 
     fireEvent.click(await findOnCanvas(`+5 more callees of ${hub.hub.name}, show the next 5`));
     await settleViewport();
     // Zoom out (the canvas's control) until the hub's column is a cluster.
-    elementSize.set(1200, 800);
+    setCanvasForCards(1200, 800);
     act(() => measure());
     const hubCluster = () => document.querySelector<HTMLElement>('.react-flow__node[data-id="cluster:0:0"] .code-map__cluster');
     for (let step = 0; step < 8 && hubCluster() === null; step += 1) {

@@ -76,6 +76,7 @@
  * - logged a `console.error` (every React warning, `act()` ones included)
  *   that it didn't declare with `expectConsoleError(pattern)`.
  */
+import { env } from 'node:process';
 import { after } from 'node:test';
 import { format } from 'node:util';
 import { JSDOM } from 'jsdom';
@@ -162,7 +163,17 @@ export const elementSize = settableSize(1200, 800);
  * default 200×80, `CodeMap`'s `NODE_CARD_FALLBACK_WIDTH`/`HEIGHT`
  * (`domEnv.dom.test.tsx` checks the two agree).
  */
-export const cardSize = settableSize(200, 80);
+export const cardSize = settableSize(...defaultCardSize());
+
+/**
+ * W-081: `DRILLER_DOM_CARD_SIZE=<width>x<height>` measures cards at another
+ * size, so a test that holds only at 200 × 80 shows itself
+ * (`npm run test:card-sizes`). Unset, 200 × 80, CodeMap's own estimate.
+ */
+function defaultCardSize(): [number, number] {
+  const match = /^(\d+)x(\d+)$/.exec(env.DRILLER_DOM_CARD_SIZE ?? '');
+  return match ? [Number(match[1]), Number(match[2])] : [200, 80];
+}
 
 const CARD_SELECTOR = '.react-flow__node';
 

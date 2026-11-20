@@ -21,6 +21,7 @@ import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import process, { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { findShown, setCanvasForCards, shownCards, waitForAllShown } from './test/canvasShown';
 import userEvent from '@testing-library/user-event';
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import {
@@ -113,25 +114,23 @@ function measure(): void {
 
 /** Every drawn card's id (a Node's, or a ref/stub card's), clusters left out, sorted. */
 function drawnIds(): string[] {
-  return [...document.querySelectorAll<HTMLElement>('.react-flow__node[data-id]')]
+  // W-081: shown, not merely in the DOM — React Flow hides a card until it is measured.
+  return [...shownCards()]
     .map((node) => node.getAttribute('data-id') ?? '')
     .filter((id) => !id.startsWith('cluster:'))
     .sort();
 }
 
-async function waitForDrawn(ids: readonly string[]): Promise<void> {
-  await waitFor(() => {
-    measure();
-    assert.deepEqual(drawnIds(), [...ids].sort());
-  }, FIND);
+async function waitForDrawn(ids: readonly string[], { fit = true }: { fit?: boolean } = {}): Promise<void> {
+  // W-081: exactly these cards SHOWN (not merely in the DOM), fitting the view once if a drill ran past it;
+  // `fit: false` when the test is about the view itself.
+  await waitForAllShown(ids, drawnIds, FIND.timeout, { fit });
 }
 
 /** A button (or a `role="button"` card) on the canvas, once drawn and measured. */
 async function findOnCanvas(name: string | RegExp): Promise<HTMLElement> {
-  return waitFor(() => {
-    measure();
-    return screen.getByRole('button', { name });
-  }, FIND);
+  // W-081: shown, not merely in the DOM; the view fitted once if a drill ran past it.
+  return findShown(name, FIND.timeout);
 }
 
 function toggleButton(view: 'Revealed' | 'Full map'): HTMLElement {
@@ -361,7 +360,7 @@ function mockSetTimeout(): void {
 
 describe('Back and Forward over drill steps (replaces the Back/Forward, entry-union and node-push pins)', () => {
   it('Back after an expand collapses it, Forward re-expands it; disabled at either end; each step said once; no IPC', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const fake = historyFake();
     await mountRevealed();
     assert.deepEqual(historyButtons(), { back: false, forward: false }, 'toggling Revealed pushed nothing');
@@ -390,7 +389,7 @@ describe('Back and Forward over drill steps (replaces the Back/Forward, entry-un
   });
 
   it('expand, a stub and collapse are one Back step each; toggles push none; Back from Full switches to Revealed and restores', LONG, async () => {
-    elementSize.set(4000, 16_000);
+    setCanvasForCards(4000, 16_000);
     const hub = drillHub(REVEAL_LAYER_CAP + 1, { grandchildren: false });
     historyFake({ getCodeMap: async () => drillMap([hub]), listEntryCandidates: async () => foundListing([hub.candidate]) });
     await mountRevealed([hub.hub.id]);
@@ -427,7 +426,7 @@ describe('Back and Forward over drill steps (replaces the Back/Forward, entry-un
   });
 
   it('a mixed stack [a, b, expand]: Back undoes the expand (b isn’t drawn: centred on the step’s Node, still Revealed), then reaches a through Full', LONG, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     await mountMap();
     // Two node entries, made in Full: repository, then serviceA.
@@ -483,7 +482,7 @@ describe('Back and Forward over drill steps (replaces the Back/Forward, entry-un
   }
 
   it('the Node the undo lands on is centred when it is drawn; Back from a Node onto a step shows it again', LONG, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     await drillToCacheLookup();
     await wheelOverCanvas();
 
@@ -498,7 +497,7 @@ describe('Back and Forward over drill steps (replaces the Back/Forward, entry-un
     fireEvent.click(backButton());
     await settleViewport();
     assert.equal(revealStatus(), `Back: returned to ${N.handleRequest.name} in the Revealed view`);
-    assert.deepEqual(drawnIds(), [...HANDLE_REQUEST_EXPANDED].sort());
+    await waitForDrawn(HANDLE_REQUEST_EXPANDED, { fit: false });
     assertCentredOn(cardPosition(N.handleRequest.id), 'the step’s Node');
     fireEvent.click(backButton());
     await waitForDrawn([N.handleRequest.id]);
@@ -517,7 +516,7 @@ describe('Back and Forward over drill steps (replaces the Back/Forward, entry-un
     'a step that removes the focused card moves focus to the step’s Node card',
     LONG,
     async () => {
-      elementSize.set(3000, 2000);
+      setCanvasForCards(3000, 2000);
       await drillToCacheLookup();
       // Focus on cacheLookup's card, which the undo removes. (A click doesn't
       // move focus in jsdom — as with a mouse click in Safari.)
@@ -532,7 +531,7 @@ describe('Back and Forward over drill steps (replaces the Back/Forward, entry-un
 
 describe('PR Review skips reveal entries (replaces the toolbar pins)', () => {
   it('Back in PR Review steps past a reveal entry to the Node before it; the drill is untouched for Code Map', LONG, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     const { rerender } = await mountMap();
     fireEvent.click(await findEdge(N.serviceA.id, N.repository.id));
@@ -559,7 +558,7 @@ describe('PR Review skips reveal entries (replaces the toolbar pins)', () => {
   });
 
   it('a history of reveal entries only: Back and Forward are disabled in PR Review, enabled again in Code Map', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     const { rerender } = await mountRevealed();
     await expandHandleRequest();
@@ -573,7 +572,7 @@ describe('PR Review skips reveal entries (replaces the toolbar pins)', () => {
 
 describe('No reveal entry outlives its map (replaces the stale-entry and section-switch pins)', () => {
   it('a refresh (a new map fetch) drops the reveal entries but keeps the node entries', LONG, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const fake = historyFake();
     const { rerender } = await mountMap();
     // Two node entries: repository, then serviceA.
@@ -599,7 +598,7 @@ describe('No reveal entry outlives its map (replaces the stale-entry and section
   });
 
   it('a refresh with a lone expand leaves nothing to go Back to', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const fake = historyFake();
     const { rerender } = await mountRevealed();
     await expandHandleRequest();
@@ -610,7 +609,7 @@ describe('No reveal entry outlives its map (replaces the stale-entry and section
   });
 
   it('a refresh while Full is shown drops the reveal entries too (before any listing)', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     const fake = historyFake();
     const { rerender } = await mountRevealed();
     await expandHandleRequest();
@@ -649,7 +648,7 @@ describe('No reveal entry outlives its map (replaces the stale-entry and section
 
 describe('The card keyboard: + / − on a focused card (Revealed only)', () => {
   it('`+` expands and `−` collapses the focused card, each step announced; a held key’s repeats are ignored', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     await mountRevealed();
     const user = userEvent.setup();
@@ -672,7 +671,7 @@ describe('The card keyboard: + / − on a focused card (Revealed only)', () => {
   });
 
   it('never with Ctrl, Cmd or Alt: no drill, no announcement, no history', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     await mountRevealed();
     const user = userEvent.setup();
@@ -682,20 +681,20 @@ describe('The card keyboard: + / − on a focused card (Revealed only)', () => {
         await user.keyboard(`{${modifier}>}${key}{/${modifier}}`);
       }
     }
-    assert.deepEqual(drawnIds(), [N.handleRequest.id]);
+    await waitForDrawn([N.handleRequest.id], { fit: false });
     assert.equal(revealStatus(), '');
     assert.deepEqual(historyButtons(), { back: false, forward: false });
   });
 
   it('Enter on the card body still opens Node detail, never a drill; in Full, `+` does nothing', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     await mountRevealed();
     const user = userEvent.setup();
     focusCard(N.handleRequest.id);
     await user.keyboard('{Enter}');
     const detail = await screen.findByRole('dialog', { name: `Node detail: ${N.handleRequest.name}` }, FIND);
-    assert.deepEqual(drawnIds(), [N.handleRequest.id]);
+    await waitForDrawn([N.handleRequest.id], { fit: false });
     fireEvent.click(within(detail).getByRole('button', { name: /close/i }));
     await waitFor(() => assertAbsent(screen.queryByRole('dialog'), 'Node detail'), FIND);
 
@@ -709,7 +708,7 @@ describe('The card keyboard: + / − on a focused card (Revealed only)', () => {
   });
 
   it('a stub card: `+` shows the next callees, its auto-repeat doesn’t', BUDGET, async () => {
-    elementSize.set(4000, 16_000);
+    setCanvasForCards(4000, 16_000);
     const hub = drillHub(REVEAL_LAYER_CAP + 1, { grandchildren: false });
     historyFake({ getCodeMap: async () => drillMap([hub]), listEntryCandidates: async () => foundListing([hub.candidate]) });
     await mountRevealed([hub.hub.id]);
@@ -726,7 +725,7 @@ describe('The card keyboard: + / − on a focused card (Revealed only)', () => {
 
 describe('Announcements (replaces the announcement pins)', () => {
   it('expand, collapse, expand: each reveal is said, in the one status line', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     await mountRevealed();
     await expandHandleRequest();
@@ -744,7 +743,7 @@ describe('Announcements (replaces the announcement pins)', () => {
   });
 
   it('an identical announcement is said again: the line clears, then the text is set on the next frame', BUDGET, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     historyFake();
     await mountRevealed();
     await expandHandleRequest();
@@ -772,7 +771,7 @@ describe('Announcements (replaces the announcement pins)', () => {
   });
 
   it('an announcement stays (no timer) until the next event: a toggle, a mode change, a reload', LONG, async () => {
-    elementSize.set(3000, 2000);
+    setCanvasForCards(3000, 2000);
     // Any section answers path-trace-basic, so a section switch is a plain reload.
     const fake = historyFake({ getCodeMap: async (section) => ({ ...pathTraceBasicMap(), section: section ?? null }) });
     const { rerender } = await mountRevealed();
