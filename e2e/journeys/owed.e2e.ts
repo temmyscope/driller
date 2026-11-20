@@ -149,6 +149,23 @@ export const owed: Journey = {
         await fold.click();
         await controls.getByRole('checkbox', { name: 'Risk signals' }).waitFor({ state: 'visible' });
         await shot(page, 'controls-open');
+        // Opened, every control is usable: nothing (the call tree, a toolbar) sits on top of it.
+        const covered: string[] = [];
+        for (const control of await controls.locator('input, button').all()) {
+          await control.scrollIntoViewIfNeeded();
+          const onTop = await control.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return hit !== null && (hit === element || element.contains(hit) || hit.contains(element) || hit === element.closest('label'));
+          });
+          if (!onTop) covered.push((await control.getAttribute('aria-label')) ?? ((await control.textContent()) || (await control.evaluate((e) => e.closest('label')?.textContent ?? e.outerHTML.slice(0, 60)))));
+        }
+        if (covered.length > 0) throw new Error(`opened map controls covered by something else: ${covered.join('; ')}`);
+        const opened = await boxOf(controls, 'opened map controls');
+        const history = await boxOf(page.getByRole('toolbar', { name: 'Map traversal history' }), 'history toolbar');
+        if (overlaps(opened, callTree) || overlaps(opened, history)) {
+          throw new Error(`opened controls overlap the call tree or the history toolbar: ${JSON.stringify(opened)}`);
+        }
         await fold.click();
         await controls.getByRole('checkbox', { name: 'Risk signals' }).waitFor({ state: 'detached' });
       },

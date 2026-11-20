@@ -1781,6 +1781,24 @@ code,
   padding: 0.4rem 0.6rem;
 }
 
+/* W-171: opened on a small canvas, the panel keeps to the room the floated
+   chrome leaves it: right of the Path Trace column (its 0.75rem inset, its
+   width and focus gutters, and a 0.75rem gap; 15px is React Flow's panel
+   margin) and below the search / history row, scrolling past that. The
+   column and toolbars sit over the canvas, so anything under them could be
+   seen but not pressed. */
+.code-map__signal-toggle-panel--unfolded {
+  max-width: calc(100cqw - 1.5rem - min(320px, 100vw - 1.5rem) - 2 * var(--code-map-focus-gutter) - 15px);
+  max-height: calc(100cqh - var(--code-map-table-height) - 30px - 1.25rem - var(--code-map-toolbar-row));
+  overflow-y: auto;
+}
+
+.code-map__signal-toggle-panel--unfolded > .code-map__controls-fold {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
 /* W-171: on a small canvas the panel folds to this one button
    (`mapControlsFold`); the toolbar buttons' look, and an open/closed mark. */
 .code-map__controls-fold {

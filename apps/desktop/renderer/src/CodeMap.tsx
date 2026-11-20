@@ -10199,7 +10199,11 @@ export function CodeMap({
                 alone (Blind Hunter). */}
             <Panel
               position="bottom-right"
-              className="code-map__signal-toggle-panel"
+              className={
+                mapControlsFolded && mapControlsOpen
+                  ? 'code-map__signal-toggle-panel code-map__signal-toggle-panel--unfolded'
+                  : 'code-map__signal-toggle-panel'
+              }
               role="group"
               aria-label="Map controls"
             >
