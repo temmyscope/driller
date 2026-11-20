@@ -724,30 +724,49 @@ describe('Health Audit remainder lines', () => {
     return nodes;
   }
 
-  // I/O Matrix: "Capped remainder". They are counts of Nodes the caps dropped,
-  // not Nodes — there is no Node for them to open, so a handler on one could
-  // only ever open the wrong thing or nothing at all.
-  it('renders both remainders as inert text, with no handler and no focus stop', () => {
-    const { tree } = renderGrid(overflowingNodes());
+  // W-157 (founder, 2026-11-20): a card's "+N more Nodes" opens the rest of
+  // that card, so it is a toggle naming its own module. "+N more modules"
+  // counts cards the list cap dropped: nothing to open, so it stays text.
+  it('makes a card’s remainder a toggle for that card, and leaves the module-list remainder inert text', () => {
+    const toggled: string[] = [];
+    const tree = renderTree(
+      HealthAuditClusterGrid({
+        grouping: groupNodesIntoHealthClusters(overflowingNodes()),
+        onActivateNode: () => {},
+        onToggleDirectory: (directory) => toggled.push(directory),
+      }),
+    );
     const remainders = tree.filter(
       (element) =>
         typeof element.props.className === 'string' &&
         element.props.className.startsWith('code-map__health-more'),
     );
 
-    assert.ok(remainders.length >= 2, 'both the per-cluster and the list remainder render');
-    assert.ok(
-      remainders.some((line) => textOf(line).includes('more Nodes')),
-      'the per-cluster remainder renders',
+    const cardMore = remainders.find((line) => textOf(line).includes('more Nodes'));
+    assert.ok(cardMore, 'the per-cluster remainder renders');
+    assert.equal(cardMore.type, 'button');
+    assert.equal(cardMore.props['aria-expanded'], false);
+    activate(cardMore);
+    assert.deepEqual(toggled, ['api'], 'pressing it toggles its own module');
+
+    const listMore = remainders.find((line) => textOf(line).includes('more modules'));
+    assert.ok(listMore, 'the cluster-list remainder renders');
+    assert.equal(listMore.type, 'p', 'the module-list remainder is a paragraph, never a control');
+    assert.equal(isActivatable(listMore), false);
+  });
+
+  it('an expanded card renders every member Node, the capped ones first, and offers to show fewer', () => {
+    const grouping = groupNodesIntoHealthClusters(overflowingNodes());
+    const big = grouping.clusters.find((cluster) => cluster.directory === 'api');
+    assert.ok(big && big.hiddenNodes.length === 3);
+    const tree = renderTree(
+      HealthAuditClusterGrid({ grouping, onActivateNode: () => {}, expandedDirectories: new Set(['api']) }),
     );
-    assert.ok(
-      remainders.some((line) => textOf(line).includes('more modules')),
-      'the cluster-list remainder renders',
-    );
-    for (const line of remainders) {
-      assert.equal(line.type, 'p', 'a remainder is a paragraph, never a control');
-      assert.equal(isActivatable(line), false);
-    }
+    const names = rowButtons(tree).map(textOf).filter((text) => /^n\d+/.test(text));
+    assert.equal(names.length, HEALTH_CLUSTER_NODE_LIMIT + 3);
+    const fewer = tree.find((element) => element.type === 'button' && textOf(element) === 'Show fewer');
+    assert.ok(fewer, 'the toggle now folds the card');
+    assert.equal(fewer.props['aria-expanded'], true);
   });
 
   // The cap's own consequence, stated as a count: a capped cluster renders

@@ -209,6 +209,8 @@ export interface HealthCluster {
   nodes: HealthClusterNode[];
   /** How many member Nodes the cap left out. `0` when all of them fit. */
   remainingNodeCount: number;
+  /** W-157: the member Nodes the cap left out, in the same order — what "+N more" opens. */
+  hiddenNodes: HealthClusterNode[];
 }
 
 /** P0-2a: the helper's whole return shape — a settled contract with `spec-p0-2b-health-audit-surface.md`. */
@@ -236,6 +238,11 @@ export const HEALTH_CLUSTER_ROOT_LABEL = '(repo root)';
  */
 export const HEALTH_CLUSTER_LIMIT = 12;
 export const HEALTH_CLUSTER_NODE_LIMIT = 8;
+
+/** W-157: an expanded card's toggle, which folds it back to the cap. */
+export const HEALTH_SHOW_FEWER = 'Show fewer';
+
+const NO_EXPANDED_DIRECTORIES: ReadonlySet<string> = new Set();
 
 /**
  * Plain code-unit ordering, deliberately NOT `localeCompare`: that consults
@@ -318,6 +325,7 @@ export function groupNodesIntoHealthClusters(nodes: readonly CodeMapNode[]): Hea
       severeCount,
       nodes: members.slice(0, HEALTH_CLUSTER_NODE_LIMIT),
       remainingNodeCount: Math.max(0, members.length - HEALTH_CLUSTER_NODE_LIMIT),
+      hiddenNodes: members.slice(HEALTH_CLUSTER_NODE_LIMIT),
     });
   }
 
@@ -630,10 +638,12 @@ export const HEALTH_GRID_HEADING_ID = 'code-map-health-grid-heading';
  * detail surface. Nothing else about the card changed: the heat, the chips and
  * the remainder lines are P0-2b's, unaltered.
  *
- * The remainder lines ("+N more Nodes"/"+N more modules") stay plain `<p>`s
- * deliberately (I/O Matrix): they are COUNTS of Nodes the caps dropped, not
- * Nodes, so there is nothing for them to open and they must not look or behave
- * as if there were.
+ * W-157 (founder, 2026-11-20): a card's "+N more Nodes" is a toggle. Pressing
+ * it expands that card to every member Node, worst first, and "Show fewer"
+ * folds it back to the cap; which cards are open is the caller's state
+ * (`expandedDirectories` / `onToggleDirectory`), so this component stays
+ * hookless. "+N more modules" stays a plain `<p>`: it counts cards the list
+ * cap dropped, and opens nothing.
  *
  * Deliberately NOT rendered when there is nothing ready to group: the loading,
  * fetch-error, empty-map and PR-Review notices keep the surface entirely to
@@ -660,11 +670,17 @@ export function HealthAuditClusterGrid({
   grouping,
   onActivateNode,
   projectPath = null,
+  expandedDirectories = NO_EXPANDED_DIRECTORIES,
+  onToggleDirectory,
 }: {
   grouping: HealthClusterGrouping;
   onActivateNode: (node: CodeMapNode) => void;
   /** FIX-3: the open project's root, so `healthRowLocations` can make an absolute `file` project-relative. */
   projectPath?: string | null;
+  /** W-157: the cards (by `directory`) showing every member Node instead of the capped few. */
+  expandedDirectories?: ReadonlySet<string>;
+  /** W-157: a card's "+N more Nodes" / "Show fewer" was pressed. */
+  onToggleDirectory?: (directory: string) => void;
 }) {
   return (
     <section
@@ -678,8 +694,10 @@ export function HealthAuditClusterGrid({
       <HealthHeatLegend />
       <ol className="code-map__health-cards">
         {grouping.clusters.map((cluster) => {
+          const expanded = cluster.hiddenNodes.length > 0 && expandedDirectories.has(cluster.directory);
+          const shownNodes = expanded ? [...cluster.nodes, ...cluster.hiddenNodes] : cluster.nodes;
           const locations = healthRowLocations(
-            cluster.nodes.map((member) => member.node),
+            shownNodes.map((member) => member.node),
             projectPath,
           );
           return (
@@ -706,7 +724,7 @@ export function HealthAuditClusterGrid({
                   and open it. The index is safe as a tiebreak here because
                   the list is a total order `groupNodesIntoHealthClusters`
                   already settled, not a user-reorderable one. */}
-              {cluster.nodes.map((member, index) => (
+              {shownNodes.map((member, index) => (
                 <HealthAuditClusterRow
                   key={`${member.node.id}#${index}`}
                   member={member}
@@ -716,7 +734,14 @@ export function HealthAuditClusterGrid({
               ))}
             </ul>
             {cluster.remainingNodeCount > 0 && (
-              <p className="code-map__health-more">{formatRemainingNodes(cluster.remainingNodeCount)}</p>
+              <button
+                type="button"
+                className="code-map__health-more code-map__health-more--toggle"
+                aria-expanded={expanded}
+                onClick={() => onToggleDirectory?.(cluster.directory)}
+              >
+                {expanded ? HEALTH_SHOW_FEWER : formatRemainingNodes(cluster.remainingNodeCount)}
+              </button>
             )}
           </li>
           );

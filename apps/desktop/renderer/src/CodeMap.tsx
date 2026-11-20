@@ -8232,6 +8232,27 @@ export function CodeMap({
     return groupNodesIntoHealthClusters(fetchState.nodes);
   }, [mode, fetchState]);
 
+  // W-157: the Health Audit cards the user expanded past the row cap, by
+  // directory. Kept for the open project only: another project starts with
+  // every card folded.
+  const [expandedHealth, setExpandedHealth] = useState<{ projectPath: string | null; directories: ReadonlySet<string> }>({
+    projectPath: null,
+    directories: new Set(),
+  });
+  const expandedHealthDirectories = expandedHealth.projectPath === projectPath ? expandedHealth.directories : EMPTY_ID_SET;
+  const toggleHealthDirectory = useCallback(
+    (directory: string) => {
+      setExpandedHealth((previous) => {
+        const directories = new Set(previous.projectPath === projectPath ? previous.directories : []);
+        if (!directories.delete(directory)) {
+          directories.add(directory);
+        }
+        return { projectPath, directories };
+      });
+    },
+    [projectPath],
+  );
+
   // P0-2b: likewise skipped in Health Audit Mode — see `lodResult` above.
   // Without this, every flow node and the whole `flowEdges` filter/map pass
   // would still be built for a canvas that never mounts.
@@ -10073,7 +10094,13 @@ export function CodeMap({
       </p>
 
       {surfaces.healthAuditGrid && healthClusters !== null && (
-        <HealthAuditClusterGrid grouping={healthClusters} onActivateNode={openNodeDetail} projectPath={projectPath} />
+        <HealthAuditClusterGrid
+          grouping={healthClusters}
+          onActivateNode={openNodeDetail}
+          projectPath={projectPath}
+          expandedDirectories={expandedHealthDirectories}
+          onToggleDirectory={toggleHealthDirectory}
+        />
       )}
 
       {surfaces.canvas && (

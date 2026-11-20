@@ -393,9 +393,12 @@ components:
     # at the token's own positive offset would overlap that divider and the
     # neighbouring rows, reading as two focused rows.
     #
-    # The capped remainder lines ("+N more Nodes"/"+N more modules") get NONE
-    # of these. They are counts of what the display caps dropped, not Nodes,
-    # so there is nothing for them to open and they must not look activatable.
+    # The capped remainder lines get NONE of these: they are not rows.
+    # "+N more modules" counts cards the list cap dropped and opens nothing,
+    # so it must not look activatable. A card's "+N more Nodes" is a toggle
+    # (W-157, 2026-11-20): it expands that card to every member Node, and
+    # "Show fewer" folds it back; it reads as a link-style control
+    # (underlined, the accent on hover, the focus ring), not as a row.
 ---
 
 # driller — Design Spine

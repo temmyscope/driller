@@ -2622,6 +2622,28 @@ code,
   margin-top: 0.75rem;
 }
 
+/* W-157: a card's "+N more Nodes" / "Show fewer" — the remainder line's
+   look, as a control: underlined, and the accent on hover and focus. */
+.code-map__health-more--toggle {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.code-map__health-more--toggle:hover {
+  color: var(--accent);
+}
+
+.code-map__health-more--toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Story 1.9 (Phase 2): the Path Trace search toolbar + notice + step list —
    a single positioned wrapper (top-left, opposite the history toolbar's
    top-right; on a narrow map the history toolbar drops below this block's
