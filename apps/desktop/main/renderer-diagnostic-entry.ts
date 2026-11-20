@@ -21,7 +21,7 @@ export const RENDERER_DIAGNOSTIC_EVENTS: Readonly<Record<string, (fields: Fields
   'path-trace-dismissed': ({ timestamp, query, resultStatus }) =>
     typeof timestamp === 'string' &&
     typeof query === 'string' &&
-    (resultStatus === 'found' || resultStatus === 'no-path-found' || resultStatus === 'ambiguous')
+    (resultStatus === 'found' || resultStatus === 'no-path-found' || resultStatus === 'ambiguous' || resultStatus === 'no-route')
       ? { eventType: 'path-trace-dismissed', timestamp, query, resultStatus }
       : undefined,
 };

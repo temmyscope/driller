@@ -45,8 +45,28 @@ export function buildPathTraceRequest(
   query: string,
   requestId: number,
   section?: string,
+  target?: string,
 ): GraphServicePathTraceRequest {
-  return { type: 'graphService:pathTrace', projectPath, query, requestId, ...sectionField(section) };
+  return {
+    type: 'graphService:pathTrace',
+    projectPath,
+    query,
+    requestId,
+    ...sectionField(section),
+    // W-147: only when there is one, so a plain trace is the message it always was.
+    ...(target === undefined ? {} : { target }),
+  };
+}
+
+/** W-147: a Path Trace's optional second Node, as the renderer sent it: absent, or a non-blank string (trimmed). */
+export function parseTraceTargetArg(value: unknown): { ok: true; target?: string } | { ok: false } {
+  if (value === undefined) {
+    return { ok: true };
+  }
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return { ok: false };
+  }
+  return { ok: true, target: value.trim() };
 }
 
 /** The `graphService:computeDiffScope` request (`baseRef` omitted when absent, as before). */

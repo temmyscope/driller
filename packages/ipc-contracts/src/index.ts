@@ -125,6 +125,13 @@ export { entryReachAdjacency } from '@driller/graph-contracts';
  */
 export { buildDirectedAdjacency, computeBlastRadiusFromAdjacency } from '@driller/graph-contracts';
 export type { DirectedAdjacency } from '@driller/graph-contracts';
+/**
+ * W-147: the search field's `from -> to` form, read the one way, by the
+ * renderer that takes it; and the route computation, for its DOM tests to
+ * stand in for the Graph Service with the real traversal.
+ */
+export { parseTraceQuery, traceCallPath } from '@driller/graph-contracts';
+export type { PathTraceRole } from '@driller/graph-contracts';
 
 // ---------------------------------------------------------------------------
 // Recent Projects (AD-5: persisted via electron-store under userData)
@@ -1113,6 +1120,12 @@ export interface GraphServicePathTraceRequest {
    * A value not in the allowlist gets `UnknownSectionResult`.
    */
   section?: string;
+  /**
+   * W-147: a second Node to trace to, resolved like `query`; the result is
+   * then only the Nodes on a call route between the two. Absent = the whole
+   * reachable tree (today's behaviour).
+   */
+  target?: string;
 }
 
 /**
@@ -1162,7 +1175,8 @@ export type DiagnosticLogEntry =
        * (`found`/`no-path-found`/`ambiguous`); Dismiss never renders for
        * `searching`/`idle`/`error`, so no other value ever reaches this field.
        */
-      resultStatus: 'found' | 'no-path-found' | 'ambiguous';
+      // W-147: 'no-route', a two-Node trace that found no call route.
+      resultStatus: 'found' | 'no-path-found' | 'ambiguous' | 'no-route';
     }
   | {
       /**
@@ -2008,7 +2022,8 @@ export interface DrillerApi {
    * P4-4 phase 2a: `section` (optional) limits the trace to one section's
    * files (nearest-section rule); omitted = the whole scope.
    */
-  tracePath: (query: string, section?: string) => Promise<PathTraceResult>;
+  /** W-147: `target`, when given, traces only the call routes from `query`'s Node to its Node. */
+  tracePath: (query: string, section?: string, target?: string) => Promise<PathTraceResult>;
   /**
    * Fire-and-forget: appends one entry to driller's local-only diagnostic
    * log (Story 1.9, Phase 4, AD-21). Never rejects — a log-write failure is

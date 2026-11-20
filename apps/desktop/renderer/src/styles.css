@@ -3031,6 +3031,29 @@ code,
 /* The module/file path — DESIGN.md `module-color`: `{colors.text-mute}`,
    `{typography.meta}` (9.5px/700) — "module path lines" is that role's own
    named use case. */
+/* W-147: a two-Node trace's target row, tagged in words (never colour
+   alone, NFR5), and the line naming the two ends above the tree. */
+.code-map__path-trace-stack-row-target {
+  align-self: flex-start;
+  padding: 0 0.3rem;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.code-map__path-trace-route-line {
+  margin: 0 0 0.4rem;
+  color: var(--text-mute);
+  font-size: 11px;
+}
+
+.code-map__path-trace-route-line code {
+  color: var(--text);
+}
+
 .code-map__path-trace-stack-row-module {
   font-size: 9.5px;
   font-weight: 700;
@@ -3089,6 +3112,19 @@ code,
 .code-map__path-trace-dismissable-notice {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
+}
+
+/* W-147: a notice too long to share its row (no call route, and the offer to
+   trace the other way): the sentence on top, its actions in a row below. */
+.code-map__path-trace-dismissable-notice--stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.code-map__path-trace-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 

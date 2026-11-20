@@ -74,6 +74,20 @@ export interface PathTraceCandidate {
   name: string;
 }
 
+/** W-147: which end of a two-Node trace a result is about: the start (`from`) or the target (`to`). */
+export type PathTraceRole = 'from' | 'to';
+
+/** W-147: the one search field's `from -> to` form (`->` or `→`), split; a plain query has no `target`. */
+export function parseTraceQuery(text: string): { query: string; target?: string } {
+  const match = /^(.*?)\s*(?:->|→)\s*(.*)$/s.exec(text.trim());
+  if (match === null) {
+    return { query: text.trim() };
+  }
+  const query = match[1]!.trim();
+  const target = match[2]!.trim();
+  return target === '' ? { query } : { query, target };
+}
+
 export type PathTraceResult =
   | {
       status: 'found';
@@ -95,9 +109,30 @@ export type PathTraceResult =
       parents: Record<string, string | null>;
       /** FIX-2: each reached Node's hop distance from the entry in the BFS tree (entry = 0). Null-prototype, like `parents`. */
       depths: Record<string, number>;
+      /**
+       * W-147: present only on a trace given a target — the target Node's
+       * id. `path` is then only the Nodes on a call route from the entry to
+       * it (see `traceCallPath`), and `parents`/`depths` the shortest way
+       * to each of them.
+       */
+      target?: string;
     }
-  | { status: 'ambiguous'; candidates: PathTraceCandidate[] }
-  | { status: 'no-path-found' }
+  | {
+      status: 'ambiguous';
+      candidates: PathTraceCandidate[];
+      /** W-147: on a trace given a target, which end the query was ambiguous for. Absent without a target. */
+      role?: PathTraceRole;
+    }
+  | {
+      status: 'no-path-found';
+      /** W-147: on a trace given a target, which end matched no Node. Absent without a target. */
+      role?: PathTraceRole;
+    }
+  /**
+   * W-147: both ends resolved, but no chain of calls leads from `from` to
+   * `to`. `reverse` is whether one leads from `to` to `from` instead.
+   */
+  | { status: 'no-route'; from: PathTraceCandidate; to: PathTraceCandidate; reverse: boolean }
   | { status: 'error'; message: string }
   /**
    * P4-4 phase 2a (AD-13 "Section scope"): the request's `section` is not in
@@ -144,18 +179,25 @@ export function traceCallPath(
   nodes: PathTraceNode[],
   edges: PathTraceEdge[],
   query: string,
+  target?: string,
 ): PathTraceResult {
+  // W-147: with a target, each unresolved end says which end it is.
+  const role = (end: PathTraceRole): { role?: PathTraceRole } => (target === undefined ? {} : { role: end });
   const resolution = resolveEntryNode(nodes, query);
   if (resolution.kind === 'not-found') {
-    return { status: 'no-path-found' };
+    return { status: 'no-path-found', ...role('from') };
   }
   if (resolution.kind === 'ambiguous') {
     return {
       status: 'ambiguous',
       candidates: resolution.candidates.map((node) => ({ id: node.id, name: node.name })),
+      ...role('from'),
     };
   }
   const entry = resolution.node;
+  if (target !== undefined) {
+    return traceCallRoute(nodes, edges, entry, target);
+  }
 
   // Dangling-edge exclusion (mirrors the renderer's own `NodeAdjacency`
   // builder over this same data): a `target` id with no corresponding Node
@@ -216,6 +258,109 @@ export function traceCallPath(
   }
 
   return { status: 'found', path, parents, depths };
+}
+
+/** CALLS edges between Nodes that exist, as sorted adjacency lists: `forward` source → targets, `backward` target → sources. */
+function callAdjacency(nodes: PathTraceNode[], edges: PathTraceEdge[]): { forward: Map<string, string[]>; backward: Map<string, string[]> } {
+  const validNodeIds = new Set(nodes.map((node) => node.id));
+  const forward = new Map<string, string[]>();
+  const backward = new Map<string, string[]>();
+  const add = (map: Map<string, string[]>, from: string, to: string): void => {
+    const existing = map.get(from);
+    if (existing) {
+      existing.push(to);
+    } else {
+      map.set(from, [to]);
+    }
+  };
+  for (const edge of edges) {
+    if (edge.kind !== 'CALLS' || !validNodeIds.has(edge.target) || !validNodeIds.has(edge.source)) {
+      continue;
+    }
+    add(forward, edge.source, edge.target);
+    add(backward, edge.target, edge.source);
+  }
+  for (const list of [...forward.values(), ...backward.values()]) {
+    list.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+  return { forward, backward };
+}
+
+/** Every Node `from` reaches over `adjacency`, itself included, never walking on from `stopAt` (which is still reached). */
+function reachableFrom(from: string, adjacency: Map<string, string[]>, stopAt: string): Set<string> {
+  const reached = new Set<string>([from]);
+  const queue = [from];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current === stopAt) {
+      continue;
+    }
+    for (const next of adjacency.get(current) ?? []) {
+      if (!reached.has(next)) {
+        reached.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return reached;
+}
+
+/**
+ * W-147: the trace from `entry` to the Node `targetQuery` names. A Node is
+ * on the route when the entry reaches it without passing the target, and it
+ * reaches the target without passing the entry — so what the target calls
+ * next, or what only calls back in from beyond it, is left out. (Whether a
+ * Node lies on some loop-free route is NP-complete in general; a Node on a
+ * call loop partway along a route counts.) `path`, `parents` and `depths`
+ * are a BFS over those Nodes alone: the shortest way to each.
+ */
+function traceCallRoute(nodes: PathTraceNode[], edges: PathTraceEdge[], entry: PathTraceNode, targetQuery: string): PathTraceResult {
+  const resolution = resolveEntryNode(nodes, targetQuery);
+  if (resolution.kind === 'not-found') {
+    return { status: 'no-path-found', role: 'to' };
+  }
+  if (resolution.kind === 'ambiguous') {
+    return {
+      status: 'ambiguous',
+      candidates: resolution.candidates.map((node) => ({ id: node.id, name: node.name })),
+      role: 'to',
+    };
+  }
+  const to = resolution.node;
+  const { forward, backward } = callAdjacency(nodes, edges);
+  const fromEntry = reachableFrom(entry.id, forward, to.id);
+  if (!fromEntry.has(to.id)) {
+    return {
+      status: 'no-route',
+      from: { id: entry.id, name: entry.name },
+      to: { id: to.id, name: to.name },
+      reverse: reachableFrom(to.id, forward, entry.id).has(entry.id),
+    };
+  }
+  const toTarget = reachableFrom(to.id, backward, entry.id);
+
+  const path: string[] = [entry.id];
+  const parents: Record<string, string | null> = Object.create(null) as Record<string, string | null>;
+  const depths: Record<string, number> = Object.create(null) as Record<string, number>;
+  parents[entry.id] = null;
+  depths[entry.id] = 0;
+  const queue = [entry.id];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current === to.id) {
+      continue;
+    }
+    for (const next of forward.get(current) ?? []) {
+      if (next in depths || !fromEntry.has(next) || !toTarget.has(next)) {
+        continue;
+      }
+      path.push(next);
+      queue.push(next);
+      parents[next] = current;
+      depths[next] = depths[current]! + 1;
+    }
+  }
+  return { status: 'found', path, parents, depths, target: to.id };
 }
 
 /**

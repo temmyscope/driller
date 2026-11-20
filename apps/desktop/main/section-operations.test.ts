@@ -16,6 +16,7 @@ import {
   INVALID_OPERATION_SECTION_RESULT,
   parseDiffScopeCarryArgs,
   parseOperationSectionArg,
+  parseTraceTargetArg,
   toValidatedDiffScopeCarryResult,
 } from './section-operations';
 
@@ -132,5 +133,33 @@ describe('P4-4h: the diff-scope carry check (founder decision 2026-10-04)', () =
     for (const bad of [null, 'same-repository', { status: 'maybe' }, { status: 'error' }]) {
       assert.deepEqual(toValidatedDiffScopeCarryResult(bad), { status: 'error', message: 'Malformed diff-scope carry reply.' });
     }
+  });
+});
+
+describe('W-147: a Path Trace to a second Node', () => {
+  it('a target is optional; given, it is trimmed and must name something', () => {
+    assert.deepEqual(parseTraceTargetArg(undefined), { ok: true });
+    assert.deepEqual(parseTraceTargetArg('  repository '), { ok: true, target: 'repository' });
+    assert.deepEqual(parseTraceTargetArg('   '), { ok: false });
+    assert.deepEqual(parseTraceTargetArg(42), { ok: false });
+  });
+
+  it('the Graph Service request carries the target only when there is one', () => {
+    assert.deepEqual(buildPathTraceRequest('/projects/shop', 'handleOrder', 7, undefined, 'saveOrder'), {
+      type: 'graphService:pathTrace',
+      projectPath: '/projects/shop',
+      query: 'handleOrder',
+      requestId: 7,
+      target: 'saveOrder',
+    });
+    assert.ok(!('target' in buildPathTraceRequest('/projects/shop', 'handleOrder', 7)));
+    assert.deepEqual(buildPathTraceRequest('/p', 'a', 1, 'api', 'b'), {
+      type: 'graphService:pathTrace',
+      projectPath: '/p',
+      query: 'a',
+      requestId: 1,
+      section: 'api',
+      target: 'b',
+    });
   });
 });

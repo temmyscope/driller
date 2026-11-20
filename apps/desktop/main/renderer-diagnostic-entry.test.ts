@@ -17,6 +17,11 @@ describe('W-133: a diagnostic entry from the renderer', () => {
     assert.deepEqual(parseRendererDiagnosticEntry(DISMISSED), DISMISSED);
   });
 
+  it('W-147: a dismissed "no call route" between two Nodes is written too', () => {
+    const noRoute = { ...DISMISSED, query: 'repository -> handleRequest', resultStatus: 'no-route' };
+    assert.deepEqual(parseRendererDiagnosticEntry(noRoute), noRoute);
+  });
+
   it('is rebuilt from its own fields: anything else the object carries never reaches the disk', () => {
     assert.deepEqual(parseRendererDiagnosticEntry({ ...DISMISSED, cloudApiKey: 'sk-should-never-be-logged' }), DISMISSED);
   });

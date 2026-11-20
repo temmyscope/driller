@@ -250,10 +250,14 @@ const drillerApi: DrillerApi = {
 
   // P4-4 phase 2a: like `getCodeMap`, the section is passed only when
   // given, so an omitted one reaches main exactly as before (no argument).
-  tracePath: (query: string, section?: string): Promise<PathTraceResult> =>
-    section === undefined
-      ? invoke(IpcChannels.pathTrace, query)
-      : invoke(IpcChannels.pathTrace, query, section),
+  // W-147: likewise a `target`; with one, the section slot is always sent
+  // (`undefined` when there is none), so main reads it in third place.
+  tracePath: (query: string, section?: string, target?: string): Promise<PathTraceResult> =>
+    target !== undefined
+      ? invoke(IpcChannels.pathTrace, query, section, target)
+      : section === undefined
+        ? invoke(IpcChannels.pathTrace, query)
+        : invoke(IpcChannels.pathTrace, query, section),
 
   // Review fix: `.catch` here is what actually makes `DrillerApi.
   // logDiagnosticEvent`'s documented "never rejects" contract hold at this

@@ -95,6 +95,7 @@ import type {
   FoldedType,
   PathTraceCandidate,
   PathTraceResult,
+  PathTraceRole,
   SummaryStatus,
   TopLevelChangedFile,
   SectionNodeCount,
@@ -105,7 +106,7 @@ import type {
   EntryCandidatesResult,
   UnknownSectionResult,
 } from '@driller/ipc-contracts';
-import { BLAST_RADIUS_DEFAULT_HOPS } from '@driller/ipc-contracts';
+import { BLAST_RADIUS_DEFAULT_HOPS, parseTraceQuery } from '@driller/ipc-contracts';
 import {
   ACTIONABLE_NOTICE_GLYPHS,
   ACTIONABLE_NOTICE_SPOKEN_PREFIX,
@@ -174,7 +175,7 @@ import {
   HealthAuditClusterGrid,
   type HealthClusterGrouping,
 } from './healthAudit';
-import { FoundTraceSteps, pathTraceNotFoundText, RouteExtendsBeyondLine } from './pathTraceSteps';
+import { FoundTraceSteps, NoRouteNotice, pathTraceNotFoundText, pathTraceTargetNotFoundText, RouteExtendsBeyondLine } from './pathTraceSteps';
 import {
   applyLlmJudgment,
   NodeRiskSignalSections,
@@ -390,8 +391,12 @@ export type PathTraceState =
   // `neighborTrace`'s whole snapshot, so the step panel and the highlight
   // (`pathTraceHighlight`) always read the same data, never live adjacency.
   | ({ status: 'neighbors'; originId: string; direction: NeighborDirection } & NeighborTrace)
-  | { status: 'ambiguous'; candidates: PathTraceCandidate[] }
-  | { status: 'no-path-found' }
+  // W-147: on a two-Node trace, `role` says which end was ambiguous or
+  // matched nothing, and a target that matched nothing keeps its `query`.
+  | { status: 'ambiguous'; candidates: PathTraceCandidate[]; role?: PathTraceRole }
+  | { status: 'no-path-found'; role?: PathTraceRole; query?: string }
+  // W-147: both ends resolved, but no call route from one to the other.
+  | Extract<PathTraceResult, { status: 'no-route' }>
   // P4-2 phase 3b: the query names a Type/Interface — folded off the map, so
   // it has no call path. Renderer-local (`resolvePathTraceQuery`), shown as
   // the "is a type — open its detail" notice instead of "No path found";
@@ -4891,7 +4896,23 @@ export function CrossSectionMissNotice({
  * field is, and the long form was truncated in the 320px search box. It uses
  * no example names from the mockup project, which driller can't know.
  */
-export const PATH_TRACE_PLACEHOLDER = 'function name or entry point';
+export const PATH_TRACE_PLACEHOLDER = 'function name, or from -> to';
+
+/** W-147: what an arrow with no Node before it gets. */
+export const TRACE_FROM_MISSING = 'Name the Node to trace from, before the arrow.';
+
+/**
+ * W-147: the search field's text after picking `pickedId` for one end of an
+ * ambiguous trace (`role`): that end replaced, the other kept. Without a
+ * role (a plain trace), just the pick.
+ */
+export function withPickedTraceEnd(tracedText: string, role: PathTraceRole | undefined, pickedId: string): string {
+  if (role === undefined) {
+    return pickedId;
+  }
+  const { query, target } = parseTraceQuery(tracedText);
+  return role === 'to' ? `${query} -> ${pickedId}` : `${pickedId} -> ${target ?? ''}`.trim();
+}
 
 /**
  * P3-8: the Path Trace search row — DESIGN.md `path-trace-search`'s accent
@@ -9140,15 +9161,30 @@ export function CodeMap({
    */
   // P4-2 phase 3b: the Nodes `resolvePathTraceQuery` checks a query against.
   const mapNodesForTrace = fetchState.status === 'ready' ? fetchState.nodes : NO_MAP_NODES;
+  // W-147: how to name a Node in the search field — its name when that is
+  // unique on the map, else its id.
+  const traceTermFor = useCallback(
+    (node: PathTraceCandidate): string => {
+      const name = node.name.toLowerCase();
+      return mapNodesForTrace.filter((mapNode) => mapNode.name.toLowerCase() === name).length === 1 ? node.name : node.id;
+    },
+    [mapNodesForTrace],
+  );
   const runPathTrace = useCallback(
-    (query: string) => {
+    (rawQuery: string) => {
       if (pathTrace.status === 'searching') {
+        return;
+      }
+      // W-147: `from -> to` traces only the call routes between two Nodes.
+      const { query, target } = parseTraceQuery(rawQuery);
+      if (query.length === 0) {
+        setPathTrace({ status: 'error', message: TRACE_FROM_MISSING });
         return;
       }
       const requestId = ++pathTraceRequestIdRef.current;
       // Review fix (Phase 4): captured here, not from `pathQuery` state — see
       // `lastTracedQueryRef`'s own doc comment for why the two can diverge.
-      lastTracedQueryRef.current = query;
+      lastTracedQueryRef.current = rawQuery.trim();
       setTypeGone(false);
       // P4-2 phase 3b: a query naming a folded type (and no map Node) has no
       // call path — say it is a type, with a way to its detail, instead of
@@ -9162,8 +9198,11 @@ export function CodeMap({
       setRouteShownAnnouncement(null);
       // P4-4 phase 2a: the trace stays inside the section on screen.
       const requestedSection = sectionRef.current;
-      window.driller
-        .tracePath(query, requestedSection ?? undefined)
+      // W-147: the target only when there is one, so a plain trace is the call it always was.
+      (target === undefined
+        ? window.driller.tracePath(query, requestedSection ?? undefined)
+        : window.driller.tracePath(query, requestedSection ?? undefined, target)
+      )
         .then((reply) => {
           if (pathTraceRequestIdRef.current !== requestId) {
             // Superseded by a Retry/reload (or another search) — discard
@@ -9174,8 +9213,10 @@ export function CodeMap({
             apply: (result) => {
               // P4-2 phase 3b: a "no-path-found" whose query a folded type's
               // name contains becomes the "is a type" notice (current map's types).
-              const state = resolvePathTraceQuery(query, mapNodesForTrace, foldedTypesRef.current, result);
-              setPathTrace(state);
+              // W-147: a target that matched nothing is checked against the types by its own text.
+              const targetMissed = result.status === 'no-path-found' && result.role === 'to' && target !== undefined;
+              const state = resolvePathTraceQuery(targetMissed ? target : query, mapNodesForTrace, foldedTypesRef.current, result);
+              setPathTrace(state.status === 'no-path-found' && targetMissed ? { ...state, query: target } : state);
               // W-016: a route found from Health Audit goes to the map, which
               // fits it once its canvas has mounted (the deferred reveal);
               // anything else stays where the user searched.
@@ -9264,7 +9305,7 @@ export function CodeMap({
    * deferred "no clear-search affordance" gap as a side effect (Always).
    */
   const handleDismissPathTrace = useCallback(
-    (resultStatus: 'found' | 'no-path-found' | 'ambiguous') => {
+    (resultStatus: 'found' | 'no-path-found' | 'ambiguous' | 'no-route') => {
       window.driller
         .logDiagnosticEvent({
           eventType: 'path-trace-dismissed',
@@ -10411,7 +10452,9 @@ export function CodeMap({
             {pathTrace.status === 'no-path-found' && (
               <div className="code-map__path-trace-dismissable-notice">
                 <ActionableNotice tone="info" role="status">
-                  {pathTraceNotFoundText(section)}
+                  {pathTrace.role === 'to'
+                    ? pathTraceTargetNotFoundText(pathTrace.query ?? '', section)
+                    : pathTraceNotFoundText(section)}
                 </ActionableNotice>
                 {/* Story 1.9 (Phase 4): logs the dismissal (AD-21) and resets
                     the panel to `idle` — also driller's first clear-search
@@ -10424,6 +10467,21 @@ export function CodeMap({
                   Dismiss
                 </button>
               </div>
+            )}
+            {pathTrace.status === 'no-route' && (
+              <NoRouteNotice
+                from={pathTrace.from}
+                to={pathTrace.to}
+                reverse={pathTrace.reverse}
+                section={section}
+                traceReverse={`${traceTermFor(pathTrace.to)} -> ${traceTermFor(pathTrace.from)}`}
+                onTraceReverse={() => {
+                  const reversed = `${traceTermFor(pathTrace.to)} -> ${traceTermFor(pathTrace.from)}`;
+                  setPathQuery(reversed);
+                  runPathTrace(reversed);
+                }}
+                onDismiss={() => handleDismissPathTrace('no-route')}
+              />
             )}
             {pathTrace.status === 'folded-type' && (
               <PathTraceFoldedTypeNotice
@@ -10464,9 +10522,13 @@ export function CodeMap({
               // `runPathTrace` (resolves deterministically through the
               // untouched exact-id tier) — never a new "resume" IPC
               // parameter (Never).
-              <div className="code-map__path-trace-steps-panel" role="region" aria-label="Multiple matches — pick one">
+              <div
+                className="code-map__path-trace-steps-panel"
+                role="region"
+                aria-label={pathTrace.role === 'to' ? 'Multiple matches for the target — pick one' : 'Multiple matches — pick one'}
+              >
                 <ActionableNotice tone="info" role="status">
-                  Multiple matches found — pick one to trace:
+                  {pathTrace.role === 'to' ? 'Several Nodes match the target — pick one to trace to:' : 'Multiple matches found — pick one to trace:'}
                 </ActionableNotice>
                 <ol className="code-map__path-trace-steps">
                   {/* Review fix: render-layer cap (`MAX_RENDERED_AMBIGUOUS_CANDIDATES`,
@@ -10486,8 +10548,10 @@ export function CodeMap({
                           // W-088: the box names the pick — its id, which is
                           // unique — so submitting again traces exactly it,
                           // never the ambiguous text it was picked from.
-                          setPathQuery(candidate.id);
-                          runPathTrace(candidate.id);
+                          // W-147: on a two-Node trace the pick replaces only its own end.
+                          const picked = withPickedTraceEnd(lastTracedQueryRef.current, pathTrace.role, candidate.id);
+                          setPathQuery(picked);
+                          runPathTrace(picked);
                         }}
                       >
                         {/* Review fix: every candidate in one `ambiguous`
@@ -10535,6 +10599,7 @@ export function CodeMap({
                 onNavigate={navigateToNode}
                 onDismiss={() => handleDismissPathTrace('found')}
                 routeClamped={routeClamped}
+                target={pathTrace.target}
               />
             )}
 

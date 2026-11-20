@@ -1464,12 +1464,13 @@ function isPathTraceRequest(data: unknown): data is GraphServicePathTraceRequest
   if (typeof data !== 'object' || data === null) {
     return false;
   }
-  const { type, projectPath, query, requestId, section } = data as {
+  const { type, projectPath, query, requestId, section, target } = data as {
     type?: unknown;
     projectPath?: unknown;
     query?: unknown;
     requestId?: unknown;
     section?: unknown;
+    target?: unknown;
   };
   return (
     type === 'graphService:pathTrace' &&
@@ -1478,7 +1479,9 @@ function isPathTraceRequest(data: unknown): data is GraphServicePathTraceRequest
     typeof query === 'string' &&
     query.trim().length > 0 &&
     typeof requestId === 'number' &&
-    isOptionalSection(section)
+    isOptionalSection(section) &&
+    // W-147: absent, or a non-blank Node query.
+    (target === undefined || (typeof target === 'string' && target.trim().length > 0))
   );
 }
 
@@ -2657,6 +2660,8 @@ export async function computePathTraceResult(
   projectPath: string,
   query: string,
   section?: string,
+  // W-147: a second Node; only the call routes from `query`'s Node to it.
+  target?: string,
 ): Promise<PathTraceResult> {
   if (activeProject === undefined || activeProjectPath === undefined) {
     return { status: 'error', message: 'No project has finished indexing yet.' };
@@ -2703,7 +2708,7 @@ export async function computePathTraceResult(
     // its own boundary (same stance `isPathTraceRequest`'s own doc comment
     // takes) — trimming again here means incidental whitespace can never
     // affect matching regardless of which boundary it slipped past.
-    return traceCallPath(nodes, edges, query.trim());
+    return traceCallPath(nodes, edges, query.trim(), target?.trim());
   } catch (error) {
     return { status: 'error', message: error instanceof Error ? error.message : String(error) };
   }
@@ -2718,8 +2723,14 @@ export async function computePathTraceResult(
  * `handleComputeDiffScopeRequest`/`handleExpandBlastRadiusRequest`'s own
  * thin-handler-over-compute-function shape.
  */
-async function handlePathTraceRequest(projectPath: string, query: string, requestId: number, section?: string): Promise<void> {
-  const result = await computePathTraceResult(projectPath, query, section);
+async function handlePathTraceRequest(
+  projectPath: string,
+  query: string,
+  requestId: number,
+  section?: string,
+  target?: string,
+): Promise<void> {
+  const result = await computePathTraceResult(projectPath, query, section, target);
   postPathTraceResultMessage({ type: 'graphService:pathTraceResult', requestId, result });
 }
 
@@ -4096,7 +4107,7 @@ process.parentPort?.on('message', (event) => {
     // Fire-and-forget from the message handler's perspective, same as every
     // other branch here — `handlePathTraceRequest` posts its own
     // `graphService:pathTraceResult` reply asynchronously and never throws.
-    void handlePathTraceRequest(event.data.projectPath, event.data.query, event.data.requestId, event.data.section);
+    void handlePathTraceRequest(event.data.projectPath, event.data.query, event.data.requestId, event.data.section, event.data.target);
     return;
   }
   if (!isShuttingDown && isMalformedSectionRequest(event.data, isPathTraceRequest)) {

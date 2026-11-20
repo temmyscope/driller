@@ -117,6 +117,7 @@ import {
   INVALID_OPERATION_SECTION_RESULT,
   parseDiffScopeCarryArgs,
   parseOperationSectionArg,
+  parseTraceTargetArg,
 } from './section-operations';
 import { createDiffScopeCarryRelay, isDiffScopeCarryResultMessage } from './diff-scope-carry-relay';
 import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, type PendingHeadMove } from './head-drift';
@@ -1522,7 +1523,7 @@ function requestExpandBlastRadius(
  * yet, or Graph Service unavailable" -> "Trace refused" / "Explicit `error`
  * result with message" applies here exactly like the Code Map fetch.
  */
-function requestPathTrace(query: string, section?: string): Promise<PathTraceResult> {
+function requestPathTrace(query: string, section?: string, target?: string): Promise<PathTraceResult> {
   if (pendingPathTraceResolve) {
     return Promise.resolve({
       status: 'error',
@@ -1557,7 +1558,7 @@ function requestPathTrace(query: string, section?: string): Promise<PathTraceRes
 
   try {
     // P4-4 phase 2a: `section` only when given (section-operations.ts).
-    service.postMessage(buildPathTraceRequest(projectPath, query, myToken, section));
+    service.postMessage(buildPathTraceRequest(projectPath, query, myToken, section, target));
   } catch (error) {
     // A synchronous throw here would otherwise leave pendingPathTraceResolve
     // set with nothing left to ever call it, leaking the request forever —
@@ -2451,7 +2452,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(
     IpcChannels.pathTrace,
-    (_event, query: unknown, sectionInput: unknown): Promise<PathTraceResult> => {
+    (_event, query: unknown, sectionInput: unknown, targetInput: unknown): Promise<PathTraceResult> => {
       // Renderer-supplied value crosses the contextBridge boundary untyped at
       // runtime (same precedent as `sourceReadRange`'s own guard above). The
       // trimmed value — not the raw one — is both what's validated and what
@@ -2475,7 +2476,12 @@ function registerIpcHandlers(): void {
       if (!section.ok) {
         return Promise.resolve(INVALID_OPERATION_SECTION_RESULT);
       }
-      return requestPathTrace(trimmedQuery, section.section);
+      // W-147: absent, or a second Node to trace to.
+      const target = parseTraceTargetArg(targetInput);
+      if (!target.ok) {
+        return Promise.resolve({ status: 'error', message: 'Invalid Path Trace target.' });
+      }
+      return requestPathTrace(trimmedQuery, section.section, target.target);
     },
   );
 

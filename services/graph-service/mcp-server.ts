@@ -431,7 +431,7 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
   server.registerTool(
     'trace_path',
     {
-      title: 'Trace the call tree from an entry Node',
+      title: 'Trace the call tree from an entry Node, or the call routes to a second one',
       // FIX-2: the result is the reachable call TREE, not a single path —
       // `path` is BFS visit order (consecutive entries are often siblings),
       // so agents must read `parents`/`depths` for who calls whom, exactly
@@ -446,6 +446,7 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
         "A Module id (a file's top-level code) is folded into its file and has no Code Map Node, so it never resolves as an entry and its calls are not traced; use lookup_node on it to see what that top-level code calls or uses. " +
         "Type and Interface Nodes are folded off the Code Map too, so a type's id or name never resolves as an entry: a type-only query returns no-path-found here. The human-facing UI shows this same result, adding only an 'is a type — open its detail' hint on top of it; agents should use lookup_node with the type's id to see who uses it. " +
         "With 'section', the trace runs over that section's Nodes and the CALLS edges between them alone: it never crosses into another section, and an entry outside the section is never resolved (the same result the human gets in that section). " +
+        "With 'to', resolved the same way as 'query', the result is only the Nodes on a call route from the entry to that Node: each is reached from the entry without passing the 'to' Node, and reaches it without passing the entry, so what the 'to' Node calls next is left out; a Node on a call loop partway along a route counts. 'found' then also carries 'target' (the 'to' Node's id), and 'parents'/'depths' give the shortest way to each Node on a route. When no chain of calls leads from the entry to the 'to' Node the result is {status: 'no-route', from, to, reverse}, 'reverse' saying whether one leads from 'to' back to the entry instead. With 'to', 'ambiguous' and 'no-path-found' carry 'role': 'from' or 'to', naming the end that did not resolve. " +
         SECTION_RULE_DESCRIPTION,
       inputSchema: z.object({
         // W-068 (1.13.0): required, like every other project-scoped tool's.
@@ -455,17 +456,23 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
           .min(1, 'query must not be empty.')
           .describe('The Path Trace query — matched against Node id first, then name, then a name substring.'),
         section: sectionInput(),
+        // W-147 (1.15.0): the second Node.
+        to: z
+          .string()
+          .min(1, 'to must not be empty; omit it for the whole reachable tree.')
+          .optional()
+          .describe("A second Node to trace to, matched like 'query'. Omit for the whole call tree reachable from the entry."),
       }),
     },
     // P4-4 phase 2b: `section` is passed through as given — `undefined` when
-    // omitted, which is exactly the pre-section call.
-    async ({ projectPath, query, section }) => jsonToolResult(await computePathTraceResult(projectPath, query, section)),
+    // omitted, which is exactly the pre-section call. W-147: likewise `to`.
+    async ({ projectPath, query, section, to }) => jsonToolResult(await computePathTraceResult(projectPath, query, section, to)),
   );
 }
 
 /** The Agent-Facing Query Surface's contract version (semver; see `startMcpServer`). */
 // P5-i (founder 2026-10-15, §2.9): at first release, collapse the unreleased 1.5.0–1.11.0 series into one minor bump.
-export const MCP_SERVER_VERSION = '1.14.0';
+export const MCP_SERVER_VERSION = '1.15.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,
@@ -816,6 +823,10 @@ export function startMcpServer(
   // W-167 (1.14.0): after the human closes the project, every reply gains
   // `projectClosed` ({projectPath, closedAt, notice}) — additive, absent
   // while the project is open.
+  // W-147 (1.15.0): `trace_path` gains an optional `to` — the call routes
+  // to a second Node — with the new 'no-route' state and a `role` on
+  // 'ambiguous'/'no-path-found', all reachable only with `to`. A call
+  // without `to` is byte-for-byte 1.14.0's.
   const mcpServer = new McpServer({ name: 'driller-code-map', version: MCP_SERVER_VERSION });
   // W-167: every tool is registered through this, so each reply says when
   // the project is closed.

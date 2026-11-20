@@ -1,5 +1,5 @@
 /**
- * The founder's 2026-11-20 decisions, live, on the basic fixture plus one long module — backlog items **W-171** and **W-157**:
+ * The founder's 2026-11-20 decisions, live, on the basic fixture plus one long module — backlog items **W-171**, **W-157** and **W-147**:
  *
  * 1. W-171: at the default 1100 × 720 window the map controls show at once,
  *    unfolded (they fold only on a canvas under 800 × 360; `owed` checks the
@@ -7,6 +7,9 @@
  * 2. W-157: in Health Audit, the `pipeline/` card shows its worst 8 Nodes and
  *    a "+N more Nodes" button; pressing it lists every Node in the module,
  *    the first 8 unchanged, and "Show fewer" folds it back.
+ * 3. W-147: `handleRequest -> repository` traces only the call routes
+ *    between the two, the target marked; asked the wrong way round, it says
+ *    the route runs the other way and traces that on request.
  *
  * With `E2E_SHOT_DIR` set, each step also saves a screenshot there.
  *
@@ -37,8 +40,8 @@ async function rowNames(card: Locator): Promise<string[]> {
 
 export const decided: Journey = {
   id: 'decided',
-  rows: ['W-171', 'W-157'],
-  title: 'the 2026-11-20 decisions: map controls unfolded at the default window; a Health Audit card opens past its cap',
+  rows: ['W-171', 'W-157', 'W-147'],
+  title: 'the 2026-11-20 decisions: map controls unfolded at the default window; a Health Audit card opens past its cap; a trace between two Nodes',
   prepare: (env) => ({ projectPath: createLongModuleFixture(env.fixtureSource) }),
   steps: [
     landingStep,
@@ -77,6 +80,30 @@ export const decided: Journey = {
 
         await card.getByRole('button', { name: 'Show fewer', exact: true }).click();
         await until(async () => (await rowNames(card)).length === 8, 'the card did not fold back to 8');
+      },
+    },
+    {
+      name: 'W-147: "handleRequest -> repository" traces only the routes between them; the wrong way round offers the right one',
+      run: async ({ page }) => {
+        await switchMode(page, 'Code Map');
+        const search = page.getByRole('search', { name: 'Search a traced path' });
+        const field = search.getByRole('textbox', { name: 'Path Trace query' });
+        await field.fill('handleRequest -> repository');
+        await search.getByRole('button', { name: 'Trace', exact: true }).click();
+        const tree = page.getByRole('region', { name: 'Call tree' });
+        await tree.getByText('Call routes from').waitFor({ state: 'visible' });
+        const names = await tree.getByRole('button').allTextContents();
+        if (names.some((name) => name.startsWith('cacheLookup'))) throw new Error(`cacheLookup is not on a route: ${names.join(' | ')}`);
+        await tree.getByRole('button', { name: /^repository.*target/ }).waitFor({ state: 'visible' });
+        await shot(page, 'trace-route');
+
+        await field.fill('repository -> handleRequest');
+        await search.getByRole('button', { name: 'Trace', exact: true }).click();
+        await page.getByText(/No call route from repository to handleRequest in indexed code — but handleRequest reaches repository\./).waitFor({ state: 'visible' });
+        await shot(page, 'trace-no-route');
+        await page.getByRole('button', { name: 'Trace handleRequest -> repository', exact: true }).click();
+        await tree.getByText('Call routes from').waitFor({ state: 'visible' });
+        if ((await field.inputValue()) !== 'handleRequest -> repository') throw new Error(`the field reads ${await field.inputValue()}`);
       },
     },
   ],

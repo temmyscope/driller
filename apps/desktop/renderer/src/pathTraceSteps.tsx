@@ -11,6 +11,7 @@
  * lists so assistive tech gets the structure, never a fabricated consecutive
  * chain, and rows carry no hop numbers because tree order is not a sequence.
  */
+import { ActionableNotice } from './ActionableNotice';
 import type { FoundPathTrace } from './CodeMap';
 
 /**
@@ -223,6 +224,7 @@ export function FoundTraceSteps({
   onNavigate,
   onDismiss,
   routeClamped = false,
+  target,
 }: {
   path: readonly string[];
   parents: FoundPathTrace['parents'];
@@ -232,6 +234,8 @@ export function FoundTraceSteps({
   onDismiss: () => void;
   /** FIX-1: `routeViewport` clamped the fit, so the route runs past the view. */
   routeClamped?: boolean;
+  /** W-147: a two-Node trace's target id — the tree is then only the call routes to it, and its row is marked. */
+  target?: string;
 }) {
   const renderNodes = (nodes: CallTreeNode[], nested: boolean) => (
     <ul className={nested ? 'code-map__path-trace-tree-children' : 'code-map__path-trace-steps code-map__path-trace-tree'}>
@@ -262,6 +266,7 @@ export function FoundTraceSteps({
                   </span>
                 )}
                 {node.file && <span className="code-map__path-trace-stack-row-module">{node.file}</span>}
+                {id === target && <span className="code-map__path-trace-stack-row-target">target</span>}
               </span>
             </button>
             {children.length > 0 && renderNodes(children, true)}
@@ -281,6 +286,11 @@ export function FoundTraceSteps({
     // Deliberately no duration/timing field (Never: driller resolves
     // paths statically and never executes code).
     <div className="code-map__path-trace-steps-panel" role="region" aria-label="Call tree">
+      {target !== undefined && path[0] !== undefined && (
+        <p className="code-map__path-trace-route-line">
+          Call routes from <code>{resolveNode(path[0]).name}</code> to <code>{resolveNode(target).name}</code>
+        </p>
+      )}
       {renderNodes(nestCallTreeRows(callTreeOrder({ path, parents, depths })), false)}
       {routeClamped && <RouteExtendsBeyondLine />}
       {/* Story 1.9 (Phase 4): logs the dismissal (AD-21) and resets
@@ -315,4 +325,55 @@ export function pathTraceNotFoundText(section: string | null): string {
   return section === null
     ? 'No path found in indexed code for that query.'
     : 'No path found in indexed code for that query — this section only.';
+}
+
+/** W-147: a two-Node trace whose target matched nothing — the same honesty rule as `pathTraceNotFoundText`. */
+export function pathTraceTargetNotFoundText(target: string, section: string | null): string {
+  const what = `No Node in indexed code matches the target, ${target}`;
+  return section === null ? `${what}.` : `${what} — this section only.`;
+}
+
+/**
+ * W-147: a two-Node trace with no call route from the first Node to the
+ * second. Like `pathTraceNotFoundText`, it speaks of indexed code only. When
+ * the route runs the other way it says so, and offers to trace that
+ * (`traceReverse`, the field text to trace, e.g. `handleRequest -> repository`).
+ */
+export function NoRouteNotice({
+  from,
+  to,
+  reverse,
+  section,
+  traceReverse,
+  onTraceReverse,
+  onDismiss,
+}: {
+  from: { name: string };
+  to: { name: string };
+  reverse: boolean;
+  section: string | null;
+  traceReverse: string;
+  onTraceReverse: () => void;
+  onDismiss: () => void;
+}) {
+  const scope = section === null ? '' : ' (this section only)';
+  return (
+    <div className="code-map__path-trace-dismissable-notice code-map__path-trace-dismissable-notice--stacked">
+      <ActionableNotice tone="info" role="status">
+        {reverse
+          ? `No call route from ${from.name} to ${to.name} in indexed code${scope} — but ${to.name} reaches ${from.name}.`
+          : `No call route from ${from.name} to ${to.name} in indexed code${scope}.`}
+      </ActionableNotice>
+      <div className="code-map__path-trace-notice-actions">
+        {reverse && (
+          <button type="button" className="code-map__path-trace-dismiss" onClick={onTraceReverse}>
+            Trace {traceReverse}
+          </button>
+        )}
+        <button type="button" className="code-map__path-trace-dismiss" onClick={onDismiss}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
 }

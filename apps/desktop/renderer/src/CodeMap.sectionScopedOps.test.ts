@@ -64,7 +64,8 @@ describe('preload: the section crosses the bridge only when given', () => {
   it('each operation omits the argument for the whole scope and passes it otherwise', () => {
     assert.match(
       src,
-      /tracePath: \(query: string, section\?: string\)[^=]*=>\s*section === undefined\s*\? invoke\(IpcChannels\.pathTrace, query\)\s*: invoke\(IpcChannels\.pathTrace, query, section\)/,
+      // W-147: a target always sends the section slot (`undefined` for the whole scope), so main reads the target third.
+      /tracePath: \(query: string, section\?: string, target\?: string\)[^=]*=>\s*target !== undefined\s*\? invoke\(IpcChannels\.pathTrace, query, section, target\)\s*: section === undefined\s*\? invoke\(IpcChannels\.pathTrace, query\)\s*: invoke\(IpcChannels\.pathTrace, query, section\)/,
     );
     assert.match(
       src,
