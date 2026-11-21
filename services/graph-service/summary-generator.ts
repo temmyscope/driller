@@ -478,15 +478,28 @@ export async function readNodeSource(projectRoot: string, node: CodeMapNode): Pr
 export async function captureSourceBaseline(
   projectRoot: string,
   node: CodeMapNode,
+  // W-008: the stat to use — the real one except in tests.
+  io: { stat: (file: string) => Promise<{ mtimeMs: number; size: number }> } = { stat },
 ): Promise<{ sourceMtimeMs: number; sourceSize: number; sourceHash: string } | undefined> {
   try {
     const absolutePath = path.resolve(projectRoot, node.file);
-    const [stats, source] = await Promise.all([stat(absolutePath), readNodeSourceRaw(projectRoot, node)]);
-    if (source === undefined) {
-      return undefined;
+    // W-008: stat → contents → stat, kept only when the file did not move in
+    // between, so mtime, size and hash describe one version of it. A file
+    // still changing after a few tries records no baseline (as a failure
+    // does) rather than a mixed one.
+    for (let attempt = 0; attempt < BASELINE_READ_ATTEMPTS; attempt += 1) {
+      const before = await io.stat(absolutePath);
+      const source = await readNodeSourceRaw(projectRoot, node);
+      if (source === undefined) {
+        return undefined;
+      }
+      const after = await io.stat(absolutePath);
+      if (before.mtimeMs === after.mtimeMs && before.size === after.size) {
+        return { sourceMtimeMs: after.mtimeMs, sourceSize: after.size, sourceHash: createHash('sha256').update(source).digest('hex') };
+      }
     }
-    const sourceHash = createHash('sha256').update(source).digest('hex');
-    return { sourceMtimeMs: stats.mtimeMs, sourceSize: stats.size, sourceHash };
+    console.warn(`[graph-service] staleness baseline: ${node.id}'s file kept changing while read; omitting baseline for this write.`);
+    return undefined;
   } catch (error) {
     console.warn(
       `[graph-service] staleness baseline: failed to capture for ${node.id}; omitting baseline for this write: ${
@@ -496,6 +509,9 @@ export async function captureSourceBaseline(
     return undefined;
   }
 }
+
+/** W-008: how many times a baseline read is tried while the file keeps moving under it. */
+const BASELINE_READ_ATTEMPTS = 3;
 
 /**
  * Detects staleness for every Node with a full recorded baseline (Story 1.8,
@@ -906,6 +922,11 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
         if (isSuperseded()) {
           return;
         }
+        // W-007: the baseline is the file as it was before the model read
+        // it, so an edit saved while the model works shows as stale rather
+        // than being recorded as what the model saw. A capture failure
+        // resolves to `undefined` and simply omits the baseline (Story 1.8).
+        const baseline = await captureSourceBaseline(projectRoot, node);
         let outcome: SummarizeOutcome;
         try {
           outcome = await summarize(node, projectRoot);
@@ -953,20 +974,10 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
         // if the write didn't actually happen) rather than taking the whole
         // batch down with it.
         try {
-          // Story 1.8 Phase 1: captured right before this same merge-write,
-          // never a second write — a baseline-capture failure resolves to
-          // `undefined` (never throws) and simply omits the three fields
-          // below rather than blocking or failing this summary write.
-          const baseline = await captureSourceBaseline(projectRoot, node);
-          // Re-checked (review finding, Medium): `captureSourceBaseline`'s
-          // own `await` above is a new async gap between the `isSuperseded`
-          // check already done right after `summarize()` resolved (above)
-          // and this merge-write — long enough for the run to become
-          // superseded (e.g. the user opened a different project) in
-          // between. Without this second check, the write below would
-          // proceed anyway, reopening the exact cross-project record-store
-          // write race this file's own module doc already flags as "fixed
-          // twice elsewhere in this build."
+          // Story 1.8 Phase 1: written with the baseline taken before the
+          // model ran (W-007, above) — never a second write. Re-checked
+          // (review finding, Medium): the run may have been superseded
+          // since; the write must not land in another project's records.
           if (isSuperseded()) {
             return;
           }
@@ -1066,6 +1077,9 @@ export async function regenerateNodeSummary(
         return { status: 'error', message: dequeueCheck.message };
       }
 
+      // W-007: the baseline is the file before the model reads it, as in
+      // `generateSummaries` — an edit saved meanwhile then shows as stale.
+      const baseline = await captureSourceBaseline(projectRoot, node);
       let outcome: SummarizeOutcome;
       try {
         outcome = await summarize(node, projectRoot);
@@ -1101,19 +1115,9 @@ export async function regenerateNodeSummary(
         };
       }
 
-      // Story 1.8 Phase 1: captured right before this same merge-write, same
-      // as `generateSummaries`'s own per-Node block — a baseline-capture
-      // failure resolves to `undefined` (never throws) and simply omits the
-      // three baseline fields from the write below rather than blocking or
-      // failing the summary write itself.
-      const baseline = await captureSourceBaseline(projectRoot, node);
-
-      // Re-checked once more (review round 2, mirroring `generateSummaries`'s
-      // own review-fixed check here): `captureSourceBaseline`'s own `await`
-      // above is a new async gap since the last check — long enough for a
-      // project switch or coverage-gap change to land in between. Without
-      // this, the write below would proceed anyway, persisting into what
-      // may now be the wrong project's record store.
+      // Re-checked once more (review round 2): a project switch or
+      // coverage-gap change may have landed since; the write must not
+      // persist into what is now the wrong project's record store.
       const preWriteCheck = revalidate();
       if (!preWriteCheck.ok) {
         return { status: 'error', message: preWriteCheck.message };
