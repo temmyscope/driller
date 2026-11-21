@@ -1145,6 +1145,12 @@ export function Settings({
         focusRadioAfterRetryRef.current = true;
       }
       setPendingBackend(backend);
+      // W-054: leaving Cloud makes a key typed but not saved, and whatever it
+      // last said (a warning, an error), moot — never kept for a return.
+      if (backend !== 'cloud') {
+        setKeyInput('');
+        setKeyEntry((entry) => (entry.kind === 'saving' ? entry : { kind: 'idle' }));
+      }
 
       const settle = (phase: BackendSwitchPhase, message?: string, next?: BackendConfig) => {
         const outcome = backendSwitchOutcome({
