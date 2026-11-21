@@ -91,6 +91,7 @@ import type {
   CodeMapResult,
   CodeMapNode,
   DiffScopeResult,
+  EditorPreference,
   FoldedModule,
   FoldedType,
   PathTraceCandidate,
@@ -361,7 +362,12 @@ export type RegenerateState = { kind: 'idle' | 'regenerating' } | { kind: 'error
  * Node or closes, so a leftover error from a previous Node/attempt never
  * bleeds into the next.
  */
-type OpenInEditorState = { status: 'idle' } | { status: 'opening' } | { status: 'error'; message: string };
+type OpenInEditorState =
+  | { status: 'idle' }
+  | { status: 'opening' }
+  // W-104: where the file went, said in the source view.
+  | { status: 'opened'; editor: EditorPreference; startLine: number }
+  | { status: 'error'; message: string };
 
 /**
  * The search toolbar's own result state (Story 1.9, Phase 2) — mirrors
@@ -4898,6 +4904,18 @@ export function CrossSectionMissNotice({
  */
 export const PATH_TRACE_PLACEHOLDER = 'function name, or from -> to';
 
+/** W-104: what the source view says once "Open in external editor" has opened the file. */
+export function openedInEditorText(editor: EditorPreference, startLine: number): string {
+  switch (editor) {
+    case 'vscode':
+      return `Opened in VS Code at line ${startLine}.`;
+    case 'jetbrains':
+      return `Opened in your JetBrains IDE at line ${startLine}.`;
+    case 'system-default':
+      return `Opened with your system’s default app, which can’t jump to a line: the Node starts at line ${startLine}.`;
+  }
+}
+
 /** W-147: what an arrow with no Node before it gets. */
 export const TRACE_FROM_MISSING = 'Name the Node to trace from, before the arrow.';
 
@@ -9372,7 +9390,7 @@ export function CodeMap({
           return;
         }
         if (result.status === 'ok') {
-          setOpenInEditorState({ status: 'idle' });
+          setOpenInEditorState({ status: 'opened', editor: result.editor, startLine: node.startLine });
         } else if (result.stage === 'launch') {
           setOpenInEditorState({
             status: 'error',
@@ -10729,6 +10747,11 @@ export function CodeMap({
                 </button>
               </div>
             </div>
+            {openInEditorState.status === 'opened' && (
+              <p role="status" className="code-map__source-opened">
+                {openedInEditorText(openInEditorState.editor, openInEditorState.startLine)}
+              </p>
+            )}
             {sourceView.status === 'loading' && <p role="status">Loading source…</p>}
             {sourceView.status === 'error' && (
               <p role="alert" className="code-map__source-error">

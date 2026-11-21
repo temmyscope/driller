@@ -585,7 +585,8 @@ export type ReadSourceRangeResult =
  * failure — that framing is only accurate for `'launch'`.
  */
 export type OpenInEditorResult =
-  | { status: 'ok' }
+  /** W-104: `editor` is how the file was opened; only `system-default` cannot jump to the line. */
+  | { status: 'ok'; editor: EditorPreference }
   | { status: 'error'; stage: 'validate' | 'resolve' | 'launch'; message: string };
 
 /**

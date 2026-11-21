@@ -1678,7 +1678,7 @@ async function requestOpenInEditor(
     if (preference === 'vscode') {
       const encodedPath = encodePathForEditorUri(resolved.absolutePath);
       await shell.openExternal(`vscode://file${encodedPath}:${startLine}`);
-      return { status: 'ok' };
+      return { status: 'ok', editor: 'vscode' };
     }
     if (preference === 'jetbrains') {
       const encodedPath = encodePathForEditorUri(resolved.absolutePath);
@@ -1688,7 +1688,7 @@ async function requestOpenInEditor(
       // detected.
       const installed = installedJetBrainsProducts((url) => app.getApplicationNameForProtocol(url));
       await shell.openExternal(jetbrainsOpenUrl(installed, encodedPath, startLine, getJetBrainsProduct() ?? undefined));
-      return { status: 'ok' };
+      return { status: 'ok', editor: 'jetbrains' };
     }
     // 'system-default': the OS's generic file-open mechanism, no line-jump.
     // `shell.openPath` resolves with a non-empty string describing the
@@ -1698,7 +1698,7 @@ async function requestOpenInEditor(
     if (failure.length > 0) {
       return { status: 'error', stage: 'launch', message: failure };
     }
-    return { status: 'ok' };
+    return { status: 'ok', editor: 'system-default' };
   } catch (error) {
     // `openExternal` rejecting — an unregistered URI scheme, or the OS
     // reporting it can't dispatch the protocol (matrix: "Editor not
