@@ -587,6 +587,11 @@ code,
   cursor: pointer;
 }
 
+/* W-055: the Local model choice's readiness note — quieter than the choice. */
+.settings-panel__radio-note {
+  color: var(--text-mute);
+}
+
 .settings-panel__radio {
   margin-bottom: 7px;
 }

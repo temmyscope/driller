@@ -1431,6 +1431,7 @@ export function App() {
       {isSettingsOpen && (
         <Settings
           projectPath={currentProjectPath}
+          localModelStatus={modelStatus}
           onIngestionResult={handleIngestionResult}
           onBackendSwitched={handleBackendSwitched}
           onProjectScopeApplied={handleProjectScopeApplied}

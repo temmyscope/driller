@@ -54,6 +54,7 @@ import type {
   PrBotIngestionResult,
   ProjectScopeConfig,
   ProjectScopeSaveResult,
+  ModelStatusMessage,
 } from '@driller/ipc-contracts';
 import { stripIpcErrorPrefix } from '@driller/ipc-contracts';
 import { ActionableNotice } from './ActionableNotice';
@@ -61,6 +62,8 @@ import { useModalLayer } from './useModalLayer';
 
 interface SettingsProps {
   onClose: () => void;
+  /** W-055: the local model's status (App's \`modelStatus\`), for the Local model choice. */
+  localModelStatus?: ModelStatusMessage | null;
   /**
    * P0-4: called once per successful `setActiveBackend` that changed the
    * backend from the value this panel last held — i.e. each time main
@@ -630,6 +633,8 @@ export interface BackendRadiosProps {
   /** True while a switch is in flight. */
   disabled: boolean;
   onChange: (backend: CloudBackend) => void;
+  /** W-055: the local model's status, shown on the Local model choice; omitted, nothing is shown. */
+  localModelStatus?: ModelStatusMessage | null;
 }
 
 /**
@@ -638,7 +643,26 @@ export interface BackendRadiosProps {
  *
  * MUST STAY HOOKLESS: `Settings.backendNotices.test.ts` calls it directly.
  */
-export function BackendRadios({ selected, disabled, onChange }: BackendRadiosProps) {
+/**
+ * W-055: what the Local model choice says about the model itself — whether
+ * it is on this machine and usable — from the Graph Service's model status
+ * (`null` until a download has been asked for: never, or Cloud in use).
+ */
+export function localModelReadiness(status: ModelStatusMessage | null): string {
+  if (status === null) return 'downloads about 1 GB when first used';
+  switch (status.state) {
+    case 'ready':
+      return 'downloaded and ready';
+    case 'downloading':
+      return `downloading, ${status.totalBytes > 0 ? Math.floor((status.downloadedBytes / status.totalBytes) * 100) : 0}%`;
+    case 'verifying':
+      return 'checking the download';
+    case 'error':
+      return 'download failed — Retry is in the status bar';
+  }
+}
+
+export function BackendRadios({ selected, disabled, onChange, localModelStatus }: BackendRadiosProps) {
   return (
     <>
       {BACKEND_CHOICES.map((backend) => {
@@ -654,6 +678,10 @@ export function BackendRadios({ selected, disabled, onChange }: BackendRadiosPro
               onChange={() => onChange(backend)}
             />
             {`${name} (${detail})`}
+            {/* W-055: whether the local model is on this machine and usable. */}
+            {backend === 'local' && localModelStatus !== undefined && (
+              <span className="settings-panel__radio-note"> — {localModelReadiness(localModelStatus)}</span>
+            )}
           </label>
         );
       })}
@@ -739,6 +767,7 @@ export function Settings({
   focusProjectScope = false,
   projectPath,
   onIngestionResult,
+  localModelStatus = null,
 }: SettingsProps) {
   // P2-5: opened from the empty map's "Edit indexing scope", the scope
   // field (or, if the scope failed to load, its Retry) takes focus when it
@@ -1529,6 +1558,7 @@ export function Settings({
                 selected={pendingBackend ?? config.activeBackend}
                 disabled={pendingBackend !== null}
                 onChange={handleBackendRadioChange}
+                localModelStatus={localModelStatus}
               />
               <p className="settings-panel__hint" id={SETTINGS_BACKEND_HINT_ID}>
                 Switching regenerates summaries only — the graph index is untouched.
