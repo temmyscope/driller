@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
-import { readSourceRange, resolveProjectFilePath } from './source-files';
+import { readSourceRange, resolveEditorTarget, resolveProjectFilePath } from './source-files';
 
 const made: string[] = [];
 after(() => {
@@ -129,5 +129,30 @@ describe('W-091: a file that is not UTF-8 text', () => {
     const { root } = project();
     writeFileSync(path.join(root, 'src', 'intl.ts'), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('const café = "☕";\n', 'utf8')]));
     assert.deepEqual(await readSourceRange(root, 'src/intl.ts', 1, 1), { status: 'ok', content: 'const café = "☕";' });
+  });
+});
+
+/**
+ * W-052: "Open in external editor" sent a Node's start line straight to the
+ * editor, even when the file had shrunk since it was indexed and the line no
+ * longer exists. It is now checked the way reading the source is.
+ */
+describe('W-052: the file and line an editor is opened at', () => {
+  it('a line inside the file resolves to the real path', async () => {
+    const { root } = project();
+    assert.deepEqual(await resolveEditorTarget(root, 'src/orders.ts', 3), { status: 'ok', absolutePath: realpathSync(path.join(root, 'src', 'orders.ts')) });
+  });
+
+  it('a line past the end of a file that shrank says so, rather than opening the editor somewhere else', async () => {
+    const { root } = project();
+    assert.deepEqual(await resolveEditorTarget(root, 'src/orders.ts', 12), {
+      status: 'error',
+      message: 'src/orders.ts now has only 5 line(s), so line 12 is gone. It may have changed since the last index — try re-indexing.',
+    });
+  });
+
+  it('a file outside the project is refused, as for reading it', async () => {
+    const { root } = project();
+    assert.deepEqual(await resolveEditorTarget(root, '../secrets.txt', 1), OUTSIDE);
   });
 });

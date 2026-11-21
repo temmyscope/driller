@@ -81,7 +81,7 @@ import {
   setCloudApiKey,
 } from './backend-settings';
 import { autoUpdatePlan } from './auto-update';
-import { readSourceRange, resolveProjectFilePath } from './source-files';
+import { readSourceRange, resolveEditorTarget } from './source-files';
 import { buildAppMenu, nextZoomFactor, zoomDirectionForInput, type ZoomDirection } from './app-menu';
 import { mainWindowOptions } from './window-options';
 import { toValidatedDiffScopeResult } from './code-map-reply';
@@ -1664,9 +1664,10 @@ async function requestOpenInEditor(
     return { status: 'error', stage: 'validate', message: 'Invalid open-in-editor request.' };
   }
 
-  const resolved = await resolveProjectFilePath(projectRoot, file);
+  // W-052: also refused when the line is past the file's end (it shrank).
+  const resolved = await resolveEditorTarget(projectRoot, file, startLine);
   if (resolved.status === 'error') {
-    // A containment violation — failed before any launch was attempted, so
+    // A containment violation or a gone line — failed before any launch was attempted, so
     // this is NOT "editor not found" (review finding: the caller uses
     // `stage` to tell these apart and frame each correctly).
     return { status: 'error', stage: 'resolve', message: resolved.message };

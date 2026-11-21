@@ -165,3 +165,31 @@ async function resolveRealPathIfExists(candidate: string): Promise<string> {
     throw error;
   }
 }
+
+/**
+ * W-052: where "Open in external editor" should open `file` — resolved and
+ * contained like `readSourceRange`, and refused when `startLine` is past the
+ * file's end (the file shrank since it was indexed), rather than handing the
+ * editor a line that no longer exists.
+ */
+export async function resolveEditorTarget(projectRoot: string, file: string, startLine: number): Promise<ResolveProjectFilePathResult> {
+  const resolved = await resolveProjectFilePath(projectRoot, file);
+  if (resolved.status === 'error') {
+    return resolved;
+  }
+  let lineCount: number;
+  try {
+    const text = await readFile(resolved.absolutePath, 'utf8');
+    const lines = text.split(/\r\n|\r|\n/);
+    lineCount = lines.length > 1 && lines.at(-1) === '' ? lines.length - 1 : lines.length;
+  } catch (error) {
+    return { status: 'error', message: error instanceof Error ? error.message : String(error) };
+  }
+  if (startLine > lineCount) {
+    return {
+      status: 'error',
+      message: `${file} now has only ${lineCount} line(s), so line ${startLine} is gone. It may have changed since the last index — try re-indexing.`,
+    };
+  }
+  return resolved;
+}
