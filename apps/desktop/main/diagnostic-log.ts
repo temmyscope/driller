@@ -18,32 +18,26 @@
  * (`createEntryPinMissingLogger`), never accepted from the renderer.
  */
 
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
 import type { DiagnosticLogEntry } from '@driller/ipc-contracts';
 
+import { createDiagnosticLog } from './diagnostic-log-file';
+
 // Resolved once, at module load — mirrors settings.ts's own module-level
 // store resolution under `app.getPath('userData')` (AD-5's established
 // userData-root convention), just for a plain appended file instead of an
-// electron-store-backed blob.
-const diagnosticLogPath = path.join(app.getPath('userData'), 'diagnostic.log');
+// electron-store-backed blob. W-096: bounded (`diagnostic-log-file.ts`).
+const diagnosticLog = createDiagnosticLog({ file: path.join(app.getPath('userData'), 'diagnostic.log') });
 
 /**
  * Appends one `DiagnosticLogEntry` to the local diagnostic log, one JSON
  * object per line. Best-effort by design (AD-21, Boundaries & Constraints):
- * a write failure (disk full, permissions) is caught and `console.error`ed
- * here only — this function never rejects/throws to its caller, so a log
- * write can never block or surface an error for whatever action triggered
- * it (Dismiss resetting the Path Trace panel to `idle`).
+ * a write failure (disk full, permissions) is reported here only — this
+ * never rejects/throws to its caller, so a log write can never block or
+ * surface an error for whatever action triggered it (Dismiss resetting the
+ * Path Trace panel to `idle`).
  */
 export async function appendDiagnosticLogEntry(entry: DiagnosticLogEntry): Promise<void> {
-  try {
-    await fs.appendFile(diagnosticLogPath, JSON.stringify(entry) + '\n');
-  } catch (error) {
-    console.error(
-      'Failed to append diagnostic log entry.',
-      error instanceof Error ? error.message : 'Unknown error',
-    );
-  }
+  await diagnosticLog.append(entry);
 }

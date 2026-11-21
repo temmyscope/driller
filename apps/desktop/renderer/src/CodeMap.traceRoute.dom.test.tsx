@@ -154,3 +154,47 @@ describe('W-147: tracing from one Node to another in the search field', () => {
     assert.equal(fake.calls.tracePath.length, 0);
   });
 });
+
+describe('W-124: Dismiss', () => {
+  it('clears a found trace and logs the dismissal once, with what was traced and how it came out', BUDGET, async () => {
+    const fake = mount();
+    await trace('handleRequest -> repository');
+    const tree = await waitFor(() => screen.getByRole('region', { name: 'Call tree' }), FIND);
+    await act(async () => {
+      fireEvent.click(within(tree).getByRole('button', { name: 'Dismiss' }));
+    });
+    assert.equal(screen.queryByRole('region', { name: 'Call tree' }), null, 'the trace is gone');
+    assert.equal(fake.calls.logDiagnosticEvent.length, 1);
+    const [entry] = fake.calls.logDiagnosticEvent[0]!;
+    assert.deepEqual({ ...entry, timestamp: 'at' }, {
+      eventType: 'path-trace-dismissed',
+      timestamp: 'at',
+      query: 'handleRequest -> repository',
+      resultStatus: 'found',
+    });
+  });
+
+  it('a dismissed no-route notice is logged as no-route', BUDGET, async () => {
+    const fake = mount();
+    await trace('serviceA -> serviceB');
+    await waitFor(() => screen.getByText('No call route from serviceA to serviceB in indexed code.'), FIND);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    });
+    assert.equal(screen.queryByText('No call route from serviceA to serviceB in indexed code.'), null);
+    assert.equal((fake.calls.logDiagnosticEvent[0]![0] as { resultStatus: string }).resultStatus, 'no-route');
+  });
+
+  it('a log that fails to write still clears the trace', BUDGET, async () => {
+    const fake = mount();
+    fake.stub('logDiagnosticEvent', async () => {
+      throw new Error('disk full');
+    });
+    await trace('handleRequest');
+    const tree = await waitFor(() => screen.getByRole('region', { name: 'Call tree' }), FIND);
+    await act(async () => {
+      fireEvent.click(within(tree).getByRole('button', { name: 'Dismiss' }));
+    });
+    assert.equal(screen.queryByRole('region', { name: 'Call tree' }), null);
+  });
+});
