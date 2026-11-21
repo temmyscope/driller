@@ -10600,6 +10600,7 @@ export function CodeMap({
                 onDismiss={() => handleDismissPathTrace('found')}
                 routeClamped={routeClamped}
                 target={pathTrace.target}
+                totalReached={pathTrace.totalReached}
               />
             )}
 

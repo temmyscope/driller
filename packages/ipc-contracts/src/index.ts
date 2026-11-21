@@ -99,6 +99,8 @@ export type {
  */
 export {
   BLAST_RADIUS_DEFAULT_HOPS,
+  // W-097: the seed cap main enforces on `blastRadius:expand`.
+  BLAST_RADIUS_SEED_MAX,
   CROSS_SECTION_CALLS_MAX,
   // P4-7g: the per-project pin cap — main's setting and Node detail's "Pin limit (50) reached".
   ENTRY_PINS_MAX,

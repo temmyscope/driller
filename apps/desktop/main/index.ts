@@ -118,6 +118,7 @@ import {
   buildPathTraceRequest,
   INVALID_OPERATION_SECTION_RESULT,
   parseDiffScopeCarryArgs,
+  parseBlastRadiusSeedArg,
   parseOperationSectionArg,
   parseTraceTargetArg,
 } from './section-operations';
@@ -2259,8 +2260,10 @@ function registerIpcHandlers(): void {
       if (typeof projectPath !== 'string' || projectPath.length === 0) {
         return Promise.resolve({ status: 'error', message: 'Invalid project path.' });
       }
-      if (!Array.isArray(nodeIdsInput) || !nodeIdsInput.every((nodeId) => typeof nodeId === 'string')) {
-        return Promise.resolve({ status: 'error', message: 'Invalid Node IDs.' });
+      // W-097: a list of strings, each once, at most BLAST_RADIUS_SEED_MAX.
+      const seeds = parseBlastRadiusSeedArg(nodeIdsInput);
+      if (!seeds.ok) {
+        return Promise.resolve({ status: 'error', message: seeds.message });
       }
       // P4-4 phase 2a: absent or a non-empty string; anything else is
       // rejected here and never sent.
@@ -2268,7 +2271,7 @@ function registerIpcHandlers(): void {
       if (!section.ok) {
         return Promise.resolve(INVALID_OPERATION_SECTION_RESULT);
       }
-      return requestExpandBlastRadius(projectPath, nodeIdsInput, section.section);
+      return requestExpandBlastRadius(projectPath, seeds.nodeIds, section.section);
     },
   );
 

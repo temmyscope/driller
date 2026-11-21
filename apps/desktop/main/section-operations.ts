@@ -21,6 +21,7 @@ import type {
   GraphServiceExpandBlastRadiusRequest,
   GraphServicePathTraceRequest,
 } from '@driller/ipc-contracts';
+import { BLAST_RADIUS_SEED_MAX } from '@driller/ipc-contracts';
 
 /** The validated `section` IPC argument (`section` absent = the whole scope). */
 export type ParsedOperationSection = { ok: true; section?: string } | { ok: false };
@@ -56,6 +57,25 @@ export function buildPathTraceRequest(
     // W-147: only when there is one, so a plain trace is the message it always was.
     ...(target === undefined ? {} : { target }),
   };
+}
+
+/**
+ * W-097 / W-098: the seed Node ids of a Blast Radius expansion, as the
+ * renderer sent them: a list of strings, each kept once, at most
+ * `BLAST_RADIUS_SEED_MAX` of them — more is refused with the count.
+ */
+export function parseBlastRadiusSeedArg(value: unknown): { ok: true; nodeIds: string[] } | { ok: false; message: string } {
+  if (!Array.isArray(value) || !value.every((nodeId) => typeof nodeId === 'string')) {
+    return { ok: false, message: 'Invalid Node IDs.' };
+  }
+  const nodeIds = [...new Set(value as string[])];
+  if (nodeIds.length > BLAST_RADIUS_SEED_MAX) {
+    return {
+      ok: false,
+      message: `Too many Nodes to expand at once: ${nodeIds.length.toLocaleString('en-US')} (the limit is ${BLAST_RADIUS_SEED_MAX.toLocaleString('en-US')}).`,
+    };
+  }
+  return { ok: true, nodeIds };
 }
 
 /** W-147: a Path Trace's optional second Node, as the renderer sent it: absent, or a non-blank string (trimmed). */

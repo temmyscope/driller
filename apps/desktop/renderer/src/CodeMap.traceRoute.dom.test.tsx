@@ -198,3 +198,30 @@ describe('W-124: Dismiss', () => {
     assert.equal(screen.queryByRole('region', { name: 'Call tree' }), null);
   });
 });
+
+describe('W-095: a trace that reached more Nodes than it returned', () => {
+  it('the call tree says it shows only the nearest, and how many were reached', BUDGET, async () => {
+    const fake = mount();
+    fake.stub('tracePath', async () => ({
+      status: 'found',
+      path: [N.handleRequest.id, N.serviceA.id, N.serviceB.id],
+      parents: Object.assign(Object.create(null) as Record<string, string | null>, {
+        [N.handleRequest.id]: null,
+        [N.serviceA.id]: N.handleRequest.id,
+        [N.serviceB.id]: N.handleRequest.id,
+      }),
+      depths: Object.assign(Object.create(null) as Record<string, number>, { [N.handleRequest.id]: 0, [N.serviceA.id]: 1, [N.serviceB.id]: 1 }),
+      totalReached: 2_500,
+    }));
+    await trace('handleRequest');
+    const tree = await waitFor(() => screen.getByRole('region', { name: 'Call tree' }), FIND);
+    assert.match(tree.textContent ?? '', /Showing the 3 nearest of 2,500 Nodes reached\./);
+  });
+
+  it('a trace returned whole says nothing of the kind', BUDGET, async () => {
+    mount();
+    await trace('handleRequest');
+    const tree = await waitFor(() => screen.getByRole('region', { name: 'Call tree' }), FIND);
+    assert.doesNotMatch(tree.textContent ?? '', /nearest of/);
+  });
+});

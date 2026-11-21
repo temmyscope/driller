@@ -65,6 +65,8 @@ import { createMcpRequestHandler } from './mcp-http';
 import type { CodeMapNode, McpServerStatusMessage } from '@driller/ipc-contracts';
 import {
   BLAST_RADIUS_DEFAULT_HOPS,
+  BLAST_RADIUS_SEED_MAX,
+  PATH_TRACE_MAX_NODES,
   CHANGED_CONTRACT_MAX_DEPENDENT_IDS,
   CROSS_SECTION_CALLS_MAX,
   ENTRY_CANDIDATE_LOADED_BY_MAX,
@@ -447,6 +449,7 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
         "A Module id (a file's top-level code) is folded into its file and has no Code Map Node, so it never resolves as an entry and its calls are not traced; use lookup_node on it to see what that top-level code calls or uses. " +
         "Type and Interface Nodes are folded off the Code Map too, so a type's id or name never resolves as an entry: a type-only query returns no-path-found here. The human-facing UI shows this same result, adding only an 'is a type — open its detail' hint on top of it; agents should use lookup_node with the type's id to see who uses it. " +
         "With 'section', the trace runs over that section's Nodes and the CALLS edges between them alone: it never crosses into another section, and an entry outside the section is never resolved (the same result the human gets in that section). " +
+        `A trace returns at most ${PATH_TRACE_MAX_NODES} Nodes, the nearest first (breadth-first); when it reached more, 'found' also carries 'totalReached', the number it reached in all, and 'parents'/'depths' cover only the Nodes returned. ` +
         "With 'to', resolved the same way as 'query', the result is only the Nodes on a call route from the entry to that Node: each is reached from the entry without passing the 'to' Node, and reaches it without passing the entry, so what the 'to' Node calls next is left out; a Node on a call loop partway along a route counts. 'found' then also carries 'target' (the 'to' Node's id), and 'parents'/'depths' give the shortest way to each Node on a route. When no chain of calls leads from the entry to the 'to' Node the result is {status: 'no-route', from, to, reverse}, 'reverse' saying whether one leads from 'to' back to the entry instead. With 'to', 'ambiguous' and 'no-path-found' carry 'role': 'from' or 'to', naming the end that did not resolve. " +
         SECTION_RULE_DESCRIPTION,
       inputSchema: z.object({
@@ -473,7 +476,7 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
 
 /** The Agent-Facing Query Surface's contract version (semver; see `startMcpServer`). */
 // P5-i (founder 2026-10-15, §2.9): at first release, collapse the unreleased 1.5.0–1.11.0 series into one minor bump.
-export const MCP_SERVER_VERSION = '1.15.0';
+export const MCP_SERVER_VERSION = '1.16.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,
@@ -565,7 +568,8 @@ export function registerExpandBlastRadiusTool(server: Pick<McpServer, 'registerT
         projectPath: z.string().describe('The absolute path of the project to query — must match the currently indexed project.'),
         nodeIds: z
           .array(z.string())
-          .max(1000, 'nodeIds must not exceed 1000 entries.')
+          // W-097 (1.16.0): the one seed cap the renderer's path keeps too.
+          .max(BLAST_RADIUS_SEED_MAX, `nodeIds must not exceed ${BLAST_RADIUS_SEED_MAX} entries.`)
           .describe('The seed Node ids to expand blast radius from. May be empty.'),
         section: sectionInput(),
       }),
@@ -818,6 +822,11 @@ export function startMcpServer(
   // to a second Node — with the new 'no-route' state and a `role` on
   // 'ambiguous'/'no-path-found', all reachable only with `to`. A call
   // without `to` is byte-for-byte 1.14.0's.
+  // W-097 (1.16.0): `expand_blast_radius` accepts up to BLAST_RADIUS_SEED_MAX
+  // (10,000) seed ids, up from 1,000 — the one cap the renderer's path keeps.
+  // W-095 (1.16.0): a `trace_path` 'found' result returns at most
+  // PATH_TRACE_MAX_NODES Nodes, the nearest first, with `totalReached` when
+  // it reached more — additive, absent within the cap.
   // GHSA-jm63-cq47-j5jp: a server of its own for every request
   // (`mcp-http.ts`), built here so each carries every tool.
   const buildServer = (): McpServer => {

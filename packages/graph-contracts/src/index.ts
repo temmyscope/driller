@@ -74,6 +74,31 @@ export interface PathTraceCandidate {
   name: string;
 }
 
+/**
+ * W-095: the most Nodes one Path Trace returns. A trace on a large, densely
+ * called map could otherwise reach tens of thousands, each serialized across
+ * two process boundaries and drawn as a call-tree row. `path` is
+ * breadth-first, so the ones kept are the nearest.
+ */
+export const PATH_TRACE_MAX_NODES = 2_000;
+
+type FoundTrace = { status: 'found'; path: string[]; parents: Record<string, string | null>; depths: Record<string, number>; target?: string };
+
+/** `found` cut to the nearest `PATH_TRACE_MAX_NODES` Nodes, with `totalReached`; unchanged within the cap. */
+function capTrace(found: FoundTrace): PathTraceResult {
+  if (found.path.length <= PATH_TRACE_MAX_NODES) {
+    return found;
+  }
+  const path = found.path.slice(0, PATH_TRACE_MAX_NODES);
+  const parents: Record<string, string | null> = Object.create(null) as Record<string, string | null>;
+  const depths: Record<string, number> = Object.create(null) as Record<string, number>;
+  for (const id of path) {
+    parents[id] = found.parents[id]!;
+    depths[id] = found.depths[id]!;
+  }
+  return { ...found, path, parents, depths, totalReached: found.path.length };
+}
+
 /** W-147: which end of a two-Node trace a result is about: the start (`from`) or the target (`to`). */
 export type PathTraceRole = 'from' | 'to';
 
@@ -116,6 +141,12 @@ export type PathTraceResult =
        * to each of them.
        */
       target?: string;
+      /**
+       * W-095: present only when the trace reached more than
+       * `PATH_TRACE_MAX_NODES` Nodes — how many it reached in all. `path`,
+       * `parents` and `depths` then hold the nearest `PATH_TRACE_MAX_NODES`.
+       */
+      totalReached?: number;
     }
   | {
       status: 'ambiguous';
@@ -257,7 +288,7 @@ export function traceCallPath(
     }
   }
 
-  return { status: 'found', path, parents, depths };
+  return capTrace({ status: 'found', path, parents, depths });
 }
 
 /** CALLS edges between Nodes that exist, as sorted adjacency lists: `forward` source → targets, `backward` target → sources. */
@@ -360,7 +391,7 @@ function traceCallRoute(nodes: PathTraceNode[], edges: PathTraceEdge[], entry: P
       depths[next] = depths[current]! + 1;
     }
   }
-  return { status: 'found', path, parents, depths, target: to.id };
+  return capTrace({ status: 'found', path, parents, depths, target: to.id });
 }
 
 /**
@@ -472,6 +503,14 @@ function asQualifiedNameFragment(query: string): string {
  * always cover the same Node set for a one-Node diff.
  */
 export const BLAST_RADIUS_DEFAULT_HOPS = 2;
+
+/**
+ * W-097 / W-098: the most seed Nodes one Blast Radius expansion accepts, from
+ * the renderer (PR Review's changed Nodes) or an agent. A sanity bound, well
+ * above a real pull request's changed Nodes, so an arbitrarily large list is
+ * refused with its count instead of being walked.
+ */
+export const BLAST_RADIUS_SEED_MAX = 10_000;
 
 /**
  * Reusable adjacency built once by `buildDirectedAdjacency`, consumed by

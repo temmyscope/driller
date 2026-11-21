@@ -163,3 +163,48 @@ describe('W-147: reading "from -> to" in the one search field', () => {
     assert.deepEqual(parseTraceQuery('src/my-file.ts'), { query: 'src/my-file.ts' });
   });
 });
+
+/**
+ * W-095: a trace on a large, densely called map could return tens of
+ * thousands of Nodes, every one serialized across two process boundaries
+ * and drawn as a call-tree row. A trace now returns at most
+ * `PATH_TRACE_MAX_NODES` — the nearest ones, since `path` is breadth-first —
+ * and says how many it reached in all.
+ */
+import { PATH_TRACE_MAX_NODES } from './index';
+
+describe('W-095: a trace that reaches more Nodes than it can show', () => {
+  const chain = (length: number) => {
+    const nodes = Array.from({ length }, (_, i) => ({ id: `n${String(i).padStart(5, '0')}`, name: `step${i}` }));
+    const edges = nodes.slice(1).map((node, i) => ({ source: nodes[i]!.id, target: node.id, kind: 'CALLS' as const }));
+    return { nodes, edges };
+  };
+
+  it('returns the nearest Nodes up to the cap, and the total it reached', () => {
+    const { nodes, edges } = chain(PATH_TRACE_MAX_NODES + 500);
+    const result = traceCallPath(nodes, edges, 'step0');
+    assert.equal(result.status, 'found');
+    if (result.status !== 'found') return;
+    assert.equal(result.path.length, PATH_TRACE_MAX_NODES);
+    assert.equal(result.totalReached, PATH_TRACE_MAX_NODES + 500);
+    assert.equal(result.path[0], 'n00000');
+    assert.deepEqual(Object.keys(result.parents).sort(), [...result.path].sort(), 'the tree covers exactly the Nodes returned');
+    assert.equal(Math.max(...Object.values(result.depths)), PATH_TRACE_MAX_NODES - 1);
+  });
+
+  it('a trace within the cap says nothing about a total', () => {
+    const { nodes, edges } = chain(10);
+    const result = traceCallPath(nodes, edges, 'step0');
+    assert.equal(result.status === 'found' && 'totalReached' in result, false);
+  });
+
+  it('a route between two Nodes is capped the same way', () => {
+    const { nodes, edges } = chain(PATH_TRACE_MAX_NODES + 10);
+    const last = nodes.at(-1)!.name;
+    const result = traceCallPath(nodes, edges, 'step0', last);
+    assert.equal(result.status, 'found');
+    if (result.status !== 'found') return;
+    assert.equal(result.path.length, PATH_TRACE_MAX_NODES);
+    assert.equal(result.totalReached, PATH_TRACE_MAX_NODES + 10);
+  });
+});

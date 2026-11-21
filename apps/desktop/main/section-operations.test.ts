@@ -8,6 +8,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { BLAST_RADIUS_SEED_MAX } from '@driller/ipc-contracts';
+
 import {
   buildComputeDiffScopeRequest,
   buildDiffScopeCarryRequest,
@@ -16,6 +18,7 @@ import {
   INVALID_OPERATION_SECTION_RESULT,
   parseDiffScopeCarryArgs,
   parseOperationSectionArg,
+  parseBlastRadiusSeedArg,
   parseTraceTargetArg,
   toValidatedDiffScopeCarryResult,
 } from './section-operations';
@@ -161,5 +164,28 @@ describe('W-147: a Path Trace to a second Node', () => {
       section: 'api',
       target: 'b',
     });
+  });
+});
+
+describe('W-097 / W-098: the Nodes a Blast Radius expansion starts from', () => {
+  it('a list of Node ids is passed on, each once', () => {
+    assert.deepEqual(parseBlastRadiusSeedArg(['shop.save', 'shop.load', 'shop.save']), { ok: true, nodeIds: ['shop.save', 'shop.load'] });
+  });
+
+  it('a pull request touching an enormous number of Nodes is refused with the count and the limit, not sent', () => {
+    const ids = Array.from({ length: BLAST_RADIUS_SEED_MAX + 1 }, (_, i) => `gen.n${i}`);
+    const parsed = parseBlastRadiusSeedArg(ids);
+    assert.equal(parsed.ok, false);
+    assert.equal(parsed.ok ? '' : parsed.message, `Too many Nodes to expand at once: ${(BLAST_RADIUS_SEED_MAX + 1).toLocaleString('en-US')} (the limit is ${BLAST_RADIUS_SEED_MAX.toLocaleString('en-US')}).`);
+  });
+
+  it('exactly the limit is allowed', () => {
+    assert.equal(parseBlastRadiusSeedArg(Array.from({ length: BLAST_RADIUS_SEED_MAX }, (_, i) => `n${i}`)).ok, true);
+  });
+
+  it('anything but a list of strings is refused as invalid', () => {
+    for (const value of [undefined, 'shop.save', [1, 2], [null]]) {
+      assert.deepEqual(parseBlastRadiusSeedArg(value), { ok: false, message: 'Invalid Node IDs.' }, JSON.stringify(value));
+    }
   });
 });

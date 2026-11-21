@@ -225,6 +225,7 @@ export function FoundTraceSteps({
   onDismiss,
   routeClamped = false,
   target,
+  totalReached,
 }: {
   path: readonly string[];
   parents: FoundPathTrace['parents'];
@@ -236,6 +237,8 @@ export function FoundTraceSteps({
   routeClamped?: boolean;
   /** W-147: a two-Node trace's target id — the tree is then only the call routes to it, and its row is marked. */
   target?: string;
+  /** W-095: how many Nodes the trace reached, when that is more than it returned. */
+  totalReached?: number;
 }) {
   const renderNodes = (nodes: CallTreeNode[], nested: boolean) => (
     <ul className={nested ? 'code-map__path-trace-tree-children' : 'code-map__path-trace-steps code-map__path-trace-tree'}>
@@ -289,6 +292,11 @@ export function FoundTraceSteps({
       {target !== undefined && path[0] !== undefined && (
         <p className="code-map__path-trace-route-line">
           Call routes from <code>{resolveNode(path[0]).name}</code> to <code>{resolveNode(target).name}</code>
+        </p>
+      )}
+      {totalReached !== undefined && (
+        <p className="code-map__path-trace-route-line">
+          Showing the {path.length.toLocaleString('en-US')} nearest of {totalReached.toLocaleString('en-US')} Nodes reached.
         </p>
       )}
       {renderNodes(nestCallTreeRows(callTreeOrder({ path, parents, depths })), false)}
