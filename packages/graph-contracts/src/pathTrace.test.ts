@@ -161,3 +161,51 @@ describe('W-087: a partial file path finds the Node', () => {
     assert.equal(startOf('payments/stripe'), 'no-path-found');
   });
 });
+
+/**
+ * W-123: how a query that could mean several Nodes resolves. Tiers in order —
+ * exact id, exact name, name substring, id fragment — and the first tier with
+ * any match decides: one match is the entry, several are `ambiguous` with all
+ * of them sorted by id, and an exact id always wins outright.
+ */
+describe('W-123: a query that could mean several Nodes', () => {
+  // Two `save` functions in different files, a `saveAll`, and a `loader`.
+  const NODES: PathTraceNode[] = [
+    { id: 'orders.ts.save', name: 'save' },
+    { id: 'carts.ts.save', name: 'save' },
+    { id: 'orders.ts.saveAll', name: 'saveAll' },
+    { id: 'loader.ts.load', name: 'load' },
+  ];
+  const outcome = (query: string) => {
+    const result = traceCallPath(NODES, [], query);
+    return result.status === 'found' ? result.path[0] : result.status === 'ambiguous' ? result.candidates : result.status;
+  };
+
+  it('two Nodes with the exact name asked for are both offered, sorted by id, and nothing looser joins them', () => {
+    assert.deepEqual(outcome('save'), [
+      { id: 'carts.ts.save', name: 'save' },
+      { id: 'orders.ts.save', name: 'save' },
+    ]);
+  });
+
+  it('naming one of them by its id picks it, however many share its name', () => {
+    assert.equal(outcome('orders.ts.save'), 'orders.ts.save');
+    assert.equal(outcome('ORDERS.TS.SAVE'), 'orders.ts.save', 'case does not matter');
+  });
+
+  it('a unique exact name is the entry even when other names contain it', () => {
+    assert.equal(outcome('saveAll'), 'orders.ts.saveAll');
+  });
+
+  it('a fragment matching one name resolves; matching several is ambiguous', () => {
+    assert.equal(outcome('loa'), 'loader.ts.load');
+    assert.deepEqual(
+      (outcome('sav') as { id: string }[]).map((candidate) => candidate.id),
+      ['carts.ts.save', 'orders.ts.save', 'orders.ts.saveAll'],
+    );
+  });
+
+  it('a query that matches nothing is no-path-found', () => {
+    assert.equal(outcome('checkout'), 'no-path-found');
+  });
+});

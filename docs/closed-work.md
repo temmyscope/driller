@@ -147,6 +147,13 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-21
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-128` | Nothing verified that the Health Audit grid's `onActivateNode` is the Node-detail open path: a no-op or `activateNode` at the call site kept the suite green. | ✅ | `CodeMap.healthAuditMore.dom.test.tsx` (W-157) drives the real CodeMap in Health Audit and asserts that clicking a row opens the `Node detail: <name>` dialog, so a no-op fails. `activateNode` would still pass: it is `openNodeDetail` plus the canvas's last-opened mark (W-058), a difference with no wrong outcome. |
+| `W-123` | `resolveEntryNode`'s 'ambiguous' branch (the tier match-count rule, the exact-id tier's exemption, the candidate sort order) had no regression test. | ✅ | `pathTrace.test.ts` W-123 block: two exact-name matches offered sorted by id with no looser match joining them; an exact id (any case) picking one of several same-named Nodes; a unique exact name winning over names containing it; a fragment resolving when unique and ambiguous when not; nothing matched is no-path-found. W-147's `pathTraceRoute.test.ts` covers the same rules for a target. |
+
 ## Closed 2026-11-20
 
 | Was | What it was | | Closed by |
