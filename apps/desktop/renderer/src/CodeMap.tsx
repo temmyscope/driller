@@ -4211,8 +4211,17 @@ export function nodeNameSuffix(kind: CodeMapNode['kind']): string {
  * `title`. The close button's accessible name is its visible text plus a
  * visually hidden " Node detail" (label-in-name, as Settings' close).
  */
-export function NodeDetailHead({ node, onClose }: { node: CodeMapNode; onClose: () => void }) {
-  const moduleLine = nodeModuleLine(node.file);
+export function NodeDetailHead({
+  node,
+  onClose,
+  sharedNameFile = null,
+}: {
+  node: CodeMapNode;
+  onClose: () => void;
+  /** W-109: the Node's file, when another Node on the map has its name — shown instead of the folder. */
+  sharedNameFile?: string | null;
+}) {
+  const moduleLine = sharedNameFile ?? nodeModuleLine(node.file);
   const suffix = nodeNameSuffix(node.kind);
   return (
     <div className="code-map__node-detail-head">
@@ -4905,6 +4914,14 @@ export function ambiguousNoticeText(count: number, role: PathTraceRole | undefin
   return role === 'to'
     ? `${count} Nodes match the target${typed} — pick one to trace to:`
     : `${count} Nodes match${typed} — pick one to trace:`;
+}
+
+/**
+ * W-109: `node`'s file when another Node in `mapNodes` has its name, so its
+ * Node detail can say which one it is; `null` for a name only it has.
+ */
+export function sharedNameFile(node: Pick<CodeMapNode, 'id' | 'name' | 'file'>, mapNodes: readonly Pick<CodeMapNode, 'id' | 'name'>[]): string | null {
+  return mapNodes.some((other) => other.id !== node.id && other.name === node.name) ? node.file : null;
 }
 
 /** W-104: what the source view says once "Open in external editor" has opened the file. */
@@ -9185,6 +9202,11 @@ export function CodeMap({
    */
   // P4-2 phase 3b: the Nodes `resolvePathTraceQuery` checks a query against.
   const mapNodesForTrace = fetchState.status === 'ready' ? fetchState.nodes : NO_MAP_NODES;
+  // W-109: the open Node's file, when its name is not unique on the map.
+  const nodeDetailSharedNameFile = useMemo(
+    () => (nodeDetail.status === 'open' ? sharedNameFile(nodeDetail.node, mapNodesForTrace) : null),
+    [nodeDetail, mapNodesForTrace],
+  );
   // W-147: how to name a Node in the search field — its name when that is
   // unique on the map, else its id.
   const traceTermFor = useCallback(
@@ -10816,12 +10838,12 @@ export function CodeMap({
           className="code-map__node-detail-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label={`Node detail: ${nodeDetail.node.name}`}
+          aria-label={`Node detail: ${nodeDetail.node.name}${nodeDetailSharedNameFile === null ? '' : ` (${nodeDetailSharedNameFile})`}`}
           tabIndex={-1}
           {...nodeDetailScrimProps}
         >
           <div className="code-map__node-detail-panel">
-            <NodeDetailHead node={nodeDetail.node} onClose={closeNodeDetail} />
+            <NodeDetailHead node={nodeDetail.node} onClose={closeNodeDetail} sharedNameFile={nodeDetailSharedNameFile} />
             {/* P2-12: the mockup's composition — labelled, divided sections
                 scrolling between the head above and the pinned View source
                 footer below. Presentation only (see `NodeDetailBody`). */}
