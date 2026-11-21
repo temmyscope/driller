@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**76 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
+**75 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
 
 ## How this is prioritized
 
@@ -184,7 +184,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-121** | No automated tests exist for `postHardwareAdvisory`'s once-per-reason gating, `recordOutcome`'s threshold-crossing arithmetic, `formatHardwareAdvisory`'s text mapping, or `isTimeoutError`'s classification. *(was 1-5p3g)* | P3 · 0·1·0 | S | `services/graph-service/model-download-gating.switch.test.ts:82` |
 | **W-122** | No automated tests exist for the Linux insecure-keystore acknowledgment gate or for the guarantee that the encryption-failure catch path never logs raw key material or the full error object. *(was 1-6p1i)* | P3 · 0·1·0 | S | `apps/desktop/main/key-boundary.test.ts:193-226` |
 | **W-124** | The new `diagnostic:log` IPC handler's validation branch, `appendDiagnosticLogEntry`'s own write/failure-swallow path, and the "Dismiss" button's panel-reset behavior in `CodeMap.tsx` all have zero automated regression coverage. *(was 1-9p4a)* | P3 · 0·1·0 | S | `apps/desktop/main/index.ts:2386-2410` |
 | **W-125** | Phase 2 adds a new module-level cache (`activeCoverageSummary`) and four new externally-reachable MCP endpoints with zero automated test coverage, widening the same gap Phase 1's own deferred-work entry already logged for the… *(was 5-1p2d)* | P3 · 0·1·0 | S | `services/graph-service/scoped-code-map.agent.test.ts:199-252` |
@@ -233,7 +232,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **P0** | 0 | — |
 | **P1** | 0 | — |
 | **P2** | 1 | `W-152` |
-| **P3** | 70 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-121`, `W-122`, `W-124`, `W-125`, `W-127`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
+| **P3** | 69 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-095`, `W-096`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-122`, `W-124`, `W-125`, `W-127`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
 | **P4** | 5 | `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 0 | — |
 
