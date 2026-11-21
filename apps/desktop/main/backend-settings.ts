@@ -89,6 +89,8 @@ function createStore(): BackendSettingsStore {
     let inMemoryActiveBackend: CloudBackend = 'local';
     let inMemoryCloudKeyCiphertextBase64: string | undefined;
     return {
+      // W-057: Settings tells the user nothing saved now outlives this session.
+      sessionOnly: true,
       getActiveBackend: () => inMemoryActiveBackend,
       setActiveBackendValue: (value) => {
         inMemoryActiveBackend = value;

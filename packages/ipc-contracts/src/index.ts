@@ -947,6 +947,12 @@ export interface BackendConfig {
    * typed, instead of the save failing after.
    */
   keyStorageUnavailable?: true;
+  /**
+   * W-057: present only when the settings file could not be opened and
+   * settings are kept in memory: a backend choice or key saved now lasts
+   * only until driller quits. Settings says so.
+   */
+  settingsSessionOnly?: true;
 }
 
 /**

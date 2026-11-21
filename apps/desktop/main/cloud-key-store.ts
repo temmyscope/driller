@@ -13,6 +13,8 @@ export interface CloudKeyStore {
   getCloudKeyCiphertextBase64(): string | undefined;
   /** Deletes the stored ciphertext entry outright (never an empty-string overwrite). */
   deleteCloudKeyCiphertextBase64(): void;
+  /** W-057: true when the settings file could not be opened and this store lives in memory only. */
+  sessionOnly?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export function backendConfigFrom(
     hasCloudKey: Boolean(store.getCloudKeyCiphertextBase64()),
     isLinuxInsecureBackend,
     ...(encryptionAvailable ? {} : { keyStorageUnavailable: true as const }),
+    ...(store.sessionOnly === true ? { settingsSessionOnly: true as const } : {}),
   };
 }
 

@@ -721,7 +721,8 @@ export function BackendConfigNotices({
 }: BackendConfigNoticesProps) {
   const visibleSwitchError = switchError !== null && switchError.backend !== config.activeBackend ? switchError : null;
   const noKey = showCloudNoKeyNotice(config, pendingBackend);
-  if (visibleSwitchError === null && !noKey) {
+  const sessionOnly = config.settingsSessionOnly === true;
+  if (visibleSwitchError === null && !noKey && !sessionOnly) {
     return null;
   }
   const retrying = pendingBackend !== null;
@@ -747,6 +748,13 @@ export function BackendConfigNotices({
           }
         >
           {backendSwitchErrorText(visibleSwitchError.backend, visibleSwitchError.message)}
+        </ActionableNotice>
+      )}
+      {/* W-057: the settings file could not be opened; nothing saved now outlives this session. */}
+      {sessionOnly && (
+        <ActionableNotice tone="warning" role="status">
+          driller couldn’t open its settings file, so the backend choice and API key are kept only until you quit. They
+          will need to be set again next time.
         </ActionableNotice>
       )}
       {noKey && (

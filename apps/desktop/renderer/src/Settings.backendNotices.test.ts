@@ -346,3 +346,20 @@ describe('CloudKeyBlock: no-key link', () => {
     assert.equal(unlinked?.props['aria-describedby'], undefined);
   });
 });
+
+describe('W-057: settings that will not outlive this session', () => {
+  it('says that a backend choice or key saved now lasts only until driller quits', () => {
+    const shown = notices(render({ config: config({ activeBackend: 'cloud', hasCloudKey: true, settingsSessionOnly: true }) }));
+    assert.equal(shown.length, 1);
+    assert.ok(
+      textOf(shown[0]!).includes(
+        'driller couldn’t open its settings file, so the backend choice and API key are kept only until you quit. They will need to be set again next time.',
+      ),
+      textOf(shown[0]!),
+    );
+  });
+
+  it('a settings file that opened says nothing of the kind', () => {
+    assert.equal(notices(render({ config: config({ activeBackend: 'cloud', hasCloudKey: true }) })).length, 0);
+  });
+});

@@ -202,3 +202,11 @@ describe('W-053: what counts as an API key', () => {
     assert.deepEqual(k.encrypted, ['sk-ant-real-key']);
   });
 });
+
+describe('W-057: a settings store that could not be opened', () => {
+  it('a store kept in memory only says so in the config, so Settings can tell the user a saved key will not survive quitting', () => {
+    const { store } = fakeStore({ activeBackend: 'cloud', cloudKeyCiphertextBase64: 'abc' });
+    assert.equal(backendConfigFrom({ ...store, sessionOnly: true }, false).settingsSessionOnly, true);
+    assert.equal('settingsSessionOnly' in backendConfigFrom(store, false), false, 'a real settings file says nothing');
+  });
+});
