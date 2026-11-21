@@ -533,12 +533,12 @@ describe('App: cross-section honesty (replaces the P4-4h App source pins)', () =
     render(<App />);
     await openAndIndex(fake);
     await waitForMap(API_IDS);
-    fireEvent.click(await screen.findByText(S.handler.name, { selector: '.react-flow__node .code-map__node *' }, FIND));
+    fireEvent.click(await screen.findByText(S.handler.name, { selector: '.react-flow__node .code-map__node-open *' }, FIND));
     const detail = await screen.findByRole('dialog', { name: `Node detail: ${S.handler.name}` }, FIND);
     fireEvent.click(within(detail).getByRole('button', { name: 'Switch to web and show render' }));
 
     await waitForMap(WEB_IDS);
-    const card = () => document.querySelector(`.react-flow__node[data-id="${CSS.escape(S.render.id)}"] .code-map__node`);
+    const card = () => document.querySelector(`.react-flow__node[data-id="${CSS.escape(S.render.id)}"] .code-map__node-open`);
     await waitFor(() => assertFocused(card(), 'the render card'), FIND);
     assert.deepEqual(codeMapSections(fake), ['api', 'web']);
     assert.equal(selectedTab(), 'web, 2 Nodes');
@@ -560,13 +560,13 @@ describe('App: cross-section honesty (replaces the P4-4h App source pins)', () =
 /** In `api`: opens `handler`'s Node detail and presses "Switch to web and show render" (web's map waits on `webReply`). */
 async function switchToWebFromDetail(fake: FakeDrillerApi, webReply: Promise<CodeMapResult>): Promise<void> {
   fake.stub('getCodeMap', (section) => (section === 'web' ? webReply : Promise.resolve(sectionedMap((section ?? null) as SectionName | null))));
-  fireEvent.click(await screen.findByText(S.handler.name, { selector: '.react-flow__node .code-map__node *' }, FIND));
+  fireEvent.click(await screen.findByText(S.handler.name, { selector: '.react-flow__node .code-map__node-open *' }, FIND));
   const detail = await screen.findByRole('dialog', { name: `Node detail: ${S.handler.name}` }, FIND);
   fireEvent.click(within(detail).getByRole('button', { name: 'Switch to web and show render' }));
 }
 
 function renderCard(): Element | null {
-  return document.querySelector(`.react-flow__node[data-id="${CSS.escape(S.render.id)}"] .code-map__node`);
+  return document.querySelector(`.react-flow__node[data-id="${CSS.escape(S.render.id)}"] .code-map__node-open`);
 }
 
 /** Moves to the web tab and waits for its map; asserts the render card never takes focus from the tab. */

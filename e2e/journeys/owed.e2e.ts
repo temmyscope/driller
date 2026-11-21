@@ -24,7 +24,7 @@ import type { Locator, Page } from 'playwright-core';
 import { createFixtureProject } from '../fixtureProject';
 import { realSleep } from '../harness';
 import type { Journey } from '../journey';
-import { canvas, card, landingStep, mapShowsStep, openProjectStep, textOf, until } from './common';
+import { canvas, cardGroup, landingStep, mapShowsStep, openProjectStep, textOf, until } from './common';
 
 async function shot(page: Page, name: string): Promise<void> {
   const dir = process.env.E2E_SHOT_DIR;
@@ -88,7 +88,7 @@ export const owed: Journey = {
     {
       name: 'W-161: serviceA shows both pills; its callers list handleRequest; a row goes there, the origin button comes back',
       run: async ({ page }) => {
-        const serviceA = card(page, 'serviceA').first();
+        const serviceA = cardGroup(page, 'serviceA').first();
         const callersPill = serviceA.getByRole('button', { name: /^\d+ called by — show the callers? of serviceA$/ });
         const calleesPill = serviceA.getByRole('button', { name: /^\d+ calls? — show the callees? of serviceA$/ });
         await callersPill.waitFor({ state: 'visible' });

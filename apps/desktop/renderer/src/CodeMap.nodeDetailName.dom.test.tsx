@@ -53,7 +53,7 @@ function mount(): void {
 /** Opens Node detail from the card of the Node with `id`; returns the dialog. */
 async function openDetail(id: string): Promise<HTMLElement> {
   const card = await waitForShown(() => {
-    const found = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] [role="button"][aria-label$="open Node detail"]`);
+    const found = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] button[aria-label$="open Node detail"]`);
     assert.ok(found, `the card for ${id}`);
     return found;
   }, FIND.timeout);
@@ -80,5 +80,29 @@ describe('W-109: Node detail for a name two Nodes share', () => {
     mount();
     const dialog = await openDetail(N.serviceA.id);
     assert.equal(dialog.getAttribute('aria-label'), 'Node detail: serviceA');
+  });
+});
+
+/**
+ * W-112: a Node card held its own buttons (the caller/callee/source pills)
+ * while being a button itself — a control inside a control, which screen
+ * readers announce and focus inconsistently. Each card is now a group named
+ * for its Node, with one main button (open Node detail) beside its pills.
+ */
+describe('W-112: a Node card is a group of controls, never a control inside a control', () => {
+  it('every card is a group named for its Node, with one main button and no button inside another', BUDGET, async () => {
+    mount();
+    await openDetail(N.serviceA.id); // waits for the cards to be drawn
+    const cards = [...document.querySelectorAll<HTMLElement>('.react-flow__node .code-map__node')];
+    assert.ok(cards.length >= 5, `cards drawn: ${cards.length}`);
+    for (const card of cards) {
+      const name = card.getAttribute('aria-label') ?? '';
+      assert.equal(card.getAttribute('role'), 'group', name);
+      assert.equal(card.hasAttribute('tabindex'), false, `${name}: the card itself takes no focus`);
+      const main = card.querySelectorAll('button.code-map__node-open');
+      assert.equal(main.length, 1, `${name}: one main button`);
+      assert.match(main[0]!.getAttribute('aria-label') ?? '', /, open Node detail$/);
+      assert.equal(card.querySelector('button button, button [role="button"], [role="button"] button'), null, `${name}: no control nested in a control`);
+    }
   });
 });

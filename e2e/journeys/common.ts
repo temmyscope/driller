@@ -39,8 +39,13 @@ export const openFolderButton = (page: Page) => page.getByRole('button', { name:
 export const closeProjectButton = (page: Page) => page.getByRole('button', { name: 'Close project', exact: true });
 
 /** A canvas card (`<kind> <name>[, changed][…], open Node detail`). */
+/** A Node card's main button (W-112): what opens Node detail, and takes focus. */
 export const card = (page: Page, name: string) =>
   page.getByRole('application').getByRole('button', { name: new RegExp(`^\\S+ ${escapeRegExp(name)}(,[^]*)?, open Node detail$`) });
+
+/** W-112: the whole Node card — a group named for its Node — for what sits beside its main button (pills, badges). */
+export const cardGroup = (page: Page, name: string) =>
+  page.getByRole('application').getByRole('group', { name: new RegExp(`^\\S+ ${escapeRegExp(name)}$`) });
 
 export const recentProjectButton = (page: Page, projectName: string) =>
   page.getByRole('region', { name: 'Recent projects' }).getByRole('button', { name: new RegExp(`^${escapeRegExp(projectName)}\\b`) });

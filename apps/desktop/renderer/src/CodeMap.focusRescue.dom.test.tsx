@@ -134,9 +134,9 @@ function cardWrapper(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
 }
 
-/** A Node card's own focusable element (`role="button"`, the one the keyboard drives). */
+/** A Node card's own focusable element (W-112: its main button, the one the keyboard drives). */
 function nodeCard(id: string): HTMLElement {
-  const card = cardWrapper(id)?.querySelector<HTMLElement>('.code-map__node');
+  const card = cardWrapper(id)?.querySelector<HTMLElement>('.code-map__node-open');
   assert.ok(card, `${id}'s Node card is drawn`);
   return card;
 }
@@ -282,12 +282,12 @@ describe('The focus rescue waits for the card to go (FIX-5 review round 1)', () 
     const { held, rescue } = await backFromCacheLookupHeld();
     // As if repository were clustered or culled: no Node card to take focus.
     const stepCard = nodeCard(N.repository.id);
-    stepCard.classList.remove('code-map__node');
+    stepCard.classList.remove('code-map__node-open');
     try {
       rescue.release();
       assertSameElement(document.activeElement, backButton(), 'focus');
     } finally {
-      stepCard.classList.add('code-map__node');
+      stepCard.classList.add('code-map__node-open');
       held.restore();
     }
     await settleViewport();

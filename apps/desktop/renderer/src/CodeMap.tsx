@@ -3113,9 +3113,10 @@ export function CodeMapRevealStubCard({ data }: Pick<NodeProps<CodeMapRevealStub
 }
 
 export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data'>) {
+  // W-112: no `onActivate` here — the card's button press reaches the
+  // canvas's node click handler, which calls it (`activateCanvasCard`).
   const {
     node,
-    onActivate,
     onShowNeighbors,
     onOpenSource,
     callerCount,
@@ -3140,31 +3141,38 @@ export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data
         crossSectionNote !== undefined ? ' code-map__node--cross-section-note' : ''
       }${lastOpened ? ' code-map__node--last-opened' : ''}`}
       title={`${node.file}:${node.startLine}-${node.endLine}`}
-      tabIndex={0}
-      role="button"
-      aria-label={`${node.kind} ${node.name}${isChanged ? ', changed' : ''}${lastOpened ? ', last opened' : ''}${contractDependentAriaSuffix(
-        affectedByContracts,
-      )}${candidateAriaSuffix(candidate)}, open Node detail`}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onActivate(node);
-          return;
-        }
-        // P4-7f: in Revealed only (`onDrill` is set only there, Code Map
-        // mode), `+`/`=` expands and `−`/`-` collapses the focused card —
-        // never with Ctrl, Cmd or Alt held, so app and browser zoom are
-        // untouched. Enter above keeps opening Node detail.
-        const drillKey = onDrill !== undefined ? revealDrillKey(event) : null;
-        if (drillKey !== null) {
-          event.preventDefault();
-          onDrill?.(node, drillKey);
-        }
-      }}
+      // W-112: a group, not a button — the card holds its own buttons (the
+      // pills), and a button inside a button is announced and focused
+      // inconsistently. Its one main action is the button below.
+      role="group"
+      aria-label={`${node.kind} ${node.name}`}
     >
       <Handle type="target" position={Position.Left} />
-      <span className="code-map__node-kind">{node.kind}</span>
-      <code className="code-map__node-id">{node.name}</code>
+      {/* W-112: the card's main action, and its focus target. Pressing it
+          clicks, and the click reaches the canvas's own node handler
+          (\`handleNodeClick\`), which opens Node detail — one path for mouse
+          and keyboard. \`nodrag\` keeps a press from starting a pan. */}
+      <button
+        type="button"
+        className="code-map__node-open nodrag"
+        aria-label={`${node.kind} ${node.name}${isChanged ? ', changed' : ''}${lastOpened ? ', last opened' : ''}${contractDependentAriaSuffix(
+          affectedByContracts,
+        )}${candidateAriaSuffix(candidate)}, open Node detail`}
+        onKeyDown={(event) => {
+          // P4-7f: in Revealed only (\`onDrill\` is set only there, Code Map
+          // mode), \`+\`/\`=\` expands and \`−\`/\`-\` collapses the focused card —
+          // never with Ctrl, Cmd or Alt held, so app and browser zoom are
+          // untouched. Enter and Space press the button: Node detail.
+          const drillKey = onDrill !== undefined ? revealDrillKey(event) : null;
+          if (drillKey !== null) {
+            event.preventDefault();
+            onDrill?.(node, drillKey);
+          }
+        }}
+      >
+        <span className="code-map__node-kind">{node.kind}</span>
+        <code className="code-map__node-id">{node.name}</code>
+      </button>
       {/* W-058: the Node an edge click resolves away from — text, not only
           the ring, so it is never colour alone. */}
       {lastOpened && (
@@ -9100,7 +9108,7 @@ export function CodeMap({
         return;
       }
       const stepCard =
-        canvasElement?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(fallbackId)}"] .code-map__node`) ??
+        canvasElement?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(fallbackId)}"] .code-map__node-open`) ??
         null;
       switch (
         revealFocusRescue({
@@ -9576,7 +9584,7 @@ export function CodeMap({
         cancelAnimationFrame(focusCardFrameRef.current);
       }
       let frames = 0;
-      const selector = `.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node`;
+      const selector = `.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node-open`;
       const tryFocus = () => {
         focusCardFrameRef.current = null;
         const card = canvasElement?.querySelector<HTMLElement>(selector) ?? null;

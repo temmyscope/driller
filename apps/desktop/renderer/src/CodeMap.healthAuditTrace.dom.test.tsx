@@ -194,7 +194,7 @@ describe('W-017: the map that replaces the grid is announced and focused', () =>
       assert.match(status.textContent ?? '', /3 Nodes, from handleRequest to repository/);
       assertSameElement(
         document.activeElement,
-        document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(N.handleRequest.id)}"] .code-map__node`),
+        document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(N.handleRequest.id)}"] .code-map__node-open`),
         'focus is on the route’s first card',
       );
     }, FIND);

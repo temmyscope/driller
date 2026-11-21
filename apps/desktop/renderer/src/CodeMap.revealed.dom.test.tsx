@@ -377,9 +377,12 @@ describe('Toggling Revealed (replaces the Revealed-branch and listing-fetch pins
     );
     assert.deepEqual(cardPositions(), layeredLayout(initialRevealState(listing())));
     for (const hub of hubs) {
-      const card = screen.getByRole('button', {
-        name: `Function ${hub.hub.name}, entry candidate, reaches ${hub.candidate.reach} Nodes, open Node detail`,
-      });
+      // W-112: the card is a group; its pills sit beside its main button.
+      const card = screen
+        .getByRole('button', {
+          name: `Function ${hub.hub.name}, entry candidate, reaches ${hub.candidate.reach} Nodes, open Node detail`,
+        })
+        .closest<HTMLElement>('.code-map__node')!;
       // The drill is passed to the cards, and every count still reads the whole map.
       assert.ok(within(card).getByRole('button', { name: `Expand ${hub.callees.length} callees of ${hub.hub.name}` }));
       assert.ok(within(card).getByRole('button', { name: `${hub.callees.length} calls — show the callees of ${hub.hub.name}` }));
@@ -937,7 +940,7 @@ describe('Navigating to a Node Revealed doesn’t draw switches to Full (replace
     await settleViewport();
     assertCentredOn(fullGrid(sectionedMap('web')).get(S.render.id)!, 'the cross-section target');
     await waitFor(() => {
-      const card = document.querySelector(`.react-flow__node[data-id="${CSS.escape(S.render.id)}"] .code-map__node`);
+      const card = document.querySelector(`.react-flow__node[data-id="${CSS.escape(S.render.id)}"] .code-map__node-open`);
       assertSameElement(document.activeElement, card, 'focus');
     }, FIND);
     assert.deepEqual(fake.calls.listEntryCandidates, [

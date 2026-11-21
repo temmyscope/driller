@@ -106,7 +106,7 @@ function showAllNodes(): void {
 }
 
 function findCard(name: string): Promise<HTMLElement> {
-  return screen.findByText(name, { selector: '.react-flow__node .code-map__node *' }, FIND);
+  return screen.findByText(name, { selector: '.react-flow__node .code-map__node-open *' }, FIND);
 }
 
 function drawnNames(): string[] {
@@ -136,6 +136,11 @@ async function waitForDrawn(ids: readonly string[]): Promise<void> {
 
 function cardOf(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node`);
+}
+
+/** W-112: a Node card's main button — what takes focus. */
+function cardButton(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node-open`);
 }
 
 /**
@@ -360,7 +365,7 @@ describe('CodeMap: switching section from Node detail (replaces the crossSection
     rerender(
       <CodeMap {...props({ section: 'web', pendingFocusNodeId: S.render.id, onPendingFocusConsumed: () => (consumed += 1) })} />,
     );
-    await waitFor(() => assertFocused(cardOf(S.render.id), 'the render card'), FIND);
+    await waitFor(() => assertFocused(cardButton(S.render.id), 'the render card'), FIND);
     assert.ok(document.activeElement?.closest(`.react-flow__node[data-id="${CSS.escape(S.render.id)}"]`));
     assert.equal(consumed, 1);
     assert.deepEqual(fake.calls.getCodeMap, [['api'], ['web']]);
@@ -573,9 +578,9 @@ describe('CodeMap: the pending Node waits for its map and its first fit (P4-8j: 
       assertAbsent(screen.queryByRole('button', { name: 'Dismiss' }), 'never "not on the current map" for the old map');
 
       await act(async () => maps.replies[1]!.resolve(sectionedMap('web')));
-      await waitFor(() => assertFocused(cardOf(S.render.id), 'the render card'), FIND);
+      await waitFor(() => assertFocused(cardButton(S.render.id), 'the render card'), FIND);
       assert.equal(consumed, 1);
-      const cardFocus = focusCalls.filter((call) => call.target === cardOf(S.render.id));
+      const cardFocus = focusCalls.filter((call) => call.target === cardButton(S.render.id));
       assert.ok(cardFocus.length > 0 && cardFocus.every((call) => call.options?.preventScroll === true), 'focused without scrolling');
     });
     await settleViewport();

@@ -45,7 +45,7 @@ function props(): CodeMapProps {
 const measure = () => resizeObservers.resizeAll(elementSize.width, elementSize.height);
 
 function nodeCard(id: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node`);
+  return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node-open`);
 }
 
 /** The ids of every card showing the mark. */

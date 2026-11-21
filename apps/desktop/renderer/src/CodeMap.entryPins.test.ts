@@ -73,7 +73,9 @@ describe('the pinned candidate card', () => {
 
   it('shows "⚑ pinned by you" (glyph plus text) instead of the heuristic reason, and says so in its accessible name', () => {
     const root = CodeMapNodeCard({ data: { ...data, candidate: PINNED } }) as unknown as RenderedElement;
-    assert.equal(root.props['aria-label'], 'Function serviceB, pinned entry point, reaches 2 Nodes, open Node detail');
+    // W-112: the card's main button carries its accessible name.
+    const action = hostElements(root).find((element) => element.type === 'button' && String(element.props.className).includes('code-map__node-open'));
+    assert.equal(action?.props['aria-label'], 'Function serviceB, pinned entry point, reaches 2 Nodes, open Node detail');
     const line = hostElements(root).find((element) => String(element.props.className).startsWith('code-map__node-candidate '));
     assert.ok(line);
     assert.equal(squash(textOf(line)), '⚑ pinned by you · reaches 2 Nodes in indexed code');

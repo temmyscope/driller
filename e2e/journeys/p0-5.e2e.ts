@@ -12,18 +12,7 @@
  */
 import { createScratchDiffFixture, SCRATCH_BASE_REF } from '../fixtureProject';
 import type { Journey } from '../journey';
-import {
-  card,
-  computeDiffScope,
-  describeRows,
-  eventually,
-  landingStep,
-  mapShowsStep,
-  openProjectStep,
-  readBlastRadiusLine,
-  readMetricsRows,
-  switchMode,
-} from './common';
+import { cardGroup, computeDiffScope, describeRows, eventually, landingStep, mapShowsStep, openProjectStep, readBlastRadiusLine, readMetricsRows, switchMode } from './common';
 
 /** P0-5's rule on path-trace-basic: forward within 2 hops of handleRequest; nothing calls it. */
 export const HANDLE_REQUEST_BLAST_RADIUS = ['repository', 'serviceA', 'serviceB'] as const;
@@ -45,7 +34,7 @@ export const p0_5: Journey = {
     {
       name: "Read handleRequest's blast-radius badge (Code Map)",
       run: async ({ page }) => {
-        const badge = card(page, 'handleRequest').first().getByRole('img', { name: /^Blast radius: / });
+        const badge = cardGroup(page, 'handleRequest').first().getByRole('img', { name: /^Blast radius: / });
         const label = (await badge.getAttribute('aria-label')) ?? '';
         const match = /^Blast radius: (\d+) Nodes? within 2 hops \(callers and callees\)/.exec(label);
         if (match === null) throw new Error(`unexpected badge label "${label}"`);

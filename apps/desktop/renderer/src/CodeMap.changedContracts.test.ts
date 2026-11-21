@@ -172,6 +172,13 @@ const isInfoNotice = (element: RenderedElement) =>
 // PR Review: changed contracts
 // ---------------------------------------------------------------------------
 
+/** W-112: a Node card's main button, which carries its accessible name. */
+function cardAction(card: HostElement): HostElement {
+  const button = hostTree(card).find((element) => element.type === 'button' && String(element.props.className).includes('code-map__node-open'));
+  assert.ok(button, 'the card has its main button');
+  return button;
+}
+
 describe('PR Review: changed contracts', () => {
   const codeMapNode = contract(
     'CodeMapNode',
@@ -356,12 +363,12 @@ describe('PR Review: changed-contract dependents', () => {
     };
     const root = CodeMapNodeCard({ data }) as unknown;
     assert.ok(isHostElement(root));
-    assert.equal(root.props['aria-label'], 'Function f1, affected by changed contract CodeMapNode, open Node detail');
+    assert.equal(cardAction(root).props['aria-label'], 'Function f1, affected by changed contract CodeMapNode, open Node detail');
     const marker = hostTree(root).find((element) => element.props.className === 'code-map__node-contract-dependent');
     assert.ok(marker);
     assert.equal(squash(hostText(marker)), '⧉ Uses changed contract CodeMapNode');
     const plain = CodeMapNodeCard({ data: { ...data, affectedByContracts: undefined } }) as unknown as HostElement;
-    assert.equal(plain.props['aria-label'], 'Function f1, open Node detail');
+    assert.equal(cardAction(plain).props['aria-label'], 'Function f1, open Node detail');
     assert.equal(
       hostTree(plain).some((element) => element.props.className === 'code-map__node-contract-dependent'),
       false,

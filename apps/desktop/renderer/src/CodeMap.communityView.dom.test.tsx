@@ -196,7 +196,7 @@ describe('opening and closing a community', () => {
       assert.ok(nodeCardIds().length > 0);
     }, FIND);
 
-    const nodeCard = document.querySelector<HTMLElement>('.react-flow__node-codeMapNode .code-map__node');
+    const nodeCard = document.querySelector<HTMLElement>('.react-flow__node-codeMapNode .code-map__node-open');
     assert.ok(nodeCard !== null, 'a Node card of the opened community is drawn');
     fireEvent.keyDown(nodeCard, { key: '-' });
     await waitFor(() => assert.match(status(), new RegExp(`^Collapsed ${escapeRegExp(label)} — \\d+ Nodes? hidden$`)), FIND);

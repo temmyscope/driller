@@ -127,6 +127,11 @@ function nodeCard(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node`);
 }
 
+/** W-112: a Node card's main button — what takes focus, and carries the accessible name. */
+function cardButton(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .code-map__node-open`);
+}
+
 async function mountFull(overrides: Partial<CodeMapProps> = {}) {
   const view = render(<CodeMap {...props(overrides)} />);
   await waitForDrawn(Object.values(N).map((node) => node.id).filter((id) => pathTraceBasicMap().nodes.some((n) => n.id === id)));
@@ -383,7 +388,7 @@ describe('P5-f: a Node card caps at 320 px with its text wrapping inside (7.2)',
     assert.equal(idStyle.getPropertyValue('min-width'), '0px');
     assert.equal(idStyle.getPropertyValue('white-space'), 'nowrap', 'the identifier stays one line');
     assert.equal(idStyle.getPropertyValue('text-overflow'), 'ellipsis');
-    assert.match(card.getAttribute('aria-label') ?? '', new RegExp(`\\b${N.handleRequest.name}\\b`), 'the accessible name keeps the full identifier');
+    assert.match(cardButton(N.handleRequest.id)?.getAttribute('aria-label') ?? '', new RegExp(`\\b${N.handleRequest.name}\\b`), 'the accessible name keeps the full identifier');
   });
 
   it('the summary, AI-judgment line and signal strip may shrink and wrap inside the cap', () => {
@@ -561,7 +566,7 @@ describe('FIX-7: focus lands on the card the map centres on', () => {
     await settleViewport();
     await waitFor(() => {
       measure();
-      assertSameElement(document.activeElement, nodeCard(N.serviceA.id), 'focus');
+      assertSameElement(document.activeElement, cardButton(N.serviceA.id), 'focus');
     }, FIND);
   });
 
@@ -577,7 +582,7 @@ describe('FIX-7: focus lands on the card the map centres on', () => {
     await settleViewport();
     await waitFor(() => {
       measure();
-      assertSameElement(document.activeElement, nodeCard(N.serviceA.id), 'focus');
+      assertSameElement(document.activeElement, cardButton(N.serviceA.id), 'focus');
     }, FIND);
   });
 
@@ -593,14 +598,14 @@ describe('FIX-7: focus lands on the card the map centres on', () => {
     await settleViewport();
     await waitFor(() => {
       measure();
-      assertSameElement(document.activeElement, nodeCard(N.handleRequest.id), 'focus after Back');
+      assertSameElement(document.activeElement, cardButton(N.handleRequest.id), 'focus after Back');
     }, FIND);
     mousePress(forwardButton());
     await waitFor(() => assert.equal(forwardButton().hasAttribute('disabled'), true, 'Forward is at the end'), FIND);
     await settleViewport();
     await waitFor(() => {
       measure();
-      assertSameElement(document.activeElement, nodeCard(N.handleRequest.id), 'focus after Forward');
+      assertSameElement(document.activeElement, cardButton(N.handleRequest.id), 'focus after Forward');
     }, FIND);
   });
 

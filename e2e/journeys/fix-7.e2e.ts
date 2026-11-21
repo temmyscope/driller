@@ -31,7 +31,7 @@ import type { Page } from 'playwright-core';
 import { createScratchDiffFixture, SCRATCH_BASE_REF } from '../fixtureProject';
 import { realSleep } from '../harness';
 import type { Journey } from '../journey';
-import { canvas, card, computeDiffScope, eventually, isFocused, landingStep, mapShowsStep, openProjectStep, switchMode, until } from './common';
+import { canvas, card, cardGroup, computeDiffScope, eventually, isFocused, landingStep, mapShowsStep, openProjectStep, switchMode, until } from './common';
 
 /** An edge drawn between two fixture Nodes (React Flow's accessible name, "Edge from <id> to <id>"). */
 const edge = (page: Page, from: string, to: string) =>
@@ -222,7 +222,7 @@ export const fix_7: Journey = {
         // covers this pill, so a mouse can't reach it — deferred-work
         // "P5-f / Full grid overlap — 2026-10-19" (Ask First: Full's pitch).
         // P2-4's check is the paint, which the keyboard path exercises alike.
-        await card(page, 'handleRequest').first().getByRole('button', { name: /^\d+ calls? — show the callees of handleRequest$/ }).press('Enter');
+        await cardGroup(page, 'handleRequest').first().getByRole('button', { name: /^\d+ calls? — show the callees of handleRequest$/ }).press('Enter');
         await expectPainted(page, ROUTE.slice(0, 2), '--trace-cyan');
         // The neighbour trace replaced the route: serviceA → repository is no longer lit.
         await expectNotPainted(page, 'serviceA', 'repository', '--trace-cyan');

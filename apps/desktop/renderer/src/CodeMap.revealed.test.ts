@@ -45,6 +45,13 @@ import {
 } from './revealView';
 import { renderTree, textOf, type RenderedElement } from './testRender';
 
+/** W-112: a Node card's main button, which carries its accessible name. */
+function cardAction(card: RenderedElement): RenderedElement {
+  const button = renderTree(card).find((element) => element.type === 'button' && String(element.props.className).includes('code-map__node-open'));
+  assert.ok(button, 'the card has its main button');
+  return button;
+}
+
 const codeMapSrc = readFileSync(fileURLToPath(new URL('./CodeMap.tsx', import.meta.url)), 'utf8');
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -351,7 +358,7 @@ describe('the candidate card', () => {
 
   it('shows "◎ candidate · no callers in indexed code · reaches 4 Nodes" and says so in its accessible name', () => {
     const root = CodeMapNodeCard({ data: { ...data, candidate: HANDLE_REQUEST } }) as unknown as RenderedElement;
-    assert.equal(root.props['aria-label'], 'Function handleRequest, entry candidate, reaches 4 Nodes, open Node detail');
+    assert.equal(cardAction(root).props['aria-label'], 'Function handleRequest, entry candidate, reaches 4 Nodes, open Node detail');
     const line = hostElements(root).find((element) => element.props.className === 'code-map__node-candidate');
     assert.ok(line);
     assert.equal(squash(textOf(line)), '◎ candidate · no callers in indexed code · reaches 4 Nodes');
@@ -362,7 +369,7 @@ describe('the candidate card', () => {
 
   it('a non-candidate card is unchanged', () => {
     const root = CodeMapNodeCard({ data }) as unknown as RenderedElement;
-    assert.equal(root.props['aria-label'], 'Function handleRequest, open Node detail');
+    assert.equal(cardAction(root).props['aria-label'], 'Function handleRequest, open Node detail');
     assert.equal(
       hostElements(root).some((element) => element.props.className === 'code-map__node-candidate'),
       false,

@@ -1357,6 +1357,33 @@ code,
   outline-offset: 3px;
 }
 
+/* W-112: the card's main button (kind + name) looks like the card's title
+   did; the card itself shows the focus ring while its button has keyboard
+   focus, as the card did when it was the focus target. */
+.code-map__node-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.code-map__node-open:focus-visible {
+  outline: none;
+}
+
+.code-map__node:has(> .code-map__node-open:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
 .code-map__node-kind {
   font-size: 9.5px;
   font-weight: 700;

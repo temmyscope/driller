@@ -95,7 +95,7 @@ describe('W-110: actions that need the Graph Service, while it is down', () => {
     const fake = mountDegraded('codeMap');
     const id = FIXTURE_NODES.serviceA.id;
     const card = await waitForShown(() => {
-      const found = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] [role="button"][aria-label$="open Node detail"]`);
+      const found = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] button[aria-label$="open Node detail"]`);
       assert.ok(found);
       return found;
     }, FIND.timeout);

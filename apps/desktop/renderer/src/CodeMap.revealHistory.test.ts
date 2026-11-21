@@ -43,7 +43,7 @@ import {
   type RevealHistoryEntry,
   type RevealState,
 } from './revealView';
-import type { RenderedElement } from './testRender';
+import { renderTree, type RenderedElement } from './testRender';
 
 function mapNode(id: string): CodeMapNode {
   return {
@@ -387,14 +387,21 @@ function press(
   return event;
 }
 
+/** W-112: a Node card's main button — the focusable part the keyboard drives. */
+function cardAction(card: RenderedElement): RenderedElement {
+  const button = renderTree(card).find((element) => element.type === 'button' && String(element.props.className).includes('code-map__node-open'));
+  assert.ok(button, 'the card has its main button');
+  return button;
+}
+
 function revealedCard(calls: string[]) {
-  return CodeMapNodeCard({
+  return cardAction(CodeMapNodeCard({
     data: cardData({
       drill: { kind: 'expand', count: 2 },
       onActivate: (n: CodeMapNode) => calls.push(`detail:${n.id}`),
       onDrill: (n: CodeMapNode, action: string) => calls.push(`${action}:${n.id}`),
     }),
-  } as never) as unknown as RenderedElement;
+  } as never) as unknown as RenderedElement);
 }
 
 describe('the card keyboard (Revealed only)', () => {
@@ -432,19 +439,19 @@ describe('the card keyboard (Revealed only)', () => {
     assert.deepEqual(stubCalls, []);
   });
 
-  it('Enter (and Space) on the card body still opens Node detail — never a drill', () => {
+  it('W-112: Enter and Space are left to the button (it opens Node detail when pressed) — never a drill', () => {
     const calls: string[] = [];
     const card = revealedCard(calls);
-    assert.equal(press(card, 'Enter').prevented, true);
-    press(card, ' ');
-    assert.deepEqual(calls, ['detail:handleRequest', 'detail:handleRequest']);
+    assert.equal(press(card, 'Enter').prevented, false);
+    assert.equal(press(card, ' ').prevented, false);
+    assert.deepEqual(calls, [], 'no drill; the press itself opens Node detail (CodeMap.revealed.dom.test.tsx)');
   });
 
   it('in Full (no drill handler on the card), `+` does nothing and is not prevented', () => {
     const calls: string[] = [];
-    const card = CodeMapNodeCard({
+    const card = cardAction(CodeMapNodeCard({
       data: cardData({ onActivate: (n: CodeMapNode) => calls.push(`detail:${n.id}`) }),
-    } as never) as unknown as RenderedElement;
+    } as never) as unknown as RenderedElement);
     assert.equal(press(card, '+', { shiftKey: true }).prevented, false);
     assert.deepEqual(calls, []);
   });

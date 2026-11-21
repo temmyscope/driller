@@ -151,7 +151,7 @@ function unhover(id: string): void {
 
 /** Focuses a candidate's Node card (inside `act`: the canvas keeps the focused candidate in state). */
 function focusCard(id: string): void {
-  const card = cardWrapper(id).querySelector<HTMLElement>('.code-map__node');
+  const card = cardWrapper(id).querySelector<HTMLElement>('.code-map__node-open');
   assert.ok(card);
   act(() => card.focus());
 }

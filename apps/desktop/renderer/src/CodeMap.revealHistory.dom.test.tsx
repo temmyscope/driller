@@ -220,9 +220,9 @@ function cardWrapper(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
 }
 
-/** A Node card's own focusable element (`role="button"`, the one the keyboard drives). */
+/** A Node card's own focusable element (W-112: its main button, the one the keyboard drives). */
 function nodeCard(id: string): HTMLElement {
-  const card = cardWrapper(id)?.querySelector<HTMLElement>('.code-map__node');
+  const card = cardWrapper(id)?.querySelector<HTMLElement>('.code-map__node-open');
   assert.ok(card, `${id}'s Node card is drawn`);
   return card;
 }
