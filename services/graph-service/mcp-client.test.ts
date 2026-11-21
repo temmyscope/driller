@@ -94,3 +94,55 @@ describe('cbmEnvironment (CBM_* settings reach the backend child)', () => {
     for (const t of transports) assert.match(t, /env: cbmEnvironment\(\)/);
   });
 });
+
+/**
+ * W-119: the `query_graph` text table parser's edges — what the backend
+ * sends when a value carries spaces or quotes, a row is malformed, or the
+ * header and the body disagree.
+ */
+describe('W-119: parseQueryGraphRows at its edges', () => {
+  const quiet = <T>(run: () => T): T => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      return run();
+    } finally {
+      console.warn = warn;
+    }
+  };
+
+  it('a quoted value keeps its spaces and escaped quotes', () => {
+    const rows = parseQueryGraphRows('rows: 1  (cols: id doc)\n  a.b "says \\"hi\\" twice"\n', 'test');
+    assert.deepEqual(rows, [{ id: 'a.b', doc: 'says "hi" twice' }]);
+  });
+
+  it('a row with the wrong number of values is dropped, and the rows around it are kept', () => {
+    const rows = quiet(() => parseQueryGraphRows('rows: 3  (cols: id kind)\n  a Function\n  b Function extra\n  c Method\n', 'test'));
+    assert.deepEqual(rows, [
+      { id: 'a', kind: 'Function' },
+      { id: 'c', kind: 'Method' },
+    ]);
+  });
+
+  it('a header promising more rows than follow yields the rows that are there', () => {
+    const rows = quiet(() => parseQueryGraphRows('rows: 5  (cols: id)\n  a\n  b', 'test'));
+    assert.deepEqual(rows, [{ id: 'a' }, { id: 'b' }]);
+  });
+
+  it('the summary lines after the rows are never read as rows', () => {
+    const rows = parseQueryGraphRows('rows: 1  (cols: id kind)\n  a Function\ntotal: 1\nhint: add LIMIT\n', 'test');
+    assert.deepEqual(rows, [{ id: 'a', kind: 'Function' }]);
+  });
+
+  it('Windows line endings parse the same', () => {
+    assert.deepEqual(parseQueryGraphRows('rows: 1  (cols: id)\r\n  a\r\n', 'test'), [{ id: 'a' }]);
+  });
+
+  it('a response without the table header is an error naming the query', () => {
+    assert.throws(() => parseQueryGraphRows('Error: no such label', 'Code Map nodes'), /query_graph \(Code Map nodes\).*rows: N/);
+  });
+
+  it('zero rows is an empty list, not an error', () => {
+    assert.deepEqual(parseQueryGraphRows('rows: 0  (cols: id kind)\ntotal: 0\n', 'test'), []);
+  });
+});
