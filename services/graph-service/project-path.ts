@@ -68,16 +68,22 @@ export function toProjectRelativePosixPath(
   context: string,
   warn: (message: string) => void = console.warn,
 ): string {
-  let relative: string;
-  if (path.isAbsolute(rawPath)) {
-    relative = path.relative(projectRoot, rawPath);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) {
-      warn(
-        `[graph-service] ${context} "${rawPath}" resolved outside the project root "${projectRoot}" (got "${relative}"); it will be passed through best-effort rather than corrected, so it will not match any Node's file for coverage-gap purposes and may fail to resolve for source-reading purposes.`,
-      );
-    }
-  } else {
-    relative = rawPath;
+  // W-094: an empty path names no file; say so rather than let it read as
+  // the project root.
+  if (rawPath.trim() === '') {
+    warn(`[graph-service] ${context} is empty; it names no file and will not match any Node.`);
+    return '';
   }
-  return relative.split(/[\\/]+/).join('/');
+  const relative = path.isAbsolute(rawPath) ? path.relative(projectRoot, rawPath) : rawPath;
+  // POSIX separators, then `.`/`..`/doubled slashes resolved, so every
+  // spelling of one file is the same string. W-093: a relative path that
+  // climbs out of the project is caught the same way an absolute one is.
+  const joined = relative.split(/[\\/]+/).join('/');
+  const posix = joined === '' ? '' : path.posix.normalize(joined);
+  if (posix === '..' || posix.startsWith('../') || path.isAbsolute(relative)) {
+    warn(
+      `[graph-service] ${context} "${rawPath}" resolved outside the project root "${projectRoot}" (got "${posix}"); it will be passed through best-effort rather than corrected, so it will not match any Node's file for coverage-gap purposes and may fail to resolve for source-reading purposes.`,
+    );
+  }
+  return posix;
 }
