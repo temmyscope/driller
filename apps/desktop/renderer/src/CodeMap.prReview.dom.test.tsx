@@ -226,6 +226,16 @@ describe('PR Review: the depth stepper slices one blast radius (replaces the sha
   });
 });
 
+describe('W-111: the base ref controls are a group, not a toolbar', () => {
+  it('a text field among buttons is a plain group, so arrow keys stay with the field', BUDGET, async () => {
+    const fake = prReviewFake();
+    await openTable(fake);
+    const group = screen.getByRole('group', { name: 'PR Review base ref' });
+    assert.ok(within(group).getByRole('textbox', { name: 'Base ref' }));
+    assert.equal(screen.queryByRole('toolbar', { name: 'PR Review base ref' }), null);
+  });
+});
+
 describe('W-108: the depth stepper keeps keyboard focus at its limits', () => {
   it('pressing + to the deepest hop moves focus to −, and − to the shallowest moves it to +', BUDGET, async () => {
     const fake = prReviewFake();

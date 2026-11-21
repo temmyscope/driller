@@ -9874,7 +9874,7 @@ export function CodeMap({
         <div className="code-map__pr-review">
           <form
             className="code-map__pr-review-toolbar"
-            role="toolbar"
+            role="group"
             aria-label="PR Review base ref"
             onSubmit={handleDiffScopeSubmit}
           >

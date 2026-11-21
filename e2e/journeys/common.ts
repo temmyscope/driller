@@ -103,7 +103,7 @@ export async function switchMode(page: Page, mode: 'Code Map' | 'PR Review' | 'H
 
 /** PR Review: enter `baseRef` ('' = auto-resolve) and press Compute diff scope. */
 export async function computeDiffScope(page: Page, baseRef: string): Promise<void> {
-  const toolbar = page.getByRole('toolbar', { name: 'PR Review base ref' });
+  const toolbar = page.getByRole('group', { name: 'PR Review base ref' });
   await toolbar.getByRole('textbox', { name: 'Base ref' }).fill(baseRef);
   await toolbar.getByRole('button', { name: 'Compute diff scope', exact: true }).click();
 }
