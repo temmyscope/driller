@@ -115,6 +115,14 @@ function normalizePathForComparisonLocal(projectPath: string): string {
  * accessible name with the map-refresh Retry (P0-3 follow-up). MUST STAY
  * HOOKLESS: `ActionableNotice.test.ts` calls it directly.
  */
+/** W-064: AD-15's indexing target for a large project. */
+export const INDEXING_TARGET_MS = 3 * 60_000;
+
+/** W-064: what the "Indexing…" badge adds once a run passes the target, or `null` within it. */
+export function indexingTakingLongNote(elapsedMs: number): string | null {
+  return elapsedMs > INDEXING_TARGET_MS ? 'taking longer than usual — still working' : null;
+}
+
 export function DegradedSessionNotice({ showRetry, onRetry }: { showRetry: boolean; onRetry: () => void }) {
   return (
     <ActionableNotice
@@ -1542,9 +1550,13 @@ function GraphServiceStatusBadge({
   switch (status.state) {
     case 'starting':
       return <span className="badge badge--pending">{text}</span>;
-    case 'indexing':
+    case 'indexing': {
+      const elapsedMs = now - new Date(status.at).getTime();
+      // W-064: past the target the badge says so (outside the ticking span,
+      // so it is announced once) and turns to the warning style.
+      const longNote = indexingTakingLongNote(elapsedMs);
       return (
-        <span className="badge badge--pending">
+        <span className={`badge ${longNote === null ? 'badge--pending' : 'badge--warning'}`}>
           {text}{' '}
           {/*
            * `aria-live="off"` on just this ticking span, nested inside the
@@ -1556,9 +1568,11 @@ function GraphServiceStatusBadge({
            * `polite` region and is still announced once, since it isn't
            * inside this `off` span.
            */}
-          <span aria-live="off">({formatElapsedMs(now - new Date(status.at).getTime())})</span>
+          <span aria-live="off">({formatElapsedMs(elapsedMs)})</span>
+          {longNote !== null && ` — ${longNote}`}
         </span>
       );
+    }
     case 'alive':
       return <span className="badge badge--ok">{text}</span>;
     case 'indexed': {
