@@ -154,7 +154,9 @@ const PROGRESS_FLUSH_BATCH_SIZE = 5;
 // degenerate result out of one attempted is a 100% rate but tells you
 // nothing about the hardware); `DEGENERATE_RATE_THRESHOLD` is the Code Map's
 // own example figure — a substantial fraction, not an occasional miss.
-const MIN_COMPLETED_FOR_ADVISORY = 5;
+// W-041: 10, not 5 — at 5, two slow summaries (2 of 5 ≥ 30%) were enough to
+// tell the user their machine was struggling.
+const MIN_COMPLETED_FOR_ADVISORY = 10;
 const DEGENERATE_RATE_THRESHOLD = 0.3;
 
 // A generous cap well within this model's real context window (review
@@ -920,6 +922,10 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
               error instanceof Error ? error.message : String(error)
             }`,
           );
+          // W-040: a model call that throws (a native crash, out of memory)
+          // is as bad a result as an empty one — counted, so a machine that
+          // keeps crashing is told so, not left out of the rate.
+          recordOutcome(true);
           return;
         }
         if (isSuperseded()) {

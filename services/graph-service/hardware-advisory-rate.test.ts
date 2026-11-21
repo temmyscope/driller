@@ -1,8 +1,9 @@
 /**
  * W-121: when a run of local summaries suggests the machine cannot run the
  * model well, driller shows a hardware advisory once. The rule is a rate,
- * never one fluke: at least 5 Nodes attempted, at least 30% of them empty or
- * timed out. An unreadable file says nothing about the hardware and does not
+ * never one fluke: at least 10 Nodes attempted (W-041: 5 was too small a
+ * sample — 2 slow summaries could trip it), at least 30% of them empty, timed
+ * out, or failing outright (W-040: a model call that throws counts too). An unreadable file says nothing about the hardware and does not
  * count; a superseded run says nothing either.
  *
  * Driven through `generateSummaries` with a scripted summarize step.
@@ -15,7 +16,7 @@ import { after, describe, it } from 'node:test';
 
 import type { CodeMapNode } from '@driller/ipc-contracts';
 
-type Outcome = { kind: 'success'; text: string } | { kind: 'degenerate'; reason: 'empty' | 'timeout' } | { kind: 'unreadable' };
+type Outcome = { kind: 'success'; text: string } | { kind: 'degenerate'; reason: 'empty' | 'timeout' } | { kind: 'unreadable' } | 'throws';
 
 const project = mkdtempSync(path.join(os.tmpdir(), 'driller-advisory-'));
 after(() => rmSync(project, { recursive: true, force: true }));
@@ -29,6 +30,8 @@ const SLOW: Outcome = { kind: 'degenerate', reason: 'timeout' };
 const EMPTY: Outcome = { kind: 'degenerate', reason: 'empty' };
 const GONE: Outcome = { kind: 'unreadable' };
 const OK: Outcome = { kind: 'success', text: 'Saves an order.' };
+/** W-040: the model call itself throws (a native crash, an out-of-memory). */
+const CRASH = 'throws' as const;
 
 /** Runs one generation over Nodes whose summaries come back as `outcomes`, in order; how many advisories fired. */
 async function advisoriesFor(outcomes: readonly Outcome[], superseded = false): Promise<number> {
@@ -43,7 +46,11 @@ async function advisoriesFor(outcomes: readonly Outcome[], superseded = false): 
     coverageGapFiles: new Set<string>(),
     modelName: 'test-model',
     onProgress: () => {},
-    summarize: async (n: CodeMapNode) => byId.get(n.id)! as never,
+    summarize: async (n: CodeMapNode) => {
+      const outcome = byId.get(n.id)!;
+      if (outcome === 'throws') throw new Error('llama context crashed');
+      return outcome as never;
+    },
     onHardwareAdvisory: () => {
       fired += 1;
     },
@@ -53,27 +60,35 @@ async function advisoriesFor(outcomes: readonly Outcome[], superseded = false): 
 }
 
 describe('W-121: the hardware advisory fires on a rate, once', () => {
-  it('two timeouts and an empty reply among the first five is a struggling machine', async () => {
-    assert.equal(await advisoriesFor([OK, SLOW, OK, EMPTY, SLOW]), 1);
+  it('three bad results among the first ten is a struggling machine', async () => {
+    assert.equal(await advisoriesFor([OK, SLOW, OK, EMPTY, OK, OK, SLOW, OK, OK, OK]), 1);
   });
 
-  it('one slow summary among ten good ones is a fluke, not the machine', async () => {
-    assert.equal(await advisoriesFor([OK, OK, SLOW, OK, OK, OK, OK, OK, OK, OK]), 0);
+  it('W-041: two bad results among the first five is no longer enough to judge a machine by', async () => {
+    assert.equal(await advisoriesFor([OK, SLOW, OK, EMPTY, OK]), 0);
   });
 
-  it('four failures out of four is too few to judge', async () => {
-    assert.equal(await advisoriesFor([SLOW, SLOW, EMPTY, EMPTY]), 0);
+  it('W-040: a model call that throws counts as a bad result', async () => {
+    assert.equal(await advisoriesFor([OK, CRASH, OK, CRASH, OK, OK, CRASH, OK, OK, OK]), 1);
+  });
+
+  it('two slow summaries among ten is a fluke, not the machine', async () => {
+    assert.equal(await advisoriesFor([OK, OK, SLOW, OK, OK, OK, OK, SLOW, OK, OK]), 0);
+  });
+
+  it('nine failures out of nine is still too few to judge', async () => {
+    assert.equal(await advisoriesFor(Array.from({ length: 9 }, () => SLOW)), 0);
   });
 
   it('it fires once per run, however many more fail after it', async () => {
     assert.equal(await advisoriesFor(Array.from({ length: 12 }, () => SLOW)), 1);
   });
 
-  it('unreadable files are not attempts: five of them and two timeouts is still too few to judge', async () => {
-    assert.equal(await advisoriesFor([GONE, GONE, GONE, GONE, GONE, SLOW, SLOW]), 0);
+  it('unreadable files are not attempts: eight of them and four timeouts is still too few to judge', async () => {
+    assert.equal(await advisoriesFor([GONE, GONE, GONE, GONE, GONE, GONE, GONE, GONE, SLOW, SLOW, SLOW, SLOW]), 0);
   });
 
   it('a run superseded before it ends never fires it', async () => {
-    assert.equal(await advisoriesFor(Array.from({ length: 6 }, () => SLOW), true), 0);
+    assert.equal(await advisoriesFor(Array.from({ length: 12 }, () => SLOW), true), 0);
   });
 });
