@@ -301,17 +301,22 @@ export function FoundTraceSteps({
       )}
       {renderNodes(nestCallTreeRows(callTreeOrder({ path, parents, depths })), false)}
       {routeClamped && <RouteExtendsBeyondLine />}
-      {/* Story 1.9 (Phase 4): logs the dismissal (AD-21) and resets
-          the panel to `idle` — also driller's first clear-search
-          affordance, resolving Phase 2's deferred gap. */}
-      <button
-        type="button"
-        className="code-map__path-trace-dismiss"
-        onClick={onDismiss}
-      >
-        Dismiss
-      </button>
+      <DismissButton onDismiss={onDismiss} />
     </div>
+  );
+}
+
+/**
+ * W-107: the one Dismiss every Path Trace panel ends with. Each caller's
+ * `onDismiss` clears the panel (and, for a search result, logs the dismissal
+ * — Story 1.9 Phase 4, AD-21). `describedBy` names text that says why the
+ * panel is there, for a Dismiss that takes focus when it appears.
+ */
+export function DismissButton({ onDismiss, id, describedBy }: { onDismiss: () => void; id?: string; describedBy?: string }) {
+  return (
+    <button type="button" id={id} className="code-map__path-trace-dismiss" onClick={onDismiss} aria-describedby={describedBy}>
+      Dismiss
+    </button>
   );
 }
 
@@ -378,9 +383,7 @@ export function NoRouteNotice({
             Trace {traceReverse}
           </button>
         )}
-        <button type="button" className="code-map__path-trace-dismiss" onClick={onDismiss}>
-          Dismiss
-        </button>
+        <DismissButton onDismiss={onDismiss} />
       </div>
     </div>
   );

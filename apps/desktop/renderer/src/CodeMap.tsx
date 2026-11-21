@@ -176,7 +176,7 @@ import {
   HealthAuditClusterGrid,
   type HealthClusterGrouping,
 } from './healthAudit';
-import { FoundTraceSteps, NoRouteNotice, pathTraceNotFoundText, pathTraceTargetNotFoundText, RouteExtendsBeyondLine } from './pathTraceSteps';
+import { DismissButton, FoundTraceSteps, NoRouteNotice, pathTraceNotFoundText, pathTraceTargetNotFoundText, RouteExtendsBeyondLine } from './pathTraceSteps';
 import {
   applyLlmJudgment,
   NodeRiskSignalSections,
@@ -1918,9 +1918,7 @@ export function NeighborTraceSteps({
           </p>
         )
       )}
-      <button type="button" className="code-map__path-trace-dismiss" onClick={onDismiss}>
-        Dismiss
-      </button>
+      <DismissButton onDismiss={onDismiss} />
     </div>
   );
 }
@@ -4882,15 +4880,7 @@ export function CrossSectionMissNotice({
       </ActionableNotice>
       {/* Review round 1: focused when the notice appears, and described by
           its text, so the reason is heard there too. */}
-      <button
-        type="button"
-        id={CROSS_SECTION_MISS_DISMISS_ID}
-        className="code-map__path-trace-dismiss"
-        onClick={onDismiss}
-        aria-describedby={CROSS_SECTION_MISS_TEXT_ID}
-      >
-        Dismiss
-      </button>
+      <DismissButton id={CROSS_SECTION_MISS_DISMISS_ID} onDismiss={onDismiss} describedBy={CROSS_SECTION_MISS_TEXT_ID} />
     </div>
   );
 }
@@ -10493,16 +10483,7 @@ export function CodeMap({
                     ? pathTraceTargetNotFoundText(pathTrace.query ?? '', section)
                     : pathTraceNotFoundText(section)}
                 </ActionableNotice>
-                {/* Story 1.9 (Phase 4): logs the dismissal (AD-21) and resets
-                    the panel to `idle` — also driller's first clear-search
-                    affordance, resolving Phase 2's deferred gap. */}
-                <button
-                  type="button"
-                  className="code-map__path-trace-dismiss"
-                  onClick={() => handleDismissPathTrace('no-path-found')}
-                >
-                  Dismiss
-                </button>
+                <DismissButton onDismiss={() => handleDismissPathTrace('no-path-found')} />
               </div>
             )}
             {pathTrace.status === 'no-route' && (
@@ -10611,16 +10592,7 @@ export function CodeMap({
                     refine your query for a shorter list.
                   </p>
                 )}
-                {/* Story 1.9 (Phase 4): logs the dismissal (AD-21) and resets
-                    the panel to `idle` — also driller's first clear-search
-                    affordance, resolving Phase 2's deferred gap. */}
-                <button
-                  type="button"
-                  className="code-map__path-trace-dismiss"
-                  onClick={() => handleDismissPathTrace('ambiguous')}
-                >
-                  Dismiss
-                </button>
+                <DismissButton onDismiss={() => handleDismissPathTrace('ambiguous')} />
               </div>
             )}
 
