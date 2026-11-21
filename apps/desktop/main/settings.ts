@@ -10,13 +10,11 @@
 import Store from 'electron-store';
 import type { RecentProject } from '@driller/ipc-contracts';
 
-import { normalizePathForComparison } from './project-path';
+import { withProjectOpened } from './recent-projects';
 
 interface SettingsSchema {
   recentProjects: RecentProject[];
 }
-
-const MAX_RECENT_PROJECTS = 10;
 
 /** The subset of electron-store's API this module actually uses. */
 interface SettingsStore {
@@ -72,12 +70,7 @@ export function recordProjectOpened(projectPath: string): RecentProject {
     lastOpenedAt: new Date().toISOString(),
   };
 
-  const normalizedNewPath = normalizePathForComparison(project.path);
-  const withoutDuplicate = listRecentProjects().filter(
-    (existing) => normalizePathForComparison(existing.path) !== normalizedNewPath,
-  );
-  const next = [project, ...withoutDuplicate].slice(0, MAX_RECENT_PROJECTS);
-  store.set('recentProjects', next);
+  store.set('recentProjects', withProjectOpened(listRecentProjects(), project));
 
   return project;
 }
