@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**70 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
+**69 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
 
 ## How this is prioritized
 
@@ -149,7 +149,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-091** | `handleReadSourceRange` reads files as UTF-8 with no encoding detection — a binary or non-UTF-8-encoded source file renders as garbled/replacement-character text with no error surfaced. *(was 1-3p1d)* | P3 · 0·1·1 | S | `apps/desktop/main/index.ts:1629` |
 | **W-092** | The relaxed CSP (`style-src 'self' 'unsafe-inline'`, added to unblock Vite's dev-server HMR style injection) ships unconditionally in `index.html`, including in production builds that don't actually need it (Vite extracts CSS to a… *(was 1-3p2d)* | P3 · 0·1·2 | S | `apps/desktop/renderer/index.html:20` |
 | **W-095** | `traceCallPath`'s Graph Service handler has no cap or pagination on the returned `path` array size for a large or densely connected reachable subgraph before it's serialized across the `utilityProcess` boundary and… *(was 1-9p1d)* | P3 · 0·1·1 | S | `packages/graph-contracts/src/index.ts:71` |
 | **W-097** | The `blastRadius:expand` IPC handler validates that `nodeIds` is a string array but imposes no upper bound on its length, so an arbitrarily large array is forwarded straight into the Graph Service's BFS seed set with no sanity cap. *(was 3-2p1b)* | P3 · 0·1·1 | S | `apps/desktop/main/index.ts:2297` |
@@ -222,7 +221,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **P0** | 0 | — |
 | **P1** | 0 | — |
 | **P2** | 1 | `W-152` |
-| **P3** | 64 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-091`, `W-092`, `W-095`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
+| **P3** | 63 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-040`, `W-041`, `W-042`, `W-043`, `W-044`, `W-045`, `W-046`, `W-051`, `W-052`, `W-053`, `W-054`, `W-055`, `W-056`, `W-057`, `W-064`, `W-065`, `W-066`, `W-069`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-092`, `W-095`, `W-097`, `W-098`, `W-099`, `W-100`, `W-101`, `W-102`, `W-103`, `W-104`, `W-105`, `W-106`, `W-107`, `W-108`, `W-109`, `W-110`, `W-111`, `W-112`, `W-116`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
 | **P4** | 5 | `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 0 | — |
 

@@ -100,3 +100,34 @@ describe('W-119: reading a Node’s lines', () => {
     assert.deepEqual(await readSourceRange(root, '../secrets.txt', 1, 1), OUTSIDE);
   });
 });
+
+/**
+ * W-091: driller shows source as UTF-8 text. A binary file, or text in
+ * another encoding, used to come back as replacement characters with no
+ * error; now it says what it is.
+ */
+describe('W-091: a file that is not UTF-8 text', () => {
+  it('a binary file is refused as binary, not shown as noise', async () => {
+    const { root } = project();
+    writeFileSync(path.join(root, 'src', 'logo.ts'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]));
+    assert.deepEqual(await readSourceRange(root, 'src/logo.ts', 1, 1), {
+      status: 'error',
+      message: 'src/logo.ts looks like a binary file, so it has no source to show.',
+    });
+  });
+
+  it('text in another encoding (Latin-1) is refused as not UTF-8, rather than garbled', async () => {
+    const { root } = project();
+    writeFileSync(path.join(root, 'src', 'legacy.ts'), Buffer.from('const café = 1;\n', 'latin1'));
+    assert.deepEqual(await readSourceRange(root, 'src/legacy.ts', 1, 1), {
+      status: 'error',
+      message: 'src/legacy.ts is not UTF-8 text; driller shows UTF-8 source only.',
+    });
+  });
+
+  it('UTF-8 with accents, emoji and a byte-order mark reads as written', async () => {
+    const { root } = project();
+    writeFileSync(path.join(root, 'src', 'intl.ts'), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('const café = "☕";\n', 'utf8')]));
+    assert.deepEqual(await readSourceRange(root, 'src/intl.ts', 1, 1), { status: 'ok', content: 'const café = "☕";' });
+  });
+});

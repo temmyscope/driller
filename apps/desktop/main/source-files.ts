@@ -110,7 +110,19 @@ export async function readSourceRange(
   }
 
   try {
-    const raw = await readFile(resolved.absolutePath, 'utf8');
+    const bytes = await readFile(resolved.absolutePath);
+    // W-091: source is shown as UTF-8 text. A NUL byte early on marks a
+    // binary file; bytes that are not valid UTF-8 mark another encoding.
+    // Either would otherwise come back as replacement characters, unsaid.
+    if (bytes.subarray(0, 8192).includes(0)) {
+      return { status: 'error', message: `${file} looks like a binary file, so it has no source to show.` };
+    }
+    let raw: string;
+    try {
+      raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return { status: 'error', message: `${file} is not UTF-8 text; driller shows UTF-8 source only.` };
+    }
     const lines = raw.split(/\r\n|\r|\n/);
     // A final line ending ends the last line; it does not start another.
     if (lines.length > 1 && lines.at(-1) === '') {
