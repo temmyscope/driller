@@ -11,7 +11,9 @@ import type { ModelStatusMessage } from '@driller/ipc-contracts';
 import { localModelReadiness } from './Settings';
 
 const at = '2026-11-21T10:00:00.000Z';
-const status = (s: Omit<ModelStatusMessage, 'type' | 'at'>) => ({ type: 'graphService:modelStatus', at, ...s }) as ModelStatusMessage;
+/** A model status as the Graph Service posts it; `fields` are one state's own (`Omit` over the union would keep only the shared ones). */
+const status = (fields: { state: ModelStatusMessage['state'] } & Record<string, unknown>) =>
+  ({ type: 'graphService:modelStatus', at, ...fields }) as unknown as ModelStatusMessage;
 
 describe('W-055: what the Local model choice says about the model', () => {
   it('ready: says so', () => {
