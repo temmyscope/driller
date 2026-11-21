@@ -852,6 +852,13 @@ code,
   align-items: baseline;
 }
 
+/* W-066: a stacked notice's action sits on its own row, under the sentence. */
+.actionable-notice--stacked .actionable-notice__action {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 6px;
+}
+
 .actionable-notice__action button {
   padding: 0.15rem 0.6rem;
   border-radius: 0;

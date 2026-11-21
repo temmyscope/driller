@@ -53,6 +53,8 @@ export interface ActionableNoticeProps {
   role?: 'status' | 'alert';
   /** An extra class on the root, for a call site's placement/density (e.g. Settings' PR-bot disclosure). The shape itself never changes. */
   className?: string;
+  /** W-066: \`stacked\` puts the action on its own row below the sentence; the default keeps it beside. */
+  layout?: 'inline' | 'stacked';
 }
 
 /** Whether `action` is a real action; empty values (and a stray number) render no slot. */
@@ -63,11 +65,11 @@ function hasActionContent(action: ActionableNoticeAction | undefined): boolean {
   return typeof action !== 'number' && typeof action !== 'bigint';
 }
 
-export function ActionableNotice({ tone, children, action, role, className }: ActionableNoticeProps) {
+export function ActionableNotice({ tone, children, action, role, className, layout = 'inline' }: ActionableNoticeProps) {
   const prefix = ACTIONABLE_NOTICE_SPOKEN_PREFIX[tone];
   return (
     <div
-      className={`actionable-notice actionable-notice--${tone}${className ? ` ${className}` : ''}`}
+      className={`actionable-notice actionable-notice--${tone}${layout === 'stacked' ? ' actionable-notice--stacked' : ''}${className ? ` ${className}` : ''}`}
       role={role}
     >
       <span className="actionable-notice__glyph" aria-hidden="true">

@@ -210,3 +210,19 @@ describe('renderer source', () => {
     assert.deepEqual(offenders, []);
   });
 });
+
+describe('W-066: a stacked notice', () => {
+  it('layout="stacked" puts the action on its own row below the sentence; the default keeps it beside', () => {
+    const stacked = renderTree(ActionableNotice({ tone: 'warning', layout: 'stacked', action: createElement('button', null, 'Enable'), children: 'Sends code to a bot.' }))[0]!;
+    assert.match(String(stacked.props.className), /\bactionable-notice--stacked\b/);
+    const inline = renderTree(ActionableNotice({ tone: 'warning', action: createElement('button', null, 'Enable'), children: 'Sends code to a bot.' }))[0]!;
+    assert.doesNotMatch(String(inline.props.className), /stacked/);
+  });
+
+  it('the stylesheet places a stacked notice’s action under the sentence', () => {
+    const css = readFileSync(fileURLToPath(new URL('./styles.css', import.meta.url)), 'utf8');
+    const rule = /\.actionable-notice--stacked \.actionable-notice__action \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    assert.match(rule, /grid-column:\s*2/);
+    assert.match(rule, /grid-row:\s*2/);
+  });
+});

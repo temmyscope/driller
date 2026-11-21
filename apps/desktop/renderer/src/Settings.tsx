@@ -1769,6 +1769,7 @@ export function Settings({
                         <ActionableNotice
                           tone="warning"
                           role="alert"
+                          layout="stacked"
                           className="settings-panel__disclosure-notice"
                           action={
                             <button
