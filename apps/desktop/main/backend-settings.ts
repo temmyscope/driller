@@ -28,7 +28,7 @@ import Store from 'electron-store';
 import { safeStorage } from 'electron';
 import type { BackendConfig, CloudBackend, SetCloudApiKeyResult } from '@driller/ipc-contracts';
 
-import { backendConfigFrom, removeCloudKey, type CloudKeyStore } from './cloud-key-store';
+import { backendConfigFrom, isInsecureLinuxKeystore, removeCloudKey, storeCloudKey, type CloudKeyStore } from './cloud-key-store';
 
 interface BackendSettingsSchema {
   activeBackend: CloudBackend;
@@ -107,37 +107,13 @@ function createStore(): BackendSettingsStore {
 const store = createStore();
 
 /**
- * `safeStorage.getSelectedStorageBackend()` values known to mean a real,
- * secure OS-backed keystore is actually in use on Linux. Deliberately an
- * ALLOWLIST, not a denylist against `'basic_text'` (review finding, High):
- * a denylist silently treats anything NOT recognized as insecure — an
- * absent API on some Electron build, an `'unknown'` value, or any future
- * backend value Electron adds — as "secure," skipping the warning exactly
- * when driller has the least idea whether the key is actually protected.
- * An allowlist instead requires a specific, known-good match; every other
- * value (including absent/unrecognized ones) falls through to `true`
- * (insecure) below, matching this module's own "never a silent insecure
- * store" invariant.
- */
-const LINUX_SECURE_STORAGE_BACKENDS: ReadonlySet<string> = new Set([
-  'gnome_libsecret',
-  'kwallet',
-  'kwallet5',
-  'kwallet6',
-]);
-
-/**
- * True on Linux unless `safeStorage` reports one of the known-secure
- * backends above — `safeStorage` otherwise falls back to storing ciphertext
- * without real OS-backed protection, so driller warns explicitly before
- * storing anything (AD-4).
+ * True on Linux unless `safeStorage` reports a known-secure backend
+ * (`isInsecureLinuxKeystore`, W-122) — `safeStorage` otherwise falls back to
+ * storing ciphertext without real OS-backed protection, so driller warns
+ * explicitly before storing anything (AD-4).
  */
 function isLinuxInsecureBackend(): boolean {
-  if (process.platform !== 'linux') {
-    return false;
-  }
-  const backend = safeStorage.getSelectedStorageBackend?.();
-  return typeof backend !== 'string' || !LINUX_SECURE_STORAGE_BACKENDS.has(backend);
+  return isInsecureLinuxKeystore(process.platform, safeStorage.getSelectedStorageBackend?.());
 }
 
 /**
@@ -224,37 +200,12 @@ export function setCloudApiKey(
   key: string,
   acknowledgeInsecureStorage?: boolean,
 ): SetCloudApiKeyResult {
-  if (typeof key !== 'string' || key.trim().length === 0) {
-    // Primary rejection of an empty key is client-side (Settings.tsx, no
-    // IPC call made at all) — this is a defensive backstop, matching the
-    // validation main/index.ts already applies to other renderer-supplied
-    // IPC arguments.
-    return { status: 'error', message: 'API key cannot be empty.' };
-  }
-
-  try {
-    if (!safeStorage.isEncryptionAvailable()) {
-      return { status: 'error', message: 'Secure key storage is not available on this machine.' };
-    }
-
-    if (isLinuxInsecureBackend() && !acknowledgeInsecureStorage) {
-      return {
-        status: 'warning',
-        message:
-          'This machine has no secure OS keystore available, so the key would be stored with weaker protection than usual. Store it anyway?',
-      };
-    }
-
-    const ciphertext = safeStorage.encryptString(key).toString('base64');
-    store.setCloudKeyCiphertextBase64(ciphertext);
-    return { status: 'ok' };
-  } catch (error) {
-    console.error(
-      'Failed to store cloud API key.',
-      error instanceof Error ? error.message : 'Unknown error',
-    );
-    return { status: 'error', message: 'Failed to store the API key securely.' };
-  }
+  return storeCloudKey(
+    key,
+    { insecureKeystore: isLinuxInsecureBackend(), acknowledged: acknowledgeInsecureStorage === true },
+    { encryptionAvailable: () => safeStorage.isEncryptionAvailable(), encrypt: (plaintext) => safeStorage.encryptString(plaintext) },
+    (ciphertext) => store.setCloudKeyCiphertextBase64(ciphertext),
+  );
 }
 
 /**
