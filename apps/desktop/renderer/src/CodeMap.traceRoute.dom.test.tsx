@@ -225,3 +225,26 @@ describe('W-095: a trace that reached more Nodes than it returned', () => {
     assert.doesNotMatch(tree.textContent ?? '', /nearest of/);
   });
 });
+
+/** What a screen reader reads of `element`: its text without aria-hidden parts. */
+function spokenText(element: HTMLElement): string {
+  const copy = element.cloneNode(true) as HTMLElement;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent ?? '';
+}
+
+describe('W-106: the ambiguous-match notice says something its region name does not', () => {
+  it('a start that matches several: the status names how many, and what was typed', BUDGET, async () => {
+    mount();
+    await trace('helper');
+    const region = await waitFor(() => screen.getByRole('region', { name: 'Multiple matches — pick one' }), FIND);
+    assert.equal(spokenText(within(region).getByRole('status')), '2 Nodes match “helper” — pick one to trace:');
+  });
+
+  it('a target that matches several: the same, for the target', BUDGET, async () => {
+    mount();
+    await trace('handleRequest -> helper');
+    const region = await waitFor(() => screen.getByRole('region', { name: 'Multiple matches for the target — pick one' }), FIND);
+    assert.equal(spokenText(within(region).getByRole('status')), '2 Nodes match the target “helper” — pick one to trace to:');
+  });
+});

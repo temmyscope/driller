@@ -399,7 +399,8 @@ export type PathTraceState =
   | ({ status: 'neighbors'; originId: string; direction: NeighborDirection } & NeighborTrace)
   // W-147: on a two-Node trace, `role` says which end was ambiguous or
   // matched nothing, and a target that matched nothing keeps its `query`.
-  | { status: 'ambiguous'; candidates: PathTraceCandidate[]; role?: PathTraceRole }
+  // W-106: `query` is the text the ambiguous end was typed as, for the notice.
+  | { status: 'ambiguous'; candidates: PathTraceCandidate[]; role?: PathTraceRole; query?: string }
   | { status: 'no-path-found'; role?: PathTraceRole; query?: string }
   // W-147: both ends resolved, but no call route from one to the other.
   | Extract<PathTraceResult, { status: 'no-route' }>
@@ -4904,6 +4905,18 @@ export function CrossSectionMissNotice({
  */
 export const PATH_TRACE_PLACEHOLDER = 'function name, or from -> to';
 
+/**
+ * W-106: the ambiguous-match notice's line — how many Nodes match what was
+ * typed, so it adds to the region's name ("Multiple matches — pick one")
+ * instead of repeating it.
+ */
+export function ambiguousNoticeText(count: number, role: PathTraceRole | undefined, query: string | undefined): string {
+  const typed = query === undefined || query === '' ? '' : ` “${query}”`;
+  return role === 'to'
+    ? `${count} Nodes match the target${typed} — pick one to trace to:`
+    : `${count} Nodes match${typed} — pick one to trace:`;
+}
+
 /** W-104: what the source view says once "Open in external editor" has opened the file. */
 export function openedInEditorText(editor: EditorPreference, startLine: number): string {
   switch (editor) {
@@ -9234,7 +9247,13 @@ export function CodeMap({
               // W-147: a target that matched nothing is checked against the types by its own text.
               const targetMissed = result.status === 'no-path-found' && result.role === 'to' && target !== undefined;
               const state = resolvePathTraceQuery(targetMissed ? target : query, mapNodesForTrace, foldedTypesRef.current, result);
-              setPathTrace(state.status === 'no-path-found' && targetMissed ? { ...state, query: target } : state);
+              setPathTrace(
+                state.status === 'no-path-found' && targetMissed
+                  ? { ...state, query: target }
+                  : state.status === 'ambiguous'
+                    ? { ...state, query: state.role === 'to' ? (target ?? query) : query }
+                    : state,
+              );
               // W-016: a route found from Health Audit goes to the map, which
               // fits it once its canvas has mounted (the deferred reveal);
               // anything else stays where the user searched.
@@ -10546,7 +10565,7 @@ export function CodeMap({
                 aria-label={pathTrace.role === 'to' ? 'Multiple matches for the target — pick one' : 'Multiple matches — pick one'}
               >
                 <ActionableNotice tone="info" role="status">
-                  {pathTrace.role === 'to' ? 'Several Nodes match the target — pick one to trace to:' : 'Multiple matches found — pick one to trace:'}
+                  {ambiguousNoticeText(pathTrace.candidates.length, pathTrace.role, pathTrace.query)}
                 </ActionableNotice>
                 <ol className="code-map__path-trace-steps">
                   {/* Review fix: render-layer cap (`MAX_RENDERED_AMBIGUOUS_CANDIDATES`,
