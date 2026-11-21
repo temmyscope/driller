@@ -43,6 +43,7 @@ import {
   killProcessGroup,
   listProcesses,
   makeTempDir,
+  noCspViolationCheck,
   noHuggingFaceHostCheck,
   parseDevToolsUrl,
   parsePs,
@@ -712,7 +713,7 @@ describe('spawn environment', () => {
 
   it('P5-c: run.ts adds the check over the whole app output to every journey, and no longer calls a refusal expected (source)', () => {
     const run = readFileSync(fileURLToPath(new URL('./run.ts', import.meta.url)), 'utf8');
-    assert.match(run, /const appOutput = outputs\.map\(\(o\) => o\(\)\)\.join\('\\n'\);\s*const refused = refusedHosts\(appOutput\);\s*const checks: StepResult\[\] = \[[\s\S]*?noHuggingFaceHostCheck\(appOutput(, \{[^}]*\})?\),\s*\];/);
+    assert.match(run, /const appOutput = outputs\.map\(\(o\) => o\(\)\)\.join\('\\n'\);\s*const refused = refusedHosts\(appOutput\);\s*const checks: StepResult\[\] = \[[\s\S]*?noHuggingFaceHostCheck\(appOutput(, \{[^}]*\})?\),[\s\S]*?\];/);
     assert.doesNotMatch(run, /expected, e\.g\. the local-model download/);
   });
 });
@@ -776,5 +777,29 @@ describe('W-126: the plain-edge journey assertion tracks the stylesheet', () => 
 
   it('expects the token the stylesheet actually paints, so a repaint cannot leave the leg red', () => {
     assert.equal(journeyEdgeToken(), stylesheetEdgeToken());
+  });
+});
+
+/**
+ * W-092: production builds drop `'unsafe-inline'` from the style policy, and
+ * a style the policy blocks fails silently on screen. Every journey now
+ * fails if the page reported a Content Security Policy violation.
+ */
+describe('W-092: no Content Security Policy violation in a journey', () => {
+  it('a clean page console passes', () => {
+    assert.deepEqual(noCspViolationCheck(['[log] indexed', '[warning] slow frame']), {
+      name: 'No Content Security Policy violation in the page',
+      ok: true,
+      ms: 0,
+      error: undefined,
+    });
+  });
+
+  it('a blocked inline style fails the journey, quoting what Chromium said', () => {
+    const blocked =
+      "[error] Refused to apply inline style because it violates the following Content Security Policy directive: \"style-src 'self'\". Either the 'unsafe-inline' keyword, a hash ('sha256-…'), or a nonce is required.";
+    const result = noCspViolationCheck(['[log] fine', blocked, blocked]);
+    assert.equal(result.ok, false);
+    assert.match(result.error ?? '', /2 violation\(s\).*Refused to apply inline style/);
   });
 });

@@ -559,6 +559,21 @@ export function noHuggingFaceHostCheck(output: string, { packaged = false }: { p
   };
 }
 
+/**
+ * W-092: fails a journey whose page reported a Content Security Policy
+ * violation (Chromium logs one console error per blocked resource or style).
+ * A blocked style changes the screen silently, so it is checked on every run.
+ */
+export function noCspViolationCheck(consoleLines: readonly string[]): StepResult {
+  const violations = consoleLines.filter((line) => /Content Security Policy/i.test(line));
+  return {
+    name: 'No Content Security Policy violation in the page',
+    ok: violations.length === 0,
+    ms: 0,
+    error: violations.length === 0 ? undefined : `${violations.length} violation(s), first: ${violations[0]!.slice(0, 300)}`,
+  };
+}
+
 /** Appends an `--import` of `guardPath` to `NODE_OPTIONS`, once. */
 export function withNetworkGuard(nodeOptions: string | undefined, guardPath: string): string {
   const flag = `--import=${pathToFileURL(guardPath).href}`;

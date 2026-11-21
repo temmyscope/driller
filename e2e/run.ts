@@ -53,6 +53,7 @@ import {
   formatStepTable,
   groupMembers,
   installExitHandlers,
+  noCspViolationCheck,
   noHuggingFaceHostCheck,
   isElectronMainCommand,
   isPortFree,
@@ -249,6 +250,8 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
         },
         // P5-c: every journey seeds Cloud, so no local-model download.
         noHuggingFaceHostCheck(appOutput, { packaged: Boolean(process.env.E2E_APP) }),
+        // W-092: a style the page's policy blocked would change the screen silently.
+        noCspViolationCheck(consoleLines),
       ];
       log(`\n${formatStepTable([...results, ...checks])}`);
       if (refused.length > 0) log(`network guard refused: ${refused.join(', ')}`);

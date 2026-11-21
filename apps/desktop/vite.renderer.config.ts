@@ -2,6 +2,8 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+import { withoutInlineStyles } from './packaging/production-csp';
+
 // https://vitejs.dev/config
 export default defineConfig({
   // Renderer source (and its index.html entry) lives at apps/desktop/renderer,
@@ -11,7 +13,12 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, '.vite/renderer/main_window'),
   },
-  plugins: [react()],
+  plugins: [
+    react(),
+    // W-092: the built page's policy drops the inline styles only the dev
+    // server needs (packaging/production-csp.ts).
+    { name: 'driller-production-csp', apply: 'build', transformIndexHtml: (html: string) => withoutInlineStyles(html) },
+  ],
   resolve: {
     alias: {
       '@driller/ipc-contracts': path.resolve(
