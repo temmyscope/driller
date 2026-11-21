@@ -3451,7 +3451,7 @@ export function computeBlastRadiusExpansionResult(
     const nodes = activeCodeMapNodes;
     const edges = activeCodeMapEdges;
     const projectRoot = activeProjectPath;
-    if (!nodes || !edges || !projectRoot) {
+    if (!projectRoot) {
       return { status: 'error', message: 'No project has finished indexing yet.' };
     }
     if (!sameProjectPath(projectRoot, projectPath)) {
@@ -3459,6 +3459,11 @@ export function computeBlastRadiusExpansionResult(
       // for a project that isn't (or is no longer) this process's active one
       // must never silently compute against the wrong project's Nodes/Edges.
       return { status: 'error', message: 'The requested project is not the currently active project.' };
+    }
+    if (!nodes || !edges) {
+      // W-116: indexed, but no map fetched yet — a different state from
+      // nothing indexed, and one the user can act on.
+      return { status: 'error', message: 'The project is indexed, but its map has not been loaded yet. Open it on the map, then try again.' };
     }
     // Snapshot ownership: the cached Nodes/edges must be stamped by a current
     // raw cache (this project, this index generation). A fetch still in flight
