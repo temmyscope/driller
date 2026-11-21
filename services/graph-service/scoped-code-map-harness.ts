@@ -76,7 +76,8 @@ export async function indexRepository(repoPath, _timeoutMs, options) {
     nodes: FIXTURE.nodes.length,
     edges: FIXTURE.edges.length,
     project: 'stub-project',
-    coverage: { skippedCount: 0, parsePartialCount: GAPS.length, gapPaths: GAPS.map((path) => ({ path, reason: 'parse-partial' })) },
+    // W-125: \`__harnessNoCoverage\` stands for a failed index_status follow-up.
+    ...(globalThis.__harnessNoCoverage ? {} : { coverage: { skippedCount: 0, parsePartialCount: GAPS.length, gapPaths: GAPS.map((path) => ({ path, reason: 'parse-partial' })) } }),
     ...(globalThis.__harnessIndexAttached ? { attached: true } : {}),
   };
 }
