@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**39 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
+**35 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
 
 ## How this is prioritized
 
@@ -119,15 +119,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | --- | --- | --- | --- | --- |
 | **W-089** | When parallel `CALLS` edges exist between the same two Nodes (acknowledged as possible by `toFlowEdges`'s own comment: "(source, target, kind) can repeat if the graph has parallel edges"), the highlight logic keys only by… *(was 1-9p2b)* | P3 · 0·1·1 | M | `apps/desktop/renderer/src/CodeMap.tsx:2558-2567` |
 
-### Local model download and hardware gating
-
-| ID | Work | Tier · B·H·R | Effort | Where |
-| --- | --- | --- | --- | --- |
-| **W-099** | `selectModelTier` picks the model tier from total system RAM (`os.totalmem()`), not RAM actually available at download time — a machine with plenty of installed RAM but currently memory-starved by other running apps still gets the… *(was 1-5p1a)* | P3 · 0·1·1 | S | `services/graph-service/model-manager.ts:96` |
-| **W-100** | An in-flight model download has no abort/cleanup path on app shutdown — quitting mid-download of the ~1GB file is very likely killed uncleanly within the existing ~2s forced-kill grace window, unlike the deliberate care taken for the… *(was 1-5p1d)* | P3 · 0·1·1 | S | `services/graph-service/model-manager.ts` |
-| **W-101** | If the hardware-selected model tier's download or checksum verification fails, there's no automatic fallback attempt against the other tier before surfacing the error. *(was 1-5p1e)* | P3 · 0·1·1 | S | `services/graph-service/model-manager.ts:96` |
-| **W-102** | No disk-space pre-check before the ~1GB model download — a full disk surfaces whatever generic I/O error the downloader happens to throw, rather than a clear, specific "not enough disk space" message. *(was 1-5p1f)* | P3 · 0·1·1 | S | `services/graph-service/model-manager.ts` |
-
 ### Diagnostics and the coverage input
 
 | ID | Work | Tier · B·H·R | Effort | Where |
@@ -171,7 +162,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **P0** | 0 | — |
 | **P1** | 0 | — |
 | **P2** | 1 | `W-152` |
-| **P3** | 33 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-045`, `W-046`, `W-069`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-099`, `W-100`, `W-101`, `W-102`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
+| **P3** | 29 | `W-007`, `W-008`, `W-009`, `W-010`, `W-011`, `W-026`, `W-039`, `W-045`, `W-046`, `W-069`, `W-071`, `W-072`, `W-073`, `W-074`, `W-077`, `W-078`, `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
 | **P4** | 5 | `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 0 | — |
 

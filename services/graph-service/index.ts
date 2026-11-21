@@ -268,6 +268,8 @@ let activeIndexRequest: Promise<void> | null = null;
 // W-028: cancels the index in flight — aborted when another project's index
 // takes its place or its project is closed (see `handleIndexRequest`).
 let activeIndexAbort: AbortController | null = null;
+// W-100: aborted on shutdown, cancelling a local-model download in flight.
+const modelDownloadAbort = new AbortController();
 // W-044: the current generation run's verdict on its cloud key, shared by its
 // summarizer and judge — once either is refused, neither sends another
 // request. A new run (a new generation id, e.g. a new key) starts unjudged.
@@ -1304,6 +1306,8 @@ function kickOffModelDownload(): Promise<void> {
   }
   const attempt = ensureLocalModel({
     userDataPath,
+    // W-100: shutdown cancels a download in flight.
+    signal: modelDownloadAbort.signal,
     onProgress: (progress) => {
       postModelStatus({
         type: 'graphService:modelStatus',
@@ -1955,6 +1959,8 @@ function shutdown(stopCbm: boolean): void {
 async function finishShutdown(stopCbm: boolean): Promise<void> {
   // W-028: stop the index rather than wait it out.
   activeIndexAbort?.abort();
+  // W-100: and a model download in flight, cleanly rather than killed.
+  modelDownloadAbort.abort();
   if (activeIndexRequest) {
     // Best-effort only — see SHUTDOWN_GRACE_MS's doc comment.
     await Promise.race([

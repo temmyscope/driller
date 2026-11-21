@@ -73,3 +73,77 @@ describe('W-117: the downloaded model is checked against the published SHA-256',
     await ensureLocalModel({ userDataPath: userData, download });
   });
 });
+
+/** Metadata for each tier's file (by URL), and a download that writes `bytesFor(fileName)` or throws. */
+function setUpTiers(bytesFor: (fileName: string) => Buffer | Error, sizeFor: (fileName: string) => number = (name) => {
+  const bytes = bytesFor(name);
+  return bytes instanceof Error ? 1000 : bytes.length;
+}) {
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const fileName = String(url).split('/').at(-1)!;
+    const bytes = bytesFor(fileName);
+    const hex = sha256(bytes instanceof Error ? Buffer.from('unused') : bytes);
+    return new Response(`version https://git-lfs.github.com/spec/v1\noid sha256:${hex}\nsize ${sizeFor(fileName)}\n`, { status: 200 });
+  });
+  const attempts: string[] = [];
+  const download = async (fileName: string, dirPath: string, _onProgress?: unknown, signal?: AbortSignal): Promise<string> => {
+    attempts.push(fileName);
+    if (signal?.aborted) throw new Error('The download was cancelled.');
+    const bytes = bytesFor(fileName);
+    if (bytes instanceof Error) throw bytes;
+    mkdirSync(dirPath, { recursive: true });
+    const file = path.join(dirPath, fileName);
+    writeFileSync(file, bytes);
+    return file;
+  };
+  return { download, attempts };
+}
+
+const PRIMARY = 'Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf';
+const FALLBACK = 'Qwen2.5-Coder-0.5B-Instruct-Q4_K_M.gguf';
+const PLENTY = async () => 100 * 1024 ** 3;
+
+describe('W-101: when the chosen model cannot be had, the smaller one is tried', () => {
+  it('the primary model’s download fails: the fallback is downloaded instead, and said to be the fallback', async () => {
+    const { download, attempts } = setUpTiers((name) => (name === PRIMARY ? new Error('connection reset') : GOOD_BYTES));
+    const ready = await ensureLocalModel({ userDataPath: userData, download, freeBytes: PLENTY, tier: 'primary' });
+    assert.deepEqual(attempts, [PRIMARY, FALLBACK]);
+    assert.equal(ready.tier, 'fallback');
+    assert.equal(ready.model, FALLBACK);
+  });
+
+  it('both fail: the error names both', async () => {
+    const { download } = setUpTiers(() => new Error('connection reset'));
+    await assert.rejects(ensureLocalModel({ userDataPath: userData, download, freeBytes: PLENTY, tier: 'primary' }), /1\.5B.*connection reset[\s\S]*0\.5B.*connection reset/);
+  });
+});
+
+describe('W-102: not enough disk space is said plainly, before downloading', () => {
+  it('a drive without room for the model refuses with sizes, and downloads nothing', async () => {
+    const { download, attempts } = setUpTiers(() => GOOD_BYTES, () => 900 * 1024 ** 2);
+    await assert.rejects(
+      ensureLocalModel({ userDataPath: userData, download, freeBytes: async () => 200 * 1024 ** 2, tier: 'fallback' }),
+      /Not enough disk space for the local model: it needs 900 MB, and only 200 MB is free/,
+    );
+    assert.deepEqual(attempts, []);
+  });
+});
+
+describe('W-100: a download in flight can be cancelled', () => {
+  it('quitting mid-download rejects as cancelled, and does not fall back to the other model', async () => {
+    const { attempts } = setUpTiers(() => GOOD_BYTES);
+    const quitting = new AbortController();
+    // A download that runs until it is cancelled.
+    const download = async (fileName: string, _dir: string, _onProgress?: unknown, signal?: AbortSignal): Promise<string> => {
+      attempts.push(fileName);
+      return new Promise<string>((_, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('download aborted')), { once: true });
+      });
+    };
+    const pending = ensureLocalModel({ userDataPath: userData, download, freeBytes: PLENTY, tier: 'primary', signal: quitting.signal });
+    while (attempts.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+    quitting.abort();
+    await assert.rejects(pending, /cancelled/);
+    assert.deepEqual(attempts, [PRIMARY], 'no fallback after a cancel');
+  });
+});

@@ -30,7 +30,7 @@
 
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { unlink } from 'node:fs/promises';
+import { stat, statfs, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { createModelDownloader as CreateModelDownloader } from 'node-llama-cpp';
@@ -91,6 +91,8 @@ const FALLBACK_TIER: ModelTierConfig = {
 // system RAM leaves that comfortably; below it, the 0.5B fallback tier is
 // the safer first-run default rather than risking a swap-thrashing experience.
 const LOW_RAM_THRESHOLD_BYTES = 8 * 1024 * 1024 * 1024;
+
+const TIERS: Readonly<Record<'primary' | 'fallback', ModelTierConfig>> = { primary: PRIMARY_TIER, fallback: FALLBACK_TIER };
 
 function selectModelTier(): ModelTierConfig {
   return os.totalmem() >= LOW_RAM_THRESHOLD_BYTES ? PRIMARY_TIER : FALLBACK_TIER;
@@ -157,7 +159,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
  * that as a download-attempt failure (matrix: explicit error, never a
  * silent partial model).
  */
-async function fetchExpectedSha256(tier: ModelTierConfig): Promise<string> {
+async function fetchExpectedFile(tier: ModelTierConfig): Promise<{ sha256: string; size: number | undefined }> {
   const metadataUrl = `https://huggingface.co/${tier.repoId}/raw/main/${tier.fileName}`;
   let response: Response;
   try {
@@ -181,8 +183,27 @@ async function fetchExpectedSha256(tier: ModelTierConfig): Promise<string> {
       `Hugging Face's file metadata for ${tier.fileName} did not contain a recognizable "oid sha256:..." LFS pointer.`,
     );
   }
-  return match[1].toLowerCase();
+  // W-102: the pointer's `size` line is the file's size, for the disk-space check.
+  const size = /^size (\d+)$/m.exec(text)?.[1];
+  return { sha256: match[1].toLowerCase(), size: size === undefined ? undefined : Number(size) };
 }
+
+/** W-102: the bytes free to this process on the drive that holds `dir` (or its nearest existing ancestor). */
+async function freeBytesOnDrive(dir: string): Promise<number> {
+  let probe = dir;
+  for (;;) {
+    try {
+      const stats = await statfs(probe);
+      return stats.bavail * stats.bsize;
+    } catch (error) {
+      const parent = path.dirname(probe);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === probe) throw error;
+      probe = parent;
+    }
+  }
+}
+
+const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
 
 /** Progress callback shape — a direct passthrough of `node-llama-cpp`'s own downloader progress fields. */
 export interface ModelDownloadProgress {
@@ -204,6 +225,7 @@ async function downloadModel(
   tier: ModelTierConfig,
   dirPath: string,
   onProgress: ((progress: ModelDownloadProgress) => void) | undefined,
+  signal: AbortSignal | undefined,
 ): Promise<string> {
   const { createModelDownloader } = await loadModelDownloaderModule();
   const downloadUrl = `https://huggingface.co/${tier.repoId}/resolve/main/${tier.fileName}`;
@@ -216,7 +238,14 @@ async function downloadModel(
           onProgress({ downloadedBytes: status.downloadedSize, totalBytes: status.totalSize })
       : undefined,
   });
-  return downloader.download();
+  // W-100: quitting mid-download cancels it cleanly rather than being killed.
+  const cancel = () => void downloader.cancel();
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    return await downloader.download();
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
 }
 
 /** Streaming SHA-256 of a file on disk — avoids loading a ~1GB GGUF fully into memory just to hash it. */
@@ -247,7 +276,18 @@ export interface EnsureLocalModelOptions {
    * `node-llama-cpp`'s downloader when omitted. A stub in tests, so the
    * checksum check can be driven without the network.
    */
-  download?: (fileName: string, dirPath: string, onProgress?: (progress: ModelDownloadProgress) => void) => Promise<string>;
+  download?: (
+    fileName: string,
+    dirPath: string,
+    onProgress?: (progress: ModelDownloadProgress) => void,
+    signal?: AbortSignal,
+  ) => Promise<string>;
+  /** W-102: the bytes free on the drive holding a folder; the real drive's when omitted. A stub in tests. */
+  freeBytes?: (dir: string) => Promise<number>;
+  /** Which tier to try first; \`selectModelTier()\`'s RAM-based choice when omitted. */
+  tier?: 'primary' | 'fallback';
+  /** W-100: aborted on shutdown — cancels a download in flight, and no fallback is tried after it. */
+  signal?: AbortSignal;
 }
 
 export interface LocalModelReady {
@@ -283,13 +323,53 @@ export async function ensureLocalModel(
 }
 
 async function runEnsureLocalModel(options: EnsureLocalModelOptions): Promise<LocalModelReady> {
-  const tier = selectModelTier();
-  const expectedSha256 = await fetchExpectedSha256(tier);
+  const first = options.tier !== undefined ? TIERS[options.tier] : selectModelTier();
+  try {
+    return await ensureTier(first, options);
+  } catch (firstError) {
+    // W-101: the chosen model could not be had — try the smaller one once,
+    // unless it was the smaller one already or the user is quitting.
+    if (first.tier === 'fallback' || options.signal?.aborted) throw firstError;
+    console.warn(`[graph-service] ${first.fileName} failed (${errorText(firstError)}); trying ${FALLBACK_TIER.fileName}.`);
+    try {
+      return await ensureTier(FALLBACK_TIER, options);
+    } catch (secondError) {
+      if (options.signal?.aborted) throw secondError;
+      throw new Error(
+        `Couldn't get the local model. ${first.fileName}: ${errorText(firstError)} Then ${FALLBACK_TIER.fileName}: ${errorText(secondError)}`,
+      );
+    }
+  }
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+async function ensureTier(tier: ModelTierConfig, options: EnsureLocalModelOptions): Promise<LocalModelReady> {
+  const { sha256: expectedSha256, size } = await fetchExpectedFile(tier);
 
   const modelsDir = path.join(options.userDataPath, 'models');
-  const modelPath = options.download
-    ? await options.download(tier.fileName, modelsDir, options.onProgress)
-    : await downloadModel(tier, modelsDir, options.onProgress);
+  // W-102: say so plainly when the drive has no room, before downloading.
+  if (size !== undefined) {
+    const already = await stat(path.join(modelsDir, tier.fileName)).then((file) => file.size, () => 0);
+    const free = await (options.freeBytes ?? freeBytesOnDrive)(modelsDir);
+    if (size - already > free) {
+      throw new Error(
+        `Not enough disk space for the local model: it needs ${megabytes(size)} MB, and only ${megabytes(free)} MB is free on the drive that holds ${modelsDir}. Free some space, then Retry.`,
+      );
+    }
+  }
+  if (options.signal?.aborted) {
+    throw new Error('The model download was cancelled.');
+  }
+  let modelPath: string;
+  try {
+    modelPath = options.download
+      ? await options.download(tier.fileName, modelsDir, options.onProgress, options.signal)
+      : await downloadModel(tier, modelsDir, options.onProgress, options.signal);
+  } catch (error) {
+    if (options.signal?.aborted) throw new Error('The model download was cancelled.');
+    throw error;
+  }
 
   options.onVerifying?.();
   const actualSha256 = await hashFile(modelPath);
