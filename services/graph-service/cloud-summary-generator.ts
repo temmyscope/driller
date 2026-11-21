@@ -224,11 +224,25 @@ export function isCloudAuthenticationError(error: unknown): boolean {
   return error instanceof Anthropic.AuthenticationError;
 }
 
-export function createCloudSummarizer(apiKey: string, signal?: AbortSignal): SummarizeFn {
+/**
+ * W-044: one run's verdict on its key, shared by that run's cloud summarizer
+ * and cloud judge. Once either is refused (an AuthenticationError), the
+ * other sends nothing more: the stored key will not become valid mid-run,
+ * and every further request is a paid one doomed to fail.
+ */
+export interface CloudRunAuth {
+  failed: boolean;
+}
+
+export function createCloudRunAuth(): CloudRunAuth {
+  return { failed: false };
+}
+
+export function createCloudSummarizer(apiKey: string, signal?: AbortSignal, auth: CloudRunAuth = createCloudRunAuth()): SummarizeFn {
   const client = new Anthropic({ apiKey, maxRetries: CLOUD_MAX_RETRIES });
   // See this module's doc comment — tripped on the first classified
-  // AuthenticationError this run, short-circuiting every Node after it.
-  let authenticationFailed = false;
+  // AuthenticationError this run (by this summarizer or the run's judge,
+  // W-044), short-circuiting every Node after it.
 
   return async (node, projectRoot) => {
     const source = await readNodeSource(projectRoot, node);
@@ -236,7 +250,7 @@ export function createCloudSummarizer(apiKey: string, signal?: AbortSignal): Sum
       return { kind: 'unreadable' };
     }
 
-    if (authenticationFailed) {
+    if (auth.failed) {
       throw new Error(
         `Skipping ${node.id}: cloud generation already failed authentication earlier in this run — the stored key won't become valid mid-run.`,
       );
@@ -247,7 +261,7 @@ export function createCloudSummarizer(apiKey: string, signal?: AbortSignal): Sum
       response = await callCloud(client, node, source, signal);
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError) {
-        authenticationFailed = true;
+        auth.failed = true;
       }
       throw error;
     }

@@ -52,6 +52,7 @@ import type {
 } from 'node-llama-cpp';
 import Anthropic from '@anthropic-ai/sdk';
 import type { LocalModelReady } from './model-manager';
+import { createCloudRunAuth, type CloudRunAuth } from './cloud-summary-generator';
 import { getNodeRecord, mergeNodeRecord } from './node-record-store';
 import {
   ensureModelContext,
@@ -323,9 +324,9 @@ async function callCloudForJudgment(
  * empty-response-is-'degenerate' classification.
  */
 /** W-027: `signal` cuts the request in flight when the run is superseded — see `createCloudSummarizer`. */
-export function createCloudJudge(apiKey: string, signal?: AbortSignal): SummarizeFn {
+export function createCloudJudge(apiKey: string, signal?: AbortSignal, auth: CloudRunAuth = createCloudRunAuth()): SummarizeFn {
   const client = new Anthropic({ apiKey, maxRetries: CLOUD_MAX_RETRIES });
-  let authenticationFailed = false;
+  // W-044: the run's verdict on its key, shared with its summarizer.
 
   return async (node, projectRoot) => {
     const source = await readNodeSource(projectRoot, node);
@@ -333,7 +334,7 @@ export function createCloudJudge(apiKey: string, signal?: AbortSignal): Summariz
       return { kind: 'unreadable' };
     }
 
-    if (authenticationFailed) {
+    if (auth.failed) {
       throw new Error(
         `Skipping ${node.id}: cloud judgment generation already failed authentication earlier in this run — the stored key won't become valid mid-run.`,
       );
@@ -344,7 +345,7 @@ export function createCloudJudge(apiKey: string, signal?: AbortSignal): Summariz
       response = await callCloudForJudgment(client, node, source, signal);
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError) {
-        authenticationFailed = true;
+        auth.failed = true;
       }
       throw error;
     }

@@ -184,7 +184,13 @@ import type {
 // without adding a runtime dependency on the `electron` package.
 import type {} from 'electron';
 import { backendSwitchKind, nextBackendConfig, type BackendConfigState } from './backend-switch';
-import { CLOUD_SUMMARY_MODEL, createCloudSummarizer, isCloudAuthenticationError } from './cloud-summary-generator';
+import {
+  CLOUD_SUMMARY_MODEL,
+  createCloudRunAuth,
+  createCloudSummarizer,
+  isCloudAuthenticationError,
+  type CloudRunAuth,
+} from './cloud-summary-generator';
 import { CODERABBIT_SOURCE_TOOL, runCodeRabbitIngestion } from './coderabbit-adapter';
 import { computeDiffScope, decideDiffScopeCarry, readHeadCommit, resolveGitToplevel } from './git-diff-scope';
 import { assessHeadDrift, autoReindexHeadAfterSuccess, headDriftErrorMessage, REINDEX_REQUEST_GRACE_MS } from './head-drift';
@@ -262,6 +268,16 @@ let activeIndexRequest: Promise<void> | null = null;
 // W-028: cancels the index in flight — aborted when another project's index
 // takes its place or its project is closed (see `handleIndexRequest`).
 let activeIndexAbort: AbortController | null = null;
+// W-044: the current generation run's verdict on its cloud key, shared by its
+// summarizer and judge — once either is refused, neither sends another
+// request. A new run (a new generation id, e.g. a new key) starts unjudged.
+let cloudRunAuth: { generationId: number; auth: CloudRunAuth } | null = null;
+function cloudRunAuthFor(generationId: number): CloudRunAuth {
+  if (cloudRunAuth?.generationId !== generationId) {
+    cloudRunAuth = { generationId, auth: createCloudRunAuth() };
+  }
+  return cloudRunAuth.auth;
+}
 // W-167: set when the human closes the project whose map the agent tools
 // serve; they keep answering, and each reply carries this notice. Cleared
 // when any project is opened (an index request).
@@ -3687,7 +3703,7 @@ async function startSummaryGenerationForProject(
         // function's own doc comment for why nothing further is posted here.
         return;
       }
-      summarize = createCloudSummarizer(backendConfig.cloudApiKey, generationAbort.signal);
+      summarize = createCloudSummarizer(backendConfig.cloudApiKey, generationAbort.signal, cloudRunAuthFor(generationId));
       if (projectRoot) {
         summarize = reportingKeyRejection(summarize, generationId, projectRoot);
       }
@@ -3817,7 +3833,7 @@ async function startJudgmentGenerationForProject(nodes: CodeMapNode[]): Promise<
         // established behavior").
         return;
       }
-      judge = createCloudJudge(backendConfig.cloudApiKey, generationAbort.signal);
+      judge = createCloudJudge(backendConfig.cloudApiKey, generationAbort.signal, cloudRunAuthFor(generationId));
       if (projectRoot) {
         judge = reportingKeyRejection(judge, generationId, projectRoot);
       }
