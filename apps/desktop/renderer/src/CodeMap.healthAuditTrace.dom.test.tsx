@@ -11,7 +11,7 @@
  * `domEnv` must stay the first import (see its header).
  */
 import './test/domEnv';
-import { assertSameElement, cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
+import { animatingElements, assertSameElement, cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { env } from 'node:process';
@@ -46,7 +46,10 @@ const ROUTE: PathTraceResult = {
 };
 
 /** Mounts CodeMap in Health Audit; its request to show Code Map re-renders it in Code Map, as App does. */
-function mountInHealthAudit(tracePath: () => Promise<PathTraceResult>): { switches: () => number } {
+function mountInHealthAudit(
+  tracePath: () => Promise<PathTraceResult>,
+  startIn: CodeMapMode = 'healthAudit',
+): { switches: () => number; showMode: (mode: CodeMapMode) => void } {
   createFakeDrillerApi({
     getCodeMap: async () => pathTraceBasicMap(),
     getShowFoldedKinds: async () => false,
@@ -74,8 +77,8 @@ function mountInHealthAudit(tracePath: () => Promise<PathTraceResult>): { switch
     onReindex: async () => true,
     onSwitchSection: () => {},
   });
-  view = render(<CodeMap {...props('healthAudit')} />);
-  return { switches: () => switches };
+  view = render(<CodeMap {...props(startIn)} />);
+  return { switches: () => switches, showMode: (mode) => view?.rerender(<CodeMap {...props(mode)} />) };
 }
 
 const grid = () => document.querySelector('.code-map__health-grid');
@@ -196,5 +199,28 @@ describe('W-017: the map that replaces the grid is announced and focused', () =>
       );
     }, FIND);
     await settle();
+  });
+});
+
+/**
+ * W-127: the call tree is the map's (`surfaces.pathTraceResult`); the
+ * notices a trace can end in are shown wherever the search is
+ * (`surfaces.pathTraceOutcome`). A route traced on the map and still showing
+ * must not follow the user onto the Health Audit grid.
+ */
+describe('W-127: a route traced on the map stays on the map', () => {
+  it('switching to Health Audit with a call tree showing leaves it off the grid', BUDGET, async () => {
+    const { showMode } = mountInHealthAudit(async () => ROUTE, 'codeMap');
+    await trace('handleRequest');
+    await waitFor(() => assert.ok(document.querySelector('[role="region"][aria-label="Call tree"]'), 'the call tree on the map'), FIND);
+    // The route's fit animation runs to its end first, as a user's would
+    // before they reach for the mode switcher.
+    await waitFor(() => assert.equal(animatingElements().length, 0, 'the view is still moving'), FIND);
+
+    await act(async () => {
+      showMode('healthAudit');
+    });
+    await waitFor(() => assert.ok(grid()), FIND);
+    assert.equal(document.querySelector('[role="region"][aria-label="Call tree"]'), null, 'the call tree followed onto the grid');
   });
 });
