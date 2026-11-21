@@ -5670,6 +5670,9 @@ export function CodeMap({
     }
   }, [pathTrace.status, diffScopeState.status]);
   const [blastRadiusDepth, setBlastRadiusDepth] = useState(BLAST_RADIUS_DEFAULT_HOPS);
+  // W-108: the depth stepper's two buttons, for handing focus across at a limit.
+  const shallowerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deeperButtonRef = useRef<HTMLButtonElement | null>(null);
   // P4-3d: the metrics table's user sort; `null` is the default order. Reset
   // beside the blast radius at each diff-scope reset point (project change,
   // `loadCodeMap`, `refreshCodeMap`, and the start of `handleComputeDiffScope`),
@@ -10018,9 +10021,17 @@ export function CodeMap({
                   role="group"
                   aria-label="Blast radius depth"
                 >
+                  {/* W-108: a press that reaches the limit hands focus to the
+                      other button before this one disables, so a keyboard
+                      user is never dropped onto the page. */}
                   <button
                     type="button"
-                    onClick={() => setBlastRadiusDepth((depth) => Math.max(1, depth - 1))}
+                    ref={shallowerButtonRef}
+                    onClick={() => {
+                      const next = Math.max(1, blastRadiusDepth - 1);
+                      if (next <= 1) deeperButtonRef.current?.focus();
+                      setBlastRadiusDepth(next);
+                    }}
                     disabled={blastRadiusDepth <= 1}
                     aria-label="Show a shallower blast radius"
                   >
@@ -10036,7 +10047,12 @@ export function CodeMap({
                       not an arbitrary cap. */}
                   <button
                     type="button"
-                    onClick={() => setBlastRadiusDepth((depth) => Math.min(blastRadiusMaxDepth, depth + 1))}
+                    ref={deeperButtonRef}
+                    onClick={() => {
+                      const next = Math.min(blastRadiusMaxDepth, blastRadiusDepth + 1);
+                      if (next >= blastRadiusMaxDepth) shallowerButtonRef.current?.focus();
+                      setBlastRadiusDepth(next);
+                    }}
                     disabled={blastRadiusDepth >= blastRadiusMaxDepth}
                     aria-label="Expand the blast radius further"
                   >

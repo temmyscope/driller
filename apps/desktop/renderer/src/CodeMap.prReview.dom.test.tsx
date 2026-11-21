@@ -226,6 +226,27 @@ describe('PR Review: the depth stepper slices one blast radius (replaces the sha
   });
 });
 
+describe('W-108: the depth stepper keeps keyboard focus at its limits', () => {
+  it('pressing + to the deepest hop moves focus to −, and − to the shallowest moves it to +', BUDGET, async () => {
+    const fake = prReviewFake();
+    await openTable(fake);
+    const deeper = screen.getByRole('button', { name: 'Expand the blast radius further' });
+    const shallower = screen.getByRole('button', { name: 'Show a shallower blast radius' });
+
+    deeper.focus();
+    fireEvent.click(deeper);
+    await waitFor(() => assert.equal(depthLabel(), '3-hops'), FIND);
+    assert.equal((deeper as HTMLButtonElement).disabled, true, 'at the deepest hop');
+    assert.equal(document.activeElement, shallower, 'focus moved to − rather than falling to the page');
+
+    fireEvent.click(shallower);
+    fireEvent.click(shallower);
+    await waitFor(() => assert.equal(depthLabel(), '1-hop'), FIND);
+    assert.equal((shallower as HTMLButtonElement).disabled, true, 'at the shallowest hop');
+    assert.equal(document.activeElement, deeper, 'focus moved to +');
+  });
+});
+
 describe('PR Review: while the blast radius computes (replaces the loading-caption pin)', () => {
   it('the table shows the changed row, and its caption and the toolbar both say "Computing blast radius…"', BUDGET, async () => {
     const reply = deferred<BlastRadiusExpansionResult>();
