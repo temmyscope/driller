@@ -1385,9 +1385,24 @@ export function App() {
           so this is invisible, not just empty-of-text, until the first
           advisory actually arrives. */}
       <footer className="hardware-advisory" role="status">
+        {/* W-043: information, so the informational style; W-042: and
+            dismissible — a later advisory (a new session) shows again. */}
         {[...hardwareAdvisories].map((reason) => (
-          <p key={reason} className="hardware-advisory__notice">
+          <p key={reason} className="hardware-advisory__notice hardware-advisory__notice--info">
             <span aria-hidden="true">☁</span> {formatHardwareAdvisory(reason)}
+            <button
+              type="button"
+              className="hardware-advisory__dismiss"
+              onClick={() =>
+                setHardwareAdvisories((current) => {
+                  const next = new Set(current);
+                  next.delete(reason);
+                  return next;
+                })
+              }
+            >
+              Dismiss<span className="visually-hidden"> this advice</span>
+            </button>
           </p>
         ))}
         {/* W-037: the same always-mounted cloud-backend notice region. */}
