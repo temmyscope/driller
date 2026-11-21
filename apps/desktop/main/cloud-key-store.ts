@@ -67,6 +67,9 @@ export interface KeyCrypto {
 
 export type StoreCloudKeyResult = { status: 'ok' } | { status: 'warning'; message: string } | { status: 'error'; message: string };
 
+/** W-053: the longest key accepted. Anthropic keys are about 100 characters; anything near this is a mis-paste. */
+export const CLOUD_KEY_MAX_CHARS = 512;
+
 export const INSECURE_KEYSTORE_WARNING =
   'This machine has no secure OS keystore available, so the key would be stored with weaker protection than usual. Store it anyway?';
 
@@ -86,6 +89,14 @@ export function storeCloudKey(
 ): StoreCloudKeyResult {
   if (typeof key !== 'string' || key.trim().length === 0) {
     return { status: 'error', message: 'API key cannot be empty.' };
+  }
+  // W-053: a key is one token of bounded length; what is pasted around it is dropped.
+  key = key.trim();
+  if (key.length > CLOUD_KEY_MAX_CHARS) {
+    return { status: 'error', message: `That doesn’t look like an API key: it is longer than ${CLOUD_KEY_MAX_CHARS} characters.` };
+  }
+  if (/\s/.test(key)) {
+    return { status: 'error', message: 'That doesn’t look like an API key: it has spaces or line breaks inside it.' };
   }
   try {
     if (!crypto.encryptionAvailable()) {

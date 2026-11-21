@@ -8,7 +8,7 @@ import { describe, it } from 'node:test';
 
 import type { CloudBackend } from '@driller/ipc-contracts';
 
-import { backendConfigFrom, isInsecureLinuxKeystore, removeCloudKey, storeCloudKey, type CloudKeyStore, type KeyCrypto } from './cloud-key-store';
+import { backendConfigFrom, CLOUD_KEY_MAX_CHARS, isInsecureLinuxKeystore, removeCloudKey, storeCloudKey, type CloudKeyStore, type KeyCrypto } from './cloud-key-store';
 
 /** A store over a plain record, like electron-store's JSON file. */
 function fakeStore(initial: { activeBackend: CloudBackend; cloudKeyCiphertextBase64?: string }): {
@@ -174,5 +174,31 @@ describe('W-122: storing a key', () => {
       assert.ok(!(value as string).includes(KEY), `the key leaked into the log: ${String(value)}`);
     }
     assert.match(String(k.logged[0]![1]), /keychain rejected item/);
+  });
+});
+
+describe('W-053: what counts as an API key', () => {
+  it('a key longer than any real one (a whole pasted file, say) is refused before anything is stored', () => {
+    const k = keystore();
+    const result = storeCloudKey('sk-ant-' + 'x'.repeat(CLOUD_KEY_MAX_CHARS), { insecureKeystore: false, acknowledged: false }, k.crypto, k.save, k.log);
+    assert.deepEqual(result, { status: 'error', message: `That doesn’t look like an API key: it is longer than ${CLOUD_KEY_MAX_CHARS} characters.` });
+    assert.deepEqual(k.encrypted, []);
+  });
+
+  it('a key with spaces or line breaks inside (two things pasted together) is refused', () => {
+    const k = keystore();
+    for (const key of ['sk-ant-abc def', 'sk-ant-abc\nsk-ant-def']) {
+      assert.deepEqual(storeCloudKey(key, { insecureKeystore: false, acknowledged: false }, k.crypto, k.save, k.log), {
+        status: 'error',
+        message: 'That doesn’t look like an API key: it has spaces or line breaks inside it.',
+      });
+    }
+    assert.deepEqual(k.encrypted, []);
+  });
+
+  it('spaces around a pasted key are dropped, and the key itself is stored', () => {
+    const k = keystore();
+    assert.deepEqual(storeCloudKey('  sk-ant-real-key \n', { insecureKeystore: false, acknowledged: false }, k.crypto, k.save, k.log), { status: 'ok' });
+    assert.deepEqual(k.encrypted, ['sk-ant-real-key']);
   });
 });
