@@ -226,6 +226,31 @@ describe('PR Review: the depth stepper slices one blast radius (replaces the sha
   });
 });
 
+describe('W-065: a failed blast radius can be retried where it failed', () => {
+  it('the error offers Retry; pressing it expands again, and the rows arrive', BUDGET, async () => {
+    let calls = 0;
+    const fake = prReviewFake({
+      expandBlastRadius: async () => {
+        calls += 1;
+        if (calls === 1) return { status: 'error', message: 'The Graph Service did not answer in time.' };
+        return prReviewBlastRadius();
+      },
+    });
+    render(<CodeMap {...props()} />);
+    await waitForMap();
+    await computeDiffScope();
+    const alert = await screen.findByRole('alert', {}, FIND);
+    assert.match(alert.textContent ?? '', /did not answer in time/);
+
+    await act(async () => {
+      fireEvent.click(within(alert).getByRole('button', { name: 'Retry the blast radius' }));
+    });
+    await waitForRows(DEFAULT_ROWS[2]);
+    assert.equal(fake.calls.expandBlastRadius.length, 2);
+    assert.equal(screen.queryByText(/did not answer in time/), null, 'the error is gone');
+  });
+});
+
 describe('W-111: the base ref controls are a group, not a toolbar', () => {
   it('a text field among buttons is a plain group, so arrow keys stay with the field', BUDGET, async () => {
     const fake = prReviewFake();

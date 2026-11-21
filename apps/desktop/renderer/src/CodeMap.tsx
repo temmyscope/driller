@@ -10097,7 +10097,23 @@ export function CodeMap({
               fails ... inline error notice in the PR Review toolbar, mirrors
               `diffScopeState`'s own error notice"). */}
           {diffScopeState.status === 'resolved' && blastRadiusState.status === 'error' && (
-            <ActionableNotice tone="error" role="alert">
+            <ActionableNotice
+              tone="error"
+              role="alert"
+              action={
+                // W-065: back to 'idle' is the expansion effect's trigger, so
+                // a retry is one more explicit reset point — the user's.
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (graphServiceAvailable) setBlastRadiusState({ status: 'idle' });
+                  }}
+                  {...serviceActionProps(graphServiceAvailable)}
+                >
+                  Retry the blast radius
+                </button>
+              }
+            >
               {blastRadiusState.message}
             </ActionableNotice>
           )}
