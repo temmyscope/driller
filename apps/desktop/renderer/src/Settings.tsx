@@ -400,6 +400,8 @@ export function showCloudNoKeyNotice(config: BackendConfig, pendingBackend: Clou
  */
 export const SETTINGS_BACKEND_HINT_ID = 'settings-backend-hint';
 export const SETTINGS_EDITOR_HINT_ID = 'settings-editor-hint';
+/** W-103: the editor save error, tied to the radio group while it stands. */
+export const SETTINGS_EDITOR_ERROR_ID = 'settings-editor-error';
 export const SETTINGS_PR_BOTS_HINT_ID = 'settings-pr-bots-hint';
 export const SETTINGS_SCOPE_NO_PROJECT_HINT_ID = 'settings-scope-no-project-hint';
 export const SETTINGS_SCOPE_HINT_ID = 'settings-scope-hint';
@@ -796,6 +798,7 @@ export function Settings({
   const [jetbrainsProducts, setJetbrainsProducts] = useState<JetBrainsProducts | null>(null);
   const [jetbrainsError, setJetbrainsError] = useState<string | null>(null);
   const editorPreferenceRef = useRef<EditorPreference | null>(null);
+  const editorPreferenceRequestRef = useRef(0);
   useEffect(() => {
     editorPreferenceRef.current = editorPreference;
   }, [editorPreference]);
@@ -1285,12 +1288,18 @@ export function Settings({
   const handleEditorPreferenceChange = useCallback(
     (value: EditorPreference) => {
       const previousEditorPreference = editorPreferenceRef.current;
+      // W-051: only the latest pick's outcome counts; an earlier one failing
+      // late must not roll back, or report against, a newer choice.
+      const request = ++editorPreferenceRequestRef.current;
       setEditorPreferenceSaveError(null);
       setEditorPreferenceState(value);
       window.driller
         .setEditorPreference(value)
         .then(refetchEditorPreference)
         .catch((error) => {
+          if (editorPreferenceRequestRef.current !== request) {
+            return;
+          }
           setEditorPreferenceSaveError(error instanceof Error ? error.message : String(error));
           // Roll back the optimistic update on failure — otherwise the UI
           // keeps showing a selection that was never actually persisted,
@@ -1597,7 +1606,10 @@ export function Settings({
           )}
 
           {editorPreference && (
-            <fieldset className="settings-panel__group" aria-describedby={SETTINGS_EDITOR_HINT_ID}>
+            <fieldset
+              className="settings-panel__group"
+              aria-describedby={editorPreferenceSaveError ? `${SETTINGS_EDITOR_HINT_ID} ${SETTINGS_EDITOR_ERROR_ID}` : SETTINGS_EDITOR_HINT_ID}
+            >
               <legend>External editor</legend>
               <label className="settings-panel__radio">
                 <input
@@ -1642,7 +1654,7 @@ export function Settings({
               </p>
 
               {editorPreferenceSaveError && (
-                <div className="settings-panel__indent">
+                <div className="settings-panel__indent" id={SETTINGS_EDITOR_ERROR_ID}>
                   <ActionableNotice tone="error" role="alert">
                     {editorPreferenceSaveError}
                   </ActionableNotice>
