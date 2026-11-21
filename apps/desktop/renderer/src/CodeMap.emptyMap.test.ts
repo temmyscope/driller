@@ -107,16 +107,26 @@ describe('EmptyMapNotice: the project genuinely has none', () => {
     );
     assert.equal(buttons.length, 1);
     assert.equal(textOf(buttons[0]?.props.children), 'Re-index');
-    assert.equal(buttons[0]?.props.onClick, onReindex);
     assert.equal(buttons[0]?.props.disabled, false);
-    assert.equal(buttons[0]?.props.title, undefined);
+    assert.equal(buttons[0]?.props['aria-disabled'], undefined);
   });
 
-  it('disables Re-index with the unavailable treatment while the Graph Service is down', () => {
-    const { buttons } = render({ hiddenByScope: 0, graphServiceAvailable: false });
-    assert.equal(buttons[0]?.props.disabled, true);
+  it('pressing Re-index re-indexes', () => {
+    let reindexed = 0;
+    const { buttons } = render({ hiddenByScope: 0, onReindex: () => (reindexed += 1) });
+    (buttons[0]?.props.onClick as () => void)();
+    assert.equal(reindexed, 1);
+  });
+
+  it('W-110: while the Graph Service is down, Re-index stays reachable, says why, and does nothing', () => {
+    let reindexed = 0;
+    const { buttons } = render({ hiddenByScope: 0, graphServiceAvailable: false, onReindex: () => (reindexed += 1) });
+    assert.equal(buttons[0]?.props.disabled, false, 'not natively disabled: Tab still reaches it');
+    assert.equal(buttons[0]?.props['aria-disabled'], true);
     assert.equal(buttons[0]?.props.className, 'code-map__action--service-unavailable');
-    assert.ok(typeof buttons[0]?.props.title === 'string' && (buttons[0]?.props.title as string).length > 0);
+    assert.match(String(buttons[0]?.props['aria-describedby']), /graph-service-unavailable-hint/);
+    (buttons[0]?.props.onClick as () => void)();
+    assert.equal(reindexed, 0);
   });
 
   it('shows "Re-indexing…" and is disabled while a Re-index is pending', () => {
@@ -136,11 +146,15 @@ describe('EmptyMapNotice: live regions', () => {
 });
 
 describe('reindexButtonState', () => {
-  it('is enabled only when the Graph Service is live and no Re-index is pending', () => {
+  it('is disabled only while a Re-index is pending', () => {
     assert.equal(reindexButtonState({ graphServiceAvailable: true, reindexPending: false }).disabled, false);
     assert.equal(reindexButtonState({ graphServiceAvailable: true, reindexPending: true }).disabled, true);
-    assert.equal(reindexButtonState({ graphServiceAvailable: false, reindexPending: false }).disabled, true);
-    assert.equal(reindexButtonState({ graphServiceAvailable: false, reindexPending: true }).disabled, true);
+  });
+
+  it('W-110: with the Graph Service down it is unavailable, not disabled — reachable, and saying why', () => {
+    const down = reindexButtonState({ graphServiceAvailable: false, reindexPending: false });
+    assert.equal(down.disabled, false);
+    assert.equal(down.available, false);
   });
 });
 

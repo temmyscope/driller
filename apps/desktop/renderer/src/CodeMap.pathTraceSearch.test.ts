@@ -114,13 +114,13 @@ describe('PathTraceSearchRow', () => {
     assert.equal(textOf(button), 'Searching…');
   });
 
-  it('with the Graph Service down: button disabled with its unavailable title/class, input enabled, no cursor', () => {
+  it('W-110: with the Graph Service down: Trace stays reachable and says why; input enabled, no cursor', () => {
     const tree = render({ graphServiceAvailable: false });
     const button = byType(tree, 'button');
-    assert.equal(button.props.disabled, true);
+    assert.equal(button.props.disabled, false, 'not natively disabled: Tab still reaches it');
     assert.equal(textOf(button), 'Trace');
-    assert.equal(typeof button.props.title, 'string');
-    assert.match(button.props.title as string, /Graph Service is not live/);
+    assert.equal(button.props['aria-disabled'], true);
+    assert.match(String(button.props['aria-describedby']), /graph-service-unavailable-hint/);
     assert.ok(hasClass(button, 'code-map__action--service-unavailable'));
     assert.equal(byType(tree, 'input').props.disabled, false);
     assert.equal(findByClass(tree, 'code-map__path-trace-cursor'), undefined);

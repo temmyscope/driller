@@ -167,9 +167,10 @@ import {
   type TypeDetailState,
 } from './nodeDetail';
 import {
+  GRAPH_SERVICE_UNAVAILABLE_HINT_ID,
   GRAPH_SERVICE_UNAVAILABLE_TITLE,
+  serviceActionProps,
   sectionSwitchButtonProps,
-  SERVICE_UNAVAILABLE_CLASS,
 } from './actionAvailability';
 import {
   groupNodesIntoHealthClusters,
@@ -5012,12 +5013,9 @@ export function PathTraceSearchRow({
           No-op — input/button disabled until the first resolves" —
           the `disabled` attributes here are belt-and-suspenders on
           top of `handlePathTraceSubmit`'s own no-op guard. */}
-      <button
-        type="submit"
-        disabled={searching || !graphServiceAvailable}
-        title={graphServiceAvailable ? undefined : GRAPH_SERVICE_UNAVAILABLE_TITLE}
-        className={graphServiceAvailable ? undefined : SERVICE_UNAVAILABLE_CLASS}
-      >
+      {/* W-110: unavailable, not disabled, while the service is down
+          (\`serviceActionProps\`); \`handlePathTraceSubmit\` ignores it then. */}
+      <button type="submit" disabled={searching} {...serviceActionProps(graphServiceAvailable)}>
         {searching ? 'Searching…' : 'Trace'}
       </button>
     </form>
@@ -5048,10 +5046,10 @@ export function RefreshErrorNotice({
       action={
         <button
           type="button"
-          className={graphServiceAvailable ? undefined : SERVICE_UNAVAILABLE_CLASS}
-          onClick={onRetry}
-          disabled={!graphServiceAvailable}
-          title={graphServiceAvailable ? undefined : GRAPH_SERVICE_UNAVAILABLE_TITLE}
+          onClick={() => {
+            if (graphServiceAvailable) onRetry();
+          }}
+          {...serviceActionProps(graphServiceAvailable)}
           aria-label="Retry the map refresh"
         >
           Retry
@@ -5131,12 +5129,12 @@ export function reindexButtonState({
 }: {
   graphServiceAvailable: boolean;
   reindexPending: boolean;
-}): { label: string; disabled: boolean; className: string | undefined; title: string | undefined } {
+}): { label: string; disabled: boolean; available: boolean } {
+  // W-110: the service being down makes it unavailable (`serviceActionProps`), not disabled.
   return {
     label: reindexPending ? 'Re-indexing…' : 'Re-index',
-    disabled: reindexPending || !graphServiceAvailable,
-    className: graphServiceAvailable ? undefined : SERVICE_UNAVAILABLE_CLASS,
-    title: graphServiceAvailable ? undefined : GRAPH_SERVICE_UNAVAILABLE_TITLE,
+    disabled: reindexPending,
+    available: graphServiceAvailable,
   };
 }
 
@@ -5198,10 +5196,11 @@ export function EmptyMapNotice({
       action={
         <button
           type="button"
-          className={reindex.className}
-          onClick={onReindex}
+          onClick={() => {
+            if (reindex.available) onReindex();
+          }}
           disabled={reindex.disabled}
-          title={reindex.title}
+          {...serviceActionProps(reindex.available)}
         >
           {reindex.label}
         </button>
@@ -9896,12 +9895,13 @@ export function CodeMap({
               disabled={projectPath === null || diffScopeState.status === 'loading'}
               aria-describedby={prReviewNoticeStatus !== null ? PR_REVIEW_NOTICE_ID : undefined}
             />
+            {/* W-110: unavailable, not disabled, while the service is down;
+                \`handleDiffScopeSubmit\` ignores it then. */}
             <button
               ref={computeDiffScopeButtonRef}
               type="submit"
-              disabled={projectPath === null || diffScopeState.status === 'loading' || !graphServiceAvailable}
-              title={graphServiceAvailable ? undefined : GRAPH_SERVICE_UNAVAILABLE_TITLE}
-              className={graphServiceAvailable ? undefined : SERVICE_UNAVAILABLE_CLASS}
+              disabled={projectPath === null || diffScopeState.status === 'loading'}
+              {...serviceActionProps(graphServiceAvailable)}
             >
               {diffScopeState.status === 'loading' ? 'Computing…' : 'Compute diff scope'}
             </button>
@@ -10194,6 +10194,13 @@ export function CodeMap({
             been on the canvas.
           - The dev-fixture `selectionToDetailMs` timer is likewise skipped;
             see `DrillerDevPerfWindow`'s note on what that excludes. */}
+      {/* W-110: what every action unavailable while the service is down is
+          described by (\`serviceActionProps\`). */}
+      {!graphServiceAvailable && (
+        <span id={GRAPH_SERVICE_UNAVAILABLE_HINT_ID} className="visually-hidden">
+          {GRAPH_SERVICE_UNAVAILABLE_TITLE}
+        </span>
+      )}
       {/* W-017: always mounted, so its first text is announced. */}
       <p className="visually-hidden" role="status">
         {routeShownAnnouncement ?? ''}

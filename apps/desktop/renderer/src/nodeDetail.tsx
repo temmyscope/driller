@@ -45,7 +45,7 @@ import type {
 
 import { ActionableNotice } from './ActionableNotice';
 import {
-  GRAPH_SERVICE_UNAVAILABLE_TITLE,
+  serviceActionProps,
   sectionSwitchButtonProps,
   SERVICE_UNAVAILABLE_CLASS,
 } from './actionAvailability';
@@ -1680,10 +1680,13 @@ export function NodeDetailBody({
         {summaryAction && (
           <button
             type="button"
+            // W-110: unavailable, not disabled, while the service is down.
+            {...serviceActionProps(graphServiceAvailable)}
             className={`code-map__node-detail-regenerate${graphServiceAvailable ? '' : ` ${SERVICE_UNAVAILABLE_CLASS}`}`}
-            onClick={onRegenerate}
-            disabled={regenerateState.kind === 'regenerating' || !graphServiceAvailable}
-            title={graphServiceAvailable ? undefined : GRAPH_SERVICE_UNAVAILABLE_TITLE}
+            onClick={() => {
+              if (graphServiceAvailable) onRegenerate();
+            }}
+            disabled={regenerateState.kind === 'regenerating'}
           >
             <span aria-hidden="true">↻ </span>
             {regenerateState.kind === 'regenerating' ? summaryAction.busyLabel : summaryAction.label}

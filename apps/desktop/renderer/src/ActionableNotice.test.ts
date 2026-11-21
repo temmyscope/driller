@@ -22,6 +22,7 @@ import {
   ActionableNotice,
   type ActionableNoticeTone,
 } from './ActionableNotice';
+import { GRAPH_SERVICE_UNAVAILABLE_HINT_ID } from './actionAvailability';
 import { DegradedSessionNotice } from './App';
 import { DETERMINISTIC_SIGNAL_ICONS, RefreshErrorNotice, SEVERE_SIGNAL_GLYPH } from './CodeMap';
 import { renderTree, textOf, type RenderedElement } from './testRender';
@@ -151,22 +152,26 @@ describe('DegradedSessionNotice', () => {
 describe('RefreshErrorNotice', () => {
   const noop = () => {};
 
-  it('names its Retry "Retry the map refresh" and carries the message', () => {
-    const node = RefreshErrorNotice({ graphServiceAvailable: true, message: 'timed out', onRetry: noop });
+  it('names its Retry "Retry the map refresh" and carries the message; pressing it retries', () => {
+    let retried = 0;
+    const node = RefreshErrorNotice({ graphServiceAvailable: true, message: 'timed out', onRetry: () => (retried += 1) });
     const [button] = buttonsIn(node);
     assert.equal(button?.props['aria-label'], 'Retry the map refresh');
-    assert.equal(button?.props.onClick, noop);
-    assert.equal(button?.props.disabled, false);
-    assert.equal(button?.props.title, undefined);
+    (button?.props.onClick as () => void)();
+    assert.equal(retried, 1);
+    assert.equal(button?.props['aria-disabled'], undefined);
     assert.ok(textOf(node).includes('(timed out)'));
   });
 
-  it('disables the Retry, with a title, while the Graph Service is unavailable', () => {
-    const [button] = buttonsIn(RefreshErrorNotice({ graphServiceAvailable: false, message: 'x', onRetry: noop }));
-    assert.equal(button?.props.disabled, true);
-    assert.equal(typeof button?.props.title, 'string');
-    assert.ok((button?.props.title as string).length > 0);
+  it('W-110: while the Graph Service is unavailable the Retry stays reachable, says why, and does nothing', () => {
+    let retried = 0;
+    const [button] = buttonsIn(RefreshErrorNotice({ graphServiceAvailable: false, message: 'x', onRetry: () => (retried += 1) }));
+    assert.equal(button?.props.disabled, undefined, 'not natively disabled: Tab still reaches it');
+    assert.equal(button?.props['aria-disabled'], true);
+    assert.equal(button?.props['aria-describedby'], GRAPH_SERVICE_UNAVAILABLE_HINT_ID);
     assert.equal(button?.props.className, 'code-map__action--service-unavailable');
+    (button?.props.onClick as () => void)();
+    assert.equal(retried, 0);
   });
 
   it('never shares an accessible name with the degraded-session Retry', () => {

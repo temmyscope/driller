@@ -498,14 +498,15 @@ describe('NodeDetailBody: Staleness', () => {
 });
 
 describe('NodeDetailBody: summary action', () => {
-  it('renders the chip with a decorative ↻ and wires onRegenerate', () => {
-    const onRegenerate = () => {};
-    const button = regenerateButton(renderBody({ onRegenerate }));
+  it('renders the chip with a decorative ↻; pressing it regenerates', () => {
+    let regenerated = 0;
+    const button = regenerateButton(renderBody({ onRegenerate: () => (regenerated += 1) }));
     assert.ok(button);
     assert.equal(textOf(button), '↻ Regenerate');
     const glyph = renderTree(button.props.children).find((element) => element.props['aria-hidden'] === 'true');
     assert.equal(textOf(glyph), '↻ ');
-    assert.equal(button.props.onClick, onRegenerate);
+    (button.props.onClick as () => void)();
+    assert.equal(regenerated, 1);
     assert.equal(button.props.disabled, false);
   });
 
@@ -515,11 +516,15 @@ describe('NodeDetailBody: summary action', () => {
     assert.equal(button?.props.disabled, true);
   });
 
-  it('disables with the unavailable class and title while the Graph Service is down', () => {
-    const button = regenerateButton(renderBody({ graphServiceAvailable: false }));
-    assert.equal(button?.props.disabled, true);
+  it('W-110: while the Graph Service is down it stays reachable, says why, and does nothing', () => {
+    let regenerated = 0;
+    const button = regenerateButton(renderBody({ graphServiceAvailable: false, onRegenerate: () => (regenerated += 1) }));
+    assert.equal(button?.props.disabled, false, 'not natively disabled: Tab still reaches it');
+    assert.equal(button?.props['aria-disabled'], true);
     assert.match(String(button?.props.className), /code-map__action--service-unavailable/);
-    assert.equal(typeof button?.props.title, 'string');
+    assert.match(String(button?.props['aria-describedby']), /graph-service-unavailable-hint/);
+    (button?.props.onClick as () => void)();
+    assert.equal(regenerated, 0);
   });
 
   it('offers no chip when there is no action (coverage gap)', () => {

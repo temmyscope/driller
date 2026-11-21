@@ -8,7 +8,12 @@
  * (still empty) the action reads "Re-index" and is enabled again.
  */
 import { createEmptyProject } from '../fixtureProject';
+import type { Locator } from 'playwright-core';
+
 import type { Journey } from '../journey';
+
+/** W-110: usable, not merely enabled — while the Graph Service is down an action is aria-disabled, though still enabled. */
+const usable = async (button: Locator): Promise<boolean> => (await button.isEnabled()) && (await button.getAttribute('aria-disabled')) !== 'true';
 import { landingStep, openProjectStep, until } from './common';
 
 const EMPTY_SENTENCE = /This project has no map-eligible Nodes/;
@@ -27,7 +32,7 @@ export const p2_5: Journey = {
         await page.getByText(EMPTY_SENTENCE).first().waitFor({ state: 'visible' });
         const reindex = page.getByRole('button', { name: 'Re-index', exact: true });
         await reindex.waitFor({ state: 'visible' });
-        await until(() => reindex.isEnabled(), 'Re-index stayed disabled');
+        await until(() => usable(reindex), 'Re-index stayed disabled');
         if ((await page.getByRole('button', { name: 'Edit indexing scope' }).count()) > 0) {
           throw new Error('the scope notice showed for a project with no scope');
         }
@@ -49,7 +54,7 @@ export const p2_5: Journey = {
       run: async ({ page }) => {
         const reindex = page.getByRole('button', { name: 'Re-index', exact: true });
         await reindex.waitFor({ state: 'visible' });
-        await until(() => reindex.isEnabled(), 'Re-index never re-enabled');
+        await until(() => usable(reindex), 'Re-index never re-enabled');
         await page.getByText(EMPTY_SENTENCE).first().waitFor({ state: 'visible' });
       },
     },

@@ -22,6 +22,30 @@ export const GRAPH_SERVICE_UNAVAILABLE_TITLE =
  */
 export const SERVICE_UNAVAILABLE_CLASS = 'code-map__action--service-unavailable';
 
+/** W-110: the id of the one hidden sentence every unavailable action is described by. */
+export const GRAPH_SERVICE_UNAVAILABLE_HINT_ID = 'graph-service-unavailable-hint';
+
+/**
+ * W-110: a Graph-Service-backed action's props. While the service is down it
+ * is never natively `disabled` — that hid it from Tab and its reason with it
+ * (a `title` is unreachable on a disabled button). It is `aria-disabled`,
+ * described by `GRAPH_SERVICE_UNAVAILABLE_HINT_ID` (and `describedBy`, if
+ * any), and its handler must do nothing — each caller's own guard does that.
+ */
+export function serviceActionProps(
+  graphServiceAvailable: boolean,
+  describedBy?: string,
+): { className?: string; 'aria-disabled'?: true; 'aria-describedby'?: string } {
+  if (graphServiceAvailable) {
+    return describedBy === undefined ? {} : { 'aria-describedby': describedBy };
+  }
+  return {
+    className: SERVICE_UNAVAILABLE_CLASS,
+    'aria-disabled': true,
+    'aria-describedby': [GRAPH_SERVICE_UNAVAILABLE_HINT_ID, describedBy].filter(Boolean).join(' '),
+  };
+}
+
 /**
  * P4-4 review round 1: a cross-section switch button's availability props.
  * Never natively `disabled` while the session isn't live: `aria-disabled`
