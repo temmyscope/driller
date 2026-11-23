@@ -45,6 +45,7 @@ import {
   type GraphServiceGetCodeMapRequest,
   type GraphServiceListEntryCandidatesResultMessage,
   type GraphServiceEntryPinsMissingMessage,
+  type GraphServiceBaselineFailuresMessage,
   type GraphServiceHeadChangedMessage,
   type GraphServicePathTraceResultMessage,
   type GraphServiceRegenerateNodeRequest,
@@ -108,6 +109,8 @@ import {
   createEntryPinMissingLogger,
   hiddenPinIdsOf,
   isEntryPinsMissingMessage,
+  isBaselineFailuresMessage,
+  baselineFailuresLogEntry,
   isListEntryCandidatesResultMessage,
   parseListEntryCandidatesArgs,
   type ParsedListEntryCandidatesArgs,
@@ -904,6 +907,7 @@ function spawnGraphService(): void {
         | GraphServiceDiffScopeCarryResultMessage
         | GraphServiceListEntryCandidatesResultMessage
         | GraphServiceEntryPinsMissingMessage
+        | GraphServiceBaselineFailuresMessage
         | GraphServiceHeadChangedMessage
         | ModelStatusMessage
         | SummaryProgressMessage
@@ -953,6 +957,11 @@ function spawnGraphService(): void {
       // cached a new map (after an index), logged once per session too.
       if (isEntryPinsMissingMessage(message)) {
         logMissingEntryPins(message.projectPath, message.nodeIds);
+        return;
+      }
+      // W-131: summaries written without a staleness baseline, once per run.
+      if (isBaselineFailuresMessage(message)) {
+        void appendDiagnosticLogEntry(baselineFailuresLogEntry(message, new Date()));
         return;
       }
       // P5-a (founder decision 6.1): the open project's checkout moved since

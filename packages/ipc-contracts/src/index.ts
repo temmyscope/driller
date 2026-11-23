@@ -400,6 +400,23 @@ export interface GraphServiceEntryPinsMissingMessage {
 }
 
 /**
+ * W-131: a summary run wrote summaries with no staleness baseline — those can
+ * never be checked for staleness. Posted once per run, only when there is at
+ * least one; main writes it to the local diagnostic log (AD-21), so a
+ * baseline that fails for every Node does not go unseen.
+ */
+export interface GraphServiceBaselineFailuresMessage {
+  type: 'graphService:baselineFailures';
+  projectPath: string;
+  /** Summaries the run wrote. */
+  summaries: number;
+  /** How many of them have no staleness baseline. */
+  withoutBaseline: number;
+  /** Why the first of them has none (its file, and the error). */
+  reason: string;
+}
+
+/**
  * P5-a (founder decision 6.1): main asks the Graph Service whether the open
  * project's checkout moved since it was indexed — sent when the app window
  * regains focus. The Graph Service answers only on drift, with
@@ -1240,6 +1257,19 @@ export type DiagnosticLogEntry =
       backend: CloudBackend;
       /** The raw store error's message (it may name userData paths — local only, AD-21). */
       error: string;
+    }
+  | {
+      /**
+       * W-131: a summary run wrote summaries with no staleness baseline
+       * (`GraphServiceBaselineFailuresMessage`), so their staleness can never
+       * be checked. Written by main only, once per run.
+       */
+      eventType: 'baseline-capture-failed';
+      timestamp: string;
+      projectPath: string;
+      summaries: number;
+      withoutBaseline: number;
+      reason: string;
     };
 
 // ---------------------------------------------------------------------------

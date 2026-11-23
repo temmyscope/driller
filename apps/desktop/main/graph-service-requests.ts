@@ -17,6 +17,7 @@ import type {
   DiagnosticLogEntry,
   EntryCandidatesResult,
   GraphServiceBackendSwitchedRequest,
+  GraphServiceBaselineFailuresMessage,
   GraphServiceCheckHeadRequest,
   GraphServiceEntryPinsMissingMessage,
   GraphServiceIndexRequest,
@@ -398,6 +399,34 @@ export function isEntryPinsMissingMessage(message: unknown): message is GraphSer
     Array.isArray(nodeIds) &&
     nodeIds.every((id) => typeof id === 'string')
   );
+}
+
+/** W-131: true for a well-formed `graphService:baselineFailures` report. */
+export function isBaselineFailuresMessage(message: unknown): message is GraphServiceBaselineFailuresMessage {
+  if (typeof message !== 'object' || message === null) {
+    return false;
+  }
+  const { type, projectPath, summaries, withoutBaseline, reason } = message as Record<string, unknown>;
+  return (
+    type === 'graphService:baselineFailures' &&
+    typeof projectPath === 'string' &&
+    projectPath.length > 0 &&
+    Number.isInteger(summaries) &&
+    Number.isInteger(withoutBaseline) &&
+    typeof reason === 'string'
+  );
+}
+
+/** W-131: the local diagnostic log entry for a run's summaries written without a staleness baseline. */
+export function baselineFailuresLogEntry(message: GraphServiceBaselineFailuresMessage, now: Date): DiagnosticLogEntry {
+  return {
+    eventType: 'baseline-capture-failed',
+    timestamp: now.toISOString(),
+    projectPath: message.projectPath,
+    summaries: message.summaries,
+    withoutBaseline: message.withoutBaseline,
+    reason: message.reason,
+  };
 }
 
 /** P5-a: the focus-time `graphService:checkHead` for the open project (`head-drift.ts` handles the reply). */

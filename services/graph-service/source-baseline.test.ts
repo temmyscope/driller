@@ -122,3 +122,50 @@ describe('W-009: a summary written while the staleness pass checks the file keep
     assert.deepEqual(updates, [], 'and no card is told it went stale');
   });
 });
+
+/**
+ * W-131: a summary written without a staleness baseline can never be checked
+ * for staleness, and nothing said so — a baseline that failed for every Node
+ * (an unreadable network mount, a permissions change) went unnoticed while
+ * every card read as fresh. Each run now reports, once, how many of the
+ * summaries it wrote have no baseline, and why the first one failed.
+ */
+describe('W-131: summaries written without a baseline are reported', () => {
+  it('a run whose baselines could not be taken reports how many, once, with a reason', async () => {
+    const { root, node } = projectWith(V1);
+    const second = { ...node, id: `${node.id}.b`, name: 'saveAll' };
+    // The model is given its source another way; the file itself is gone by the time the baseline is read.
+    rmSync(path.join(root, 'src', 'orders.ts'));
+    const reports: Array<{ summaries: number; withoutBaseline: number; reason: string }> = [];
+    await generateSummaries({
+      projectRoot: root,
+      nodes: [node, second],
+      coverageGapFiles: new Set<string>(),
+      modelName: 'test-model',
+      onProgress: () => {},
+      summarize: async () => ({ kind: 'success', text: 'Saves an order.' }),
+      onBaselineFailures: (report) => reports.push(report),
+    });
+    assert.equal(reports.length, 1, 'once per run, not once per Node');
+    assert.equal(reports[0]!.summaries, 2);
+    assert.equal(reports[0]!.withoutBaseline, 2);
+    assert.match(reports[0]!.reason, /^src\/orders\.ts: ENOENT/, 'the file, and the error that stopped it');
+  });
+
+  it('a run whose baselines were all taken reports nothing', async () => {
+    const { root, node } = projectWith(V1);
+    let reported = false;
+    await generateSummaries({
+      projectRoot: root,
+      nodes: [node],
+      coverageGapFiles: new Set<string>(),
+      modelName: 'test-model',
+      onProgress: () => {},
+      summarize: async () => ({ kind: 'success', text: 'Saves an order.' }),
+      onBaselineFailures: () => {
+        reported = true;
+      },
+    });
+    assert.equal(reported, false);
+  });
+});

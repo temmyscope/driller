@@ -164,6 +164,7 @@ import type {
   GraphServiceRunIngestionRequest,
   GraphServiceSetEntryPinsRequest,
   GraphServiceEntryPinsMissingMessage,
+  GraphServiceBaselineFailuresMessage,
   GraphServiceRunIngestionResultMessage,
   GraphServiceShutdownRequest,
   GraphServiceStatusMessage,
@@ -3761,6 +3762,11 @@ async function startSummaryGenerationForProject(
       // (Story 1.6, Phase 2: never a fabricated/irrelevant action). Wired
       // only for the local branch; the same supersession guard `onProgress`
       // above uses still applies underneath it.
+      // W-131: summaries this run wrote with no staleness baseline, to main's diagnostic log.
+      onBaselineFailures: (report) => {
+        const message: GraphServiceBaselineFailuresMessage = { type: 'graphService:baselineFailures', projectPath: projectRoot, ...report };
+        process.parentPort?.postMessage(message);
+      },
       onHardwareAdvisory:
         backendConfig.activeBackend === 'local'
           ? () => {

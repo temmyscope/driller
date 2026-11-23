@@ -495,7 +495,19 @@ export async function captureSourceBaseline(
   node: CodeMapNode,
   // W-008: the stat to use — the real one except in tests.
   io: { stat: (file: string) => Promise<{ mtimeMs: number; size: number }> } = { stat },
-): Promise<{ sourceMtimeMs: number; sourceSize: number; sourceHash: string } | undefined> {
+): Promise<SourceBaseline | undefined> {
+  const captured = await captureSourceBaselineOrReason(projectRoot, node, io);
+  return 'reason' in captured ? undefined : captured;
+}
+
+type SourceBaseline = { sourceMtimeMs: number; sourceSize: number; sourceHash: string };
+
+/** W-131: `captureSourceBaseline`, saying why when there is no baseline. */
+async function captureSourceBaselineOrReason(
+  projectRoot: string,
+  node: CodeMapNode,
+  io: { stat: (file: string) => Promise<{ mtimeMs: number; size: number }> } = { stat },
+): Promise<SourceBaseline | { reason: string }> {
   try {
     const absolutePath = path.resolve(projectRoot, node.file);
     // W-008: stat → contents → stat, kept only when the file did not move in
@@ -506,7 +518,7 @@ export async function captureSourceBaseline(
       const before = await io.stat(absolutePath);
       const source = await readNodeSourceRaw(projectRoot, node);
       if (source === undefined) {
-        return undefined;
+        return { reason: `${node.file} could not be read` };
       }
       const after = await io.stat(absolutePath);
       if (before.mtimeMs === after.mtimeMs && before.size === after.size) {
@@ -514,14 +526,11 @@ export async function captureSourceBaseline(
       }
     }
     console.warn(`[graph-service] staleness baseline: ${node.id}'s file kept changing while read; omitting baseline for this write.`);
-    return undefined;
+    return { reason: `${node.file} kept changing while it was read` };
   } catch (error) {
-    console.warn(
-      `[graph-service] staleness baseline: failed to capture for ${node.id}; omitting baseline for this write: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-    return undefined;
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[graph-service] staleness baseline: failed to capture for ${node.id}; omitting baseline for this write: ${message}`);
+    return { reason: `${node.file}: ${message}` };
   }
 }
 
@@ -863,6 +872,14 @@ export interface GenerateSummariesOptions {
    */
   onHardwareAdvisory?: () => void;
   /**
+   * W-131: called once, after the run, when any summary it wrote has no
+   * staleness baseline — such a summary can never be checked for staleness,
+   * so a baseline that fails for every Node would otherwise go unnoticed.
+   * `summaries` is how many this run wrote, `withoutBaseline` how many of
+   * those lack one, `reason` why the first one failed. Not for a superseded run.
+   */
+  onBaselineFailures?: (report: { summaries: number; withoutBaseline: number; reason: string }) => void;
+  /**
    * Checked before every merge-write/progress post — lets a caller (index.ts)
    * discard a superseded run's results (e.g. the user opened a different
    * project mid-generation) rather than letting a stale job corrupt the
@@ -892,12 +909,17 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
     modelName,
     onProgress,
     onHardwareAdvisory,
+    onBaselineFailures,
     isSuperseded = () => false,
   } = options;
 
   const eligible = nodes.filter(
     (node) => classifyNode(node, coverageGapFiles).summaryStatus === 'pending',
   );
+  // W-131: summaries written, and those written with no baseline (and why the first had none).
+  let written = 0;
+  let withoutBaseline = 0;
+  let firstBaselineFailure: string | undefined;
   if (eligible.length === 0 || isSuperseded()) {
     return;
   }
@@ -975,7 +997,8 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
         // it, so an edit saved while the model works shows as stale rather
         // than being recorded as what the model saw. A capture failure
         // resolves to `undefined` and simply omits the baseline (Story 1.8).
-        const baseline = await captureSourceBaseline(projectRoot, node);
+        const captured = await captureSourceBaselineOrReason(projectRoot, node);
+        const baseline = 'reason' in captured ? undefined : captured;
         let outcome: SummarizeOutcome;
         try {
           outcome = await summarize(node, projectRoot);
@@ -1045,6 +1068,11 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
             // W-039: an earlier failure no longer describes this Node.
             summaryFailure: undefined,
           });
+          written += 1;
+          if ('reason' in captured) {
+            withoutBaseline += 1;
+            firstBaselineFailure ??= captured.reason;
+          }
         } catch (error) {
           console.error(
             `[graph-service] failed to persist summary for ${node.id}: ${
@@ -1058,6 +1086,9 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
     ),
   );
   batcher.flush();
+  if (withoutBaseline > 0 && !isSuperseded()) {
+    onBaselineFailures?.({ summaries: written, withoutBaseline, reason: firstBaselineFailure ?? 'unknown' });
+  }
 }
 
 /**
