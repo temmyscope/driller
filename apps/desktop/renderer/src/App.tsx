@@ -678,10 +678,20 @@ export function App() {
     });
   }, []);
 
+  // W-011: bumped by Close project. An open started before a Close has its
+  // reply dropped: main handled that open and then the close, in order, so it
+  // has no project open, and the window must not re-open one behind the
+  // engineer's back.
+  const closeCountRef = useRef(0);
+
   const handleOpenFolder = useCallback(async () => {
     setIsOpening(true);
+    const closesBefore = closeCountRef.current;
     try {
       const result = await window.driller.openFolder();
+      if (closeCountRef.current !== closesBefore) {
+        return;
+      }
       applyOpenResult(result);
     } catch (error) {
       // NFR4: no silent failure states — a rejected IPC call surfaces here
@@ -728,8 +738,12 @@ export function App() {
       // status-correlation filter above from discarding that legitimate,
       // freshly-arrived status as if it belonged to a stale/previous project.
       currentProjectPathRef.current = path;
+      const closesBefore = closeCountRef.current;
       try {
         const result = await window.driller.openRecentProject(path);
+        if (closeCountRef.current !== closesBefore) {
+          return;
+        }
         applyOpenResult(result);
       } catch (error) {
         reportUnexpectedError(error);
@@ -808,6 +822,7 @@ export function App() {
     // the project as open and the Graph Service went on generating for it.
     // Fire-and-forget: the view has closed whatever main answers, so a
     // rejection is logged, never surfaced as a failed Close.
+    closeCountRef.current += 1;
     window.driller.closeProject().catch((error: unknown) => {
       console.error('Failed to tell main the project was closed.', error instanceof Error ? error.message : String(error));
     });
