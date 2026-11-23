@@ -400,6 +400,27 @@ export interface GraphServiceEntryPinsMissingMessage {
 }
 
 /**
+ * W-148: main asks for the Code Map as Markdown, to save where the engineer
+ * chooses (File ▸ Export Code Map as Markdown…).
+ */
+export interface GraphServiceExportMapMarkdownRequest {
+  type: 'graphService:exportMapMarkdown';
+  projectPath: string;
+  requestId: number;
+}
+
+/** W-148: the Markdown (`map-markdown.ts`), or why there is none. */
+export type MapMarkdownResult =
+  | { status: 'ok'; projectName: string; markdown: string }
+  | { status: 'error'; message: string };
+
+export interface GraphServiceExportMapMarkdownResultMessage {
+  type: 'graphService:exportMapMarkdownResult';
+  requestId: number;
+  result: MapMarkdownResult;
+}
+
+/**
  * W-131: a summary run wrote summaries with no staleness baseline — those can
  * never be checked for staleness. Posted once per run, only when there is at
  * least one; main writes it to the local diagnostic log (AD-21), so a

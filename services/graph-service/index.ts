@@ -165,6 +165,8 @@ import type {
   GraphServiceSetEntryPinsRequest,
   GraphServiceEntryPinsMissingMessage,
   GraphServiceBaselineFailuresMessage,
+  GraphServiceExportMapMarkdownRequest,
+  MapMarkdownResult,
   GraphServiceRunIngestionResultMessage,
   GraphServiceShutdownRequest,
   GraphServiceStatusMessage,
@@ -201,6 +203,7 @@ import { loadLcovCoverage } from './lcov';
 import { indexRepository, stopCbmDaemon } from './mcp-client';
 import { sameProjectPath } from './same-project-path';
 import { deriveLiveNode } from './live-node';
+import { codeMapMarkdown } from './map-markdown';
 import {
   applyScopeChanged,
   isScopeChangedRequest,
@@ -3425,6 +3428,35 @@ async function handleExpandBlastRadiusRequest(
  * `requestId`, with `computeEntryCandidatesResult`'s result (which never
  * throws) — the same call the `list_entry_candidates` MCP tool makes.
  */
+/** W-148: true for a `graphService:exportMapMarkdown` request. */
+function isExportMapMarkdownRequest(data: unknown): data is GraphServiceExportMapMarkdownRequest {
+  if (typeof data !== 'object' || data === null) {
+    return false;
+  }
+  const { type, projectPath, requestId } = data as Record<string, unknown>;
+  return type === 'graphService:exportMapMarkdown' && typeof projectPath === 'string' && projectPath.length > 0 && typeof requestId === 'number';
+}
+
+/**
+ * W-148: the Code Map as Markdown (`map-markdown.ts`) — the cached whole-scope
+ * map (what the Code Map shows at "all"), each Node's summary state derived
+ * live, as `lookup_node` does, so a summary written since the last fetch is
+ * in it. The same guards as the other operations on the cached map.
+ */
+function computeMapMarkdownResult(projectPath: string): MapMarkdownResult {
+  const projectRoot = activeProjectPath;
+  const nodes = getActiveRawCodeMap() === null ? undefined : activeCodeMapNodes;
+  if (!projectRoot || !nodes || !activeCodeMapEdges) {
+    return { status: 'error', message: 'No project has finished indexing yet.' };
+  }
+  if (!sameProjectPath(projectRoot, projectPath)) {
+    return { status: 'error', message: 'The requested project is not the currently active project.' };
+  }
+  const live = nodes.map((node) => deriveLiveNode(node, { getRecord: getNodeRecord, coverageGapFiles: coverageGapFileSet }));
+  const projectName = path.basename(projectRoot);
+  return { status: 'ok', projectName, markdown: codeMapMarkdown({ projectName, nodes: live, edges: activeCodeMapEdges }) };
+}
+
 function handleListEntryCandidatesRequest(projectPath: string, requestId: number, section?: string): void {
   postListEntryCandidatesResultMessage({
     type: 'graphService:listEntryCandidatesResult',
@@ -4226,6 +4258,15 @@ process.parentPort?.on('message', (event) => {
       projectPath,
       requestId,
       result: INVALID_SECTION_RESULT,
+    });
+    return;
+  }
+  if (!isShuttingDown && isExportMapMarkdownRequest(event.data)) {
+    // W-148: answered synchronously from the cached map.
+    process.parentPort?.postMessage({
+      type: 'graphService:exportMapMarkdownResult',
+      requestId: event.data.requestId,
+      result: computeMapMarkdownResult(event.data.projectPath),
     });
     return;
   }

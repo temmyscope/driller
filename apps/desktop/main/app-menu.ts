@@ -115,6 +115,8 @@ export function zoomDirectionForInput(input: ZoomKeyInput, platform: NodeJS.Plat
 
 export interface AppMenuHandlers {
   onOpenFolder: () => void;
+  /** W-148: File ▸ Export Code Map as Markdown…. */
+  onExportMap: () => void;
   onZoom: (direction: ZoomDirection) => void;
 }
 
@@ -126,7 +128,7 @@ export interface AppMenuOptions {
 
 /**
  * The application menu template: the macOS app menu (roles), File (Open
- * Folder…, Close, and Quit off macOS), Edit (roles, so copy/paste keep
+ * Folder…, Export Code Map as Markdown… (W-148), Close, and Quit off macOS), Edit (roles, so copy/paste keep
  * working), View (zoom, full screen, and dev-only reload/DevTools) and
  * Window (roles).
  */
@@ -154,6 +156,7 @@ export function buildAppMenu(
 
   const fileSubmenu: MenuItemConstructorOptions[] = [
     { label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', click: () => handlers.onOpenFolder() },
+    { label: 'Export Code Map as Markdown…', click: () => handlers.onExportMap() },
     { type: 'separator' },
     { role: 'close' },
   ];

@@ -121,6 +121,7 @@ describe('buildAppMenu', () => {
   const calls: string[] = [];
   const handlers = {
     onOpenFolder: () => calls.push('open'),
+    onExportMap: () => calls.push('export'),
     onZoom: (direction: ZoomDirection) => calls.push(`zoom:${direction}`),
   };
 
@@ -136,6 +137,16 @@ describe('buildAppMenu', () => {
       (item.click as () => void)();
     }
     assert.deepEqual(calls, ['open', 'zoom:in', 'zoom:out', 'zoom:reset']);
+  });
+
+  // W-148: the Code Map as Markdown, saved where the engineer chooses.
+  it('offers Export Code Map as Markdown… in File, after Open Folder…', () => {
+    const file = buildAppMenu(handlers, { platform: 'darwin', isPackaged: true }).find((item) => item.label === 'File');
+    const labels = (file?.submenu as MenuItemConstructorOptions[]).map((item) => item.label);
+    assert.deepEqual(labels.slice(0, 2), ['Open Folder…', 'Export Code Map as Markdown…']);
+    calls.length = 0;
+    ((file?.submenu as MenuItemConstructorOptions[])[1]!.click as () => void)();
+    assert.deepEqual(calls, ['export']);
   });
 
   it('has no hidden items (their accelerators do not fire on Windows/Linux)', () => {

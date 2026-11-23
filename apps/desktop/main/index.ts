@@ -97,6 +97,7 @@ import {
   routeCodeMapReply,
 } from './code-map-requests';
 import { appendDiagnosticLogEntry, usageLog } from './diagnostic-log';
+import { createMapExportRelay, exportMapMarkdown, isExportMapMarkdownResultMessage } from './map-export';
 import { isHardwareAdvisoryPost, toRelayableHardwareAdvisory } from './hardware-advisory';
 import { saveActiveBackend } from './backend-switch-save';
 import { getEditorPreference, getJetBrainsProduct, setEditorPreference, setJetBrainsProduct } from './editor-settings';
@@ -973,6 +974,11 @@ function spawnGraphService(): void {
         return;
       }
       // P4-7c: validated at the process boundary by the relay.
+      // W-148: the Code Map as Markdown, for File ▸ Export.
+      if (isExportMapMarkdownResultMessage(message)) {
+        mapExportRelay.settleReply(message.requestId, message.result);
+        return;
+      }
       if (isListEntryCandidatesResultMessage(message)) {
         entryCandidatesRelay.settleReply(message.requestId, message.result, message.section);
         return;
@@ -1071,6 +1077,7 @@ function spawnGraphService(): void {
     diffScopeCarryRelay.settleAll('Graph Service exited before the base ref could be checked.');
     // P4-7c: the same for a pending entry-candidates listing.
     entryCandidatesRelay.settleAll('Graph Service exited before the entry candidates could be listed.');
+    mapExportRelay.settleAll('Graph Service exited before the Code Map could be exported.');
     if (code === 0 || isGraphServiceShuttingDown) {
       // A deliberate shutdown (app quit, or teardownGraphService's 2s kill
       // fallback) can exit with a non-zero/null code too — that's not an
@@ -2530,11 +2537,37 @@ function handleMenuOpenFolder(): void {
   }
 }
 
+// W-148: the Code Map as Markdown, saved where the engineer chooses
+// (map-export.ts). Errors are shown in a message box; a save needs none —
+// the save dialog was the confirmation.
+const mapExportRelay = createMapExportRelay({
+  service: () => (graphService && !isGraphServiceShuttingDown ? graphService : null),
+  setTimer: (callback, ms) => setTimeout(callback, ms),
+  clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+});
+
+function handleMenuExportMap(): void {
+  void exportMapMarkdown({
+    projectPath: currentProjectPath,
+    relay: mapExportRelay,
+    chooseFile: async (defaultPath) => {
+      const options = { title: 'Export Code Map as Markdown', defaultPath, filters: [{ name: 'Markdown', extensions: ['md'] }] };
+      const choice = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+      return choice.canceled || choice.filePath === undefined || choice.filePath === '' ? undefined : choice.filePath;
+    },
+  }).then((outcome) => {
+    if (outcome.status === 'error') {
+      const box = { type: 'warning' as const, message: 'The Code Map was not exported.', detail: outcome.message };
+      void (mainWindow ? dialog.showMessageBox(mainWindow, box) : dialog.showMessageBox(box));
+    }
+  });
+}
+
 function installAppMenu(): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       buildAppMenu(
-        { onOpenFolder: handleMenuOpenFolder, onZoom: handleZoom },
+        { onOpenFolder: handleMenuOpenFolder, onExportMap: handleMenuExportMap, onZoom: handleZoom },
         { platform: process.platform, isPackaged: app.isPackaged },
       ),
     ),
