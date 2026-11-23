@@ -425,7 +425,7 @@ async function main(): Promise<number> {
     log(`Real userData untouched (${realUserData}): ${realChanges.length === 0 ? 'yes' : `NO — ${realChanges.join(', ')}`}`);
     log(`total: ${((Date.now() - runStartedAt.getTime()) / 1000).toFixed(1)} s (limit ${E2E_RUN_LIMIT_MS / 60_000} min)`);
     if (options.report) {
-      log(`\n=== Report (copy into live-ui-test-tracker.md by hand)\n${formatReport(outcomes, reportDate(runStartedAt))}`);
+      log(`\n=== Report (copy into docs/deferred-work.md or docs/closed-work.md by hand)\n${formatReport(outcomes, reportDate(runStartedAt))}`);
       for (const j of notRun) for (const row of j.rows) log(`${row}  ❌ not run (the run was interrupted or out of time)`);
     }
     if (cacheLeft.length > 0) log(`temp dir left behind: ${cacheLeft.join(', ')}`);

@@ -1,12 +1,13 @@
 /**
  * P4-8i: what a journey is, and the pure parts of running several.
  *
- * A journey is one tracker row group (`live-ui-test-tracker.md`'s item id,
- * e.g. `P0-5`) checked end to end against the real dev app. Each journey
+ * A journey is one group of owed live checks (an item id, e.g. `P0-5`)
+ * checked end to end against the real dev app. Each journey
  * gets its own app on a fresh temp userData and its own fixture copy, so
  * journeys never depend on each other; `run.ts` starts, drives and tears
- * down one at a time. The harness never writes the tracker: `--report`
- * prints one line per row for a human to copy.
+ * down one at a time. The harness never writes the record: `--report`
+ * prints one line per row for a human to copy (W-132: into the item's row in
+ * `docs/deferred-work.md`, or its closing row in `docs/closed-work.md`).
  */
 import type { Page } from 'playwright-core';
 
@@ -131,8 +132,9 @@ export function firstFailure(outcome: JourneyOutcome): string {
 }
 
 /**
- * `--report`: one line per tracker row, `✅ <date> (e2e)` or `❌ <step>`.
- * A human copies these into `live-ui-test-tracker.md`; nothing here writes it.
+ * `--report`: one line per row, `✅ <date> (e2e)` or `❌ <step>`.
+ * A human copies these into the backlog (W-132: `docs/deferred-work.md`'s
+ * row, or `docs/closed-work.md` when it closes); nothing here writes it.
  */
 export function formatReport(outcomes: readonly JourneyOutcome[], date: string): string {
   const rows = outcomes.flatMap((o) => o.journey.rows.map((row) => ({ row, outcome: o })));

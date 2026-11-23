@@ -115,9 +115,12 @@ measurement:
    stylesheet unnoticed again (`W-126`, closed 2026-11-09). What remains is that
    the leg's own last green run was 2026-10-25 and nothing says so but this
    row.
-2. **`live-ui-test-tracker.md` is cited and absent** — by the backlog's own
-   history, and by roughly thirty "live check owed" markers. Eleven items under
-   *Needs a run* in [deferred-work.md](deferred-work.md) belong in it. `W-132`.
+2. **Owed live checks are registered in the backlog itself.** The old
+   pointer to a `live-ui-test-tracker.md` that never existed is gone (`W-132`,
+   closed 2026-11-23): an owed run is a row under *Needs a run, not a reader*
+   in [deferred-work.md](deferred-work.md), and an e2e `--report` line is
+   copied into that row, or into its closing row in
+   [closed-work.md](closed-work.md).
 
 ## Not built, deliberately
 
