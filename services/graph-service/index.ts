@@ -229,6 +229,7 @@ import {
 import { toProjectRelativePosixPath } from './project-path';
 import { isTestPath } from './test-code';
 import { startMcpServer, type ClosedProject, type SectionCodeMapLookup } from './mcp-server';
+import { provideAgentOps } from './agent-ops';
 import { QODO_SOURCE_TOOL, runQodoIngestion } from './qodo-adapter';
 import {
   flushNodeRecordStore,
@@ -1067,6 +1068,15 @@ try {
   // message it already gives before the first fetch, and the same stamp
   // `getSectionCodeMap`, diff scope, Blast Radius expansion and entry
   // candidates ask for.
+  // W-074: the operations the agent tools call, handed over rather than
+  // imported by `mcp-server.ts` (which made the two modules a cycle).
+  provideAgentOps({
+    computePathTraceResult,
+    computeBlastRadiusExpansionResult,
+    computeEntryCandidatesResult,
+    computeDiffScopeResult,
+    getCoverageSummaryResult,
+  });
   closeMcpServer = startMcpServer(
     () => (getActiveRawCodeMap() === null ? undefined : activeCodeMapNodes),
     postMcpServerStatus,

@@ -86,13 +86,9 @@ import {
   type NodeLookupResult,
   type UnknownSectionResult,
 } from '@driller/graph-contracts';
-import {
-  computeBlastRadiusExpansionResult,
-  computeDiffScopeResult,
-  computeEntryCandidatesResult,
-  computePathTraceResult,
-  getCoverageSummaryResult,
-} from './index';
+// W-074: from `index.ts`, but through `agent-ops.ts` — never `import ... from './index'`,
+// which made the two modules a cycle and started the service on import.
+import { agentOps } from './agent-ops';
 import { sectionOfFile } from './project-scope';
 
 /**
@@ -480,7 +476,7 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
     },
     // P4-4 phase 2b: `section` is passed through as given — `undefined` when
     // omitted, which is exactly the pre-section call. W-147: likewise `to`.
-    async ({ projectPath, query, section, to }) => jsonToolResult(await computePathTraceResult(projectPath, query, section, to)),
+    async ({ projectPath, query, section, to }) => jsonToolResult(await agentOps().computePathTraceResult(projectPath, query, section, to)),
   );
 }
 
@@ -590,7 +586,7 @@ export function registerExpandBlastRadiusTool(server: Pick<McpServer, 'registerT
     },
     // P4-4 phase 2b: `section` passed through (`undefined` when omitted — the pre-section call).
     async ({ projectPath, nodeIds, section }) =>
-      jsonToolResult(computeBlastRadiusExpansionResult(projectPath, nodeIds, section)),
+      jsonToolResult(agentOps().computeBlastRadiusExpansionResult(projectPath, nodeIds, section)),
   );
 }
 
@@ -661,7 +657,7 @@ export function registerListEntryCandidatesTool(server: Pick<McpServer, 'registe
     // `section` passed through (`undefined` when omitted — the whole scope).
     // P4-7h: the same result, its relations cut for agents.
     async ({ projectPath, section }) =>
-      jsonToolResult(toAgentEntryCandidatesResult(computeEntryCandidatesResult(projectPath, section))),
+      jsonToolResult(toAgentEntryCandidatesResult(agentOps().computeEntryCandidatesResult(projectPath, section))),
   );
 }
 
@@ -718,7 +714,7 @@ export function registerGetCoverageSummaryTool(server: Pick<McpServer, 'register
           .describe("Where in the gap-file list to start: 0 (the default) for the first page, or a reply's 'nextOffset' for the next."),
       }),
     },
-    async ({ projectPath, offset }) => jsonToolResult(toAgentCoverageSummaryResult(getCoverageSummaryResult(projectPath), offset ?? 0)),
+    async ({ projectPath, offset }) => jsonToolResult(toAgentCoverageSummaryResult(agentOps().getCoverageSummaryResult(projectPath), offset ?? 0)),
   );
 }
 
@@ -764,7 +760,7 @@ export function registerComputeDiffScopeTool(server: Pick<McpServer, 'registerTo
       // as `''` rather than `undefined`, diverging from that documented
       // behavior.
       const trimmedBaseRef = baseRef?.trim();
-      const result = await computeDiffScopeResult(
+      const result = await agentOps().computeDiffScopeResult(
         projectPath,
         trimmedBaseRef && trimmedBaseRef.length > 0 ? trimmedBaseRef : undefined,
         // P4-4 phase 2b: `undefined` when omitted — the pre-section call.
