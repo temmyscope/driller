@@ -79,6 +79,7 @@ import {
   SIMILAR_TO_MAX_ENTRIES,
   SIMILAR_TO_MIN_JACCARD,
   TESTED_BY_MAX_TESTS,
+  type CoverageSummaryResult,
   type EntryCandidatesResult,
   type FoldedModule,
   type FoldedType,
@@ -478,7 +479,8 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
 // P5-i (founder 2026-10-15, §2.9): at first release, collapse the unreleased 1.5.0–1.11.0 series into one minor bump.
 // W-039 (1.17.0): a Node whose summary attempt failed carries `summaryFailure`, its reason (additive).
 // W-045 (1.18.0): a percentile tie that would overflow the top 10% is left out of `severe` (a severity value, not a shape).
-export const MCP_SERVER_VERSION = '1.18.0';
+// W-069 (1.19.0): get_coverage_summary pages its gap files (an optional offset; gapPathsTotal, nextOffset), additive.
+export const MCP_SERVER_VERSION = '1.19.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,
@@ -650,6 +652,63 @@ export function registerListEntryCandidatesTool(server: Pick<McpServer, 'registe
     // P4-7h: the same result, its relations cut for agents.
     async ({ projectPath, section }) =>
       jsonToolResult(toAgentEntryCandidatesResult(computeEntryCandidatesResult(projectPath, section))),
+  );
+}
+
+/** W-069: at most this many gap files per `get_coverage_summary` reply. */
+export const AGENT_GAP_PATHS_PAGE_MAX = 500;
+
+/** `get_coverage_summary`'s result: an `ok` one carries the total and the next page's offset whenever its gap files do not all fit. */
+export type AgentCoverageSummaryResult =
+  | Exclude<CoverageSummaryResult, { status: 'ok' }>
+  | (Extract<CoverageSummaryResult, { status: 'ok' }> & { gapPathsTotal?: number; nextOffset?: number });
+
+/**
+ * W-069: `getCoverageSummaryResult`'s result as the `get_coverage_summary`
+ * tool returns it. A large repo can have thousands of gap files, and they
+ * all went into one reply; now an `ok` result carries one page of them, from
+ * `offset`, at most `AGENT_GAP_PATHS_PAGE_MAX`. When the list does not fit in
+ * one page, `gapPathsTotal` says how many there are and `nextOffset` where
+ * the next page starts (absent on the last). The counts are never paged. A
+ * list that fits, read from the start, is returned exactly as before.
+ */
+export function toAgentCoverageSummaryResult(result: CoverageSummaryResult, offset: number): AgentCoverageSummaryResult {
+  if (result.status !== 'ok') {
+    return result;
+  }
+  const all = result.coverage.gapPaths;
+  if (offset === 0 && all.length <= AGENT_GAP_PATHS_PAGE_MAX) {
+    return result;
+  }
+  const end = offset + AGENT_GAP_PATHS_PAGE_MAX;
+  return {
+    status: 'ok',
+    coverage: { ...result.coverage, gapPaths: all.slice(offset, end) },
+    gapPathsTotal: all.length,
+    ...(end < all.length ? { nextOffset: end } : {}),
+  };
+}
+
+/** Registers the `get_coverage_summary` tool (Story 5.1, Phase 2); W-069: extracted, and paged. */
+export function registerGetCoverageSummaryTool(server: Pick<McpServer, 'registerTool'>): void {
+  server.registerTool(
+    'get_coverage_summary',
+    {
+      title: 'Get the index coverage summary',
+      description:
+        "Retrieve the current index's coverage-check summary (skipped/parse-partial file counts and gap paths) for a project. Returns an explicit result state: 'ok' with the coverage summary, 'unavailable' when the project is indexed but no coverage summary was captured (distinct from an error), or 'error' when the project isn't the currently indexed one. " +
+        `'gapPaths' holds at most ${AGENT_GAP_PATHS_PAGE_MAX} files, from 'offset' (default 0); when the list does not fit in one reply, 'gapPathsTotal' is how many gap files there are and 'nextOffset' (absent on the last page) is the offset to ask for next. The counts always describe the whole index.`,
+      inputSchema: z.object({
+        projectPath: z.string().describe('The absolute path of the project to query — must match the currently indexed project.'),
+        offset: z
+          .number()
+          .int()
+          .min(0, 'offset must not be negative.')
+          .optional()
+          .describe("Where in the gap-file list to start: 0 (the default) for the first page, or a reply's 'nextOffset' for the next."),
+      }),
+    },
+    async ({ projectPath, offset }) => jsonToolResult(toAgentCoverageSummaryResult(getCoverageSummaryResult(projectPath), offset ?? 0)),
   );
 }
 
@@ -865,20 +924,7 @@ export function startMcpServer(
 
     registerComputeDiffScopeTool(server);
 
-    server.registerTool(
-      'get_coverage_summary',
-      {
-        title: 'Get the index coverage summary',
-        description:
-          "Retrieve the current index's coverage-check summary (skipped/parse-partial file counts and gap paths) for a project. Returns an explicit result state: 'ok' with the coverage summary, 'unavailable' when the project is indexed but no coverage summary was captured (distinct from an error), or 'error' when the project isn't the currently indexed one.",
-        inputSchema: z.object({
-          projectPath: z.string().describe('The absolute path of the project to query — must match the currently indexed project.'),
-        }),
-      },
-      async ({ projectPath }) => {
-        return jsonToolResult(getCoverageSummaryResult(projectPath));
-      },
-    );
+    registerGetCoverageSummaryTool(server);
     return mcpServer;
   };
 
