@@ -64,6 +64,7 @@ import {
   realUserDataDir,
   refusedHosts,
   removeTempDirs,
+  removeTempDirsSettled,
   runSteps,
   snapshotDir,
   startAppProcess,
@@ -377,6 +378,9 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
   return outcome;
 }
 
+/** W-173: how long the summary watches the removed CBM cache folder for a late recreation. */
+const CBM_CACHE_SETTLE_MS = 2_000;
+
 async function main(): Promise<number> {
   let options: ReturnType<typeof parseCliArgs>;
   let journeys: Journey[];
@@ -412,9 +416,11 @@ async function main(): Promise<number> {
   const realBefore = snapshotDir(realUserData);
   const outcomes: JourneyOutcome[] = [];
 
-  const summarize = (): number => {
+  const summarize = async (): Promise<number> => {
     // Every journey stopped its own CBM, so the shared cache dir can go.
-    const cacheLeft = removeTempDirs([cbmCacheDir]);
+    // W-173: watched for a moment after, since something recreated it after
+    // removal on every run; removed again if so, and said.
+    const { left: cacheLeft, recreated } = await removeTempDirsSettled([cbmCacheDir], { settleMs: CBM_CACHE_SETTLE_MS });
     const realChanges = diffSnapshots(realBefore, snapshotDir(realUserData));
     log('\n=== Summary');
     for (const o of outcomes) {
@@ -429,6 +435,7 @@ async function main(): Promise<number> {
       for (const j of notRun) for (const row of j.rows) log(`${row}  ❌ not run (the run was interrupted or out of time)`);
     }
     if (cacheLeft.length > 0) log(`temp dir left behind: ${cacheLeft.join(', ')}`);
+    if (recreated.length > 0) log(`temp dir recreated after removal (W-173), removed again: ${recreated.join(', ')}`);
     const ok = cacheLeft.length === 0 && realChanges.length === 0 && notRun.length === 0 && outcomes.every((o) => o.ok);
     return ok ? EXIT.pass : EXIT.fail;
   };
@@ -440,7 +447,7 @@ async function main(): Promise<number> {
     void (async () => {
       const outcome = await active?.abort(exitCode, reason);
       if (outcome !== undefined && !outcomes.includes(outcome)) outcomes.push({ ...outcome, ok: false });
-      summarize();
+      await summarize();
       process.exit(exitCode);
     })();
   });
@@ -451,7 +458,7 @@ async function main(): Promise<number> {
     void (async () => {
       const outcome = await active?.abort(EXIT.fail, `exceeded the ${E2E_RUN_LIMIT_MS / 60_000} min run limit`);
       if (outcome !== undefined && !outcomes.includes(outcome)) outcomes.push({ ...outcome, ok: false });
-      summarize();
+      await summarize();
       process.exit(EXIT.fail);
     })();
   }, E2E_RUN_LIMIT_MS + 2 * KILL_GRACE_MS);

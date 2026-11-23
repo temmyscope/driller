@@ -65,7 +65,7 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-173** | `npm run e2e` leaves an empty `driller-e2e-cbm-*` folder in `$TMPDIR` after every run (ten from 2026-11-20 alone), although the summary removes the run's CBM cache folder and reports nothing left behind — something recreates it after removal, most likely a CBM process finishing its shutdown. Needs a run that watches the folder across teardown. | P3 · 0·0·0 | S | `e2e/run.ts` (`summarize`, `removeTempDirs([cbmCacheDir])`) |
+| **W-173** | `npm run e2e` leaves an empty `driller-e2e-cbm-*` folder in `$TMPDIR` after every run (ten from 2026-11-20 alone), although the summary removes the run's CBM cache folder and reports nothing left behind — something recreates it after removal, most likely a CBM process finishing its shutdown. Needs a run that watches the folder across teardown. `[2026-11-23]` The watch is in place: the summary now watches the folder for 2 s after removing it, removes it again if it reappears and logs `temp dir recreated after removal (W-173)` (`removeTempDirsSettled`, `harness.test.ts` W-173). Close on the next e2e run, by what that line says. | P3 · 0·0·0 | S | `e2e/run.ts` (`summarize`, `removeTempDirs([cbmCacheDir])`) |
 
 ### Founder feature requests
 

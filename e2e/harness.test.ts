@@ -50,6 +50,7 @@ import {
   realUserDataDir,
   refusedHosts,
   removeTempDirs,
+  removeTempDirsSettled,
   runSteps,
   snapshotDir,
   startAppProcess,
@@ -279,6 +280,33 @@ describe('temp-dir lifecycle', () => {
       chmodSync(parent, 0o755);
     }
     assert.deepEqual(removeTempDirs([parent]), []);
+  });
+});
+
+/**
+ * W-173: every e2e run left an empty `driller-e2e-cbm-*` folder behind,
+ * though the summary removed it and reported nothing left — something
+ * recreated it after removal, most likely a CBM process finishing its
+ * shutdown. The summary now watches a removed folder for a moment, removes it
+ * again if it comes back, and says so, so the run is clean and the next one
+ * shows when it happens.
+ */
+describe('W-173: a temp dir recreated just after removal', () => {
+  it('is removed again and reported as recreated', async () => {
+    const dir = makeTempDir(TEMP_PREFIXES.cbmCache);
+    made.push(dir);
+    // A late writer (a CBM process finishing its shutdown) makes the folder again.
+    const late = setTimeout(() => mkdirSync(dir, { recursive: true }), 20);
+    const result = await removeTempDirsSettled([dir], { settleMs: 120 });
+    clearTimeout(late);
+    assert.deepEqual(result, { left: [], recreated: [dir] });
+    assert.equal(existsSync(dir), false);
+  });
+
+  it('a folder that stays gone is simply removed', async () => {
+    const dir = makeTempDir(TEMP_PREFIXES.cbmCache);
+    made.push(dir);
+    assert.deepEqual(await removeTempDirsSettled([dir], { settleMs: 30 }), { left: [], recreated: [] });
   });
 });
 

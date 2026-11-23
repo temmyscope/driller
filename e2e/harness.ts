@@ -330,6 +330,31 @@ export function removeTempDirs(dirs: readonly string[]): string[] {
   return left;
 }
 
+/**
+ * W-173: `removeTempDirs`, then a watch of `settleMs` over the removed dirs —
+ * one that reappears (something still running wrote it again, most likely a
+ * CBM process finishing its shutdown) is removed again and named in
+ * `recreated`. `left` is what is still present at the end.
+ */
+export async function removeTempDirsSettled(
+  dirs: readonly string[],
+  { settleMs, pollMs = 10 }: { settleMs: number; pollMs?: number },
+): Promise<{ left: string[]; recreated: string[] }> {
+  removeTempDirs(dirs);
+  const recreated = new Set<string>();
+  const until = Date.now() + settleMs;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    for (const dir of dirs) {
+      if (existsSync(dir)) {
+        recreated.add(dir);
+        removeTempDirs([dir]);
+      }
+    }
+  }
+  return { left: removeTempDirs(dirs), recreated: [...recreated] };
+}
+
 // ---------------------------------------------------------------------------
 // Steps and limits
 // ---------------------------------------------------------------------------
