@@ -7677,8 +7677,13 @@ export function CodeMap({
     setExpandedCommunities(NO_EXPANDED_COMMUNITIES);
   }, [currentRevealKey]);
 
-  /** Set when the Grouped/All Nodes toggle asks for All Nodes; consumed once the new layout exists. */
-  const pendingAllNodesOpenRef = useRef(false);
+  /**
+   * The mode the Grouped/All Nodes toggle just asked for; consumed once its
+   * layout exists, when the view is placed for it. W-026: both directions —
+   * Grouped's collapsed layout has coordinates of its own, so a viewport left
+   * by All Nodes means nothing there.
+   */
+  const pendingCommunityModeOpenRef = useRef<CommunityViewMode | null>(null);
 
   const collapsedCommunities = useMemo(
     () =>
@@ -7776,7 +7781,7 @@ export function CodeMap({
       // The opening view is placed by the effect below, not here: this tick's
       // `fullGrid` still describes the collapsed layout, so the All Nodes
       // coordinates do not exist yet.
-      pendingAllNodesOpenRef.current = next === 'all';
+      pendingCommunityModeOpenRef.current = next;
       setExpandedCommunities(expandedForMode(partition, next));
       announceReveal(
         next === 'all'
@@ -8178,8 +8183,10 @@ export function CodeMap({
    */
   const layoutBoundsRef = useRef(layoutBounds);
   layoutBoundsRef.current = layoutBounds;
+  const lodInputNodesRef = useRef(lodInputNodes);
+  lodInputNodesRef.current = lodInputNodes;
   useEffect(() => {
-    if (!pendingAllNodesOpenRef.current || communityMode !== 'all') {
+    if (pendingCommunityModeOpenRef.current === null || communityMode !== pendingCommunityModeOpenRef.current) {
       return;
     }
     const instance = reactFlowInstanceRef.current;
@@ -8189,7 +8196,23 @@ export function CodeMap({
     if (instance === null || grid === null || bounds.width <= 0 || container.width <= 0) {
       return;
     }
-    pendingAllNodesOpenRef.current = false;
+    pendingCommunityModeOpenRef.current = null;
+    if (communityMode === 'grouped') {
+      // W-026: back to the overview Grouped opens at — the same placement as
+      // the map's first view, over the collapsed layout.
+      const overview = initialViewport({
+        nodes: lodInputNodesRef.current,
+        cardSize: { width: NODE_CARD_FALLBACK_WIDTH, height: NODE_CARD_FALLBACK_HEIGHT },
+        viewport: container,
+        minReadableZoom: ROUTE_MIN_READABLE_ZOOM,
+        maxZoom: MAP_MAX_ZOOM,
+        lodThreshold: LOD_ZOOM_THRESHOLD,
+      });
+      if (overview !== null) {
+        void instance.setViewport({ x: overview.x, y: overview.y, zoom: overview.zoom }, { duration: 300 });
+      }
+      return;
+    }
     const opening = allNodesOpeningView(bounds, grid.blocks, container);
     instance.setCenter(opening.center.x, opening.center.y, { zoom: opening.zoom, duration: 300 });
     if (opening.openedOn !== undefined) {

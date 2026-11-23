@@ -317,6 +317,42 @@ describe('the Grouped / All Nodes toggle', () => {
   });
 });
 
+/** The canvas's pan and zoom, as React Flow writes it. */
+function viewportTransform(): string {
+  return document.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform ?? '';
+}
+
+/**
+ * W-026: All Nodes is placed when it opens (on the largest community, or the
+ * whole map); Grouped was not, so switching back kept a viewport chosen for a
+ * layout whose coordinates no longer exist — the cards could be anywhere, or
+ * off screen. Grouped now returns to the overview it opens at.
+ */
+describe('W-026: switching back to Grouped', () => {
+  it('returns to the overview Grouped opened at, not wherever All Nodes left the view', BUDGET, async () => {
+    await mountGrouped();
+    const overview = await waitFor(() => {
+      measure();
+      const transform = viewportTransform();
+      assert.match(transform, /scale/, 'the first fit has placed the view');
+      return transform;
+    }, FIND);
+    const group = screen.getByRole('group', { name: 'Community view' });
+
+    fireEvent.click(within(group).getByRole('button', { name: 'All Nodes' }));
+    await waitFor(() => {
+      measure();
+      assert.notEqual(viewportTransform(), overview, 'All Nodes places a view of its own');
+    }, FIND);
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Grouped' }));
+    await waitFor(() => {
+      measure();
+      assert.equal(viewportTransform(), overview, 'Grouped is back where it opened');
+    }, FIND);
+  });
+});
+
 describe('a map the view does not apply to', () => {
   it('draws every Node, offers no toggle, and says why', BUDGET, async () => {
     // The seven-Node `path-trace-basic` fixture: too few to group.
