@@ -148,6 +148,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-23
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-009` | `detectStaleness` read a Node's record, awaited a stat/read of the file, then wrote `stale`; a summary written meanwhile by `generateSummaries` or `regenerateNodeSummary` could get a verdict computed against the summary it replaced. | ✅ | Before writing, the record is read again and the verdict is written (and reported) only while its summary still has the `generatedAt` and `sourceHash` that were compared against. `source-baseline.test.ts` W-009 (a regeneration lands while the pass awaits the file). |
+
 ## Closed 2026-11-21
 
 | Was | What it was | | Closed by |

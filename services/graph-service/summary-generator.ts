@@ -619,7 +619,18 @@ export async function detectStaleness(
     if (isSuperseded()) {
       return;
     }
-    if (record?.stale === isStale) {
+    // W-009: the file was checked across awaits, and a summary written
+    // meanwhile (a generation or regeneration finishing) has its own baseline.
+    // This verdict is about `baseline`, so it is written only while that is
+    // still the record's summary.
+    const current = getNodeRecord(node.id);
+    if (
+      current?.summary?.generatedAt !== baseline.generatedAt ||
+      current.summary.sourceHash !== baseline.sourceHash
+    ) {
+      continue;
+    }
+    if (current.stale === isStale) {
       // No change from the record's current state — skip the write
       // entirely (nothing for `mergeNodeRecord` to actually do).
       continue;

@@ -20,7 +20,7 @@ import { after, describe, it } from 'node:test';
 import type { CodeMapNode } from '@driller/ipc-contracts';
 
 import { captureSourceBaseline, detectStaleness, generateSummaries } from './summary-generator';
-import { getNodeRecord } from './node-record-store';
+import { getNodeRecord, mergeNodeRecord } from './node-record-store';
 
 const made: string[] = [];
 after(() => {
@@ -94,5 +94,31 @@ describe('W-007: an edit made while the model worked shows as stale', () => {
     const stale: string[] = [];
     await detectStaleness(root, [node], () => false, (updates) => stale.push(...updates.filter((u) => u.stale).map((u) => u.id)));
     assert.deepEqual(stale, [node.id], 'and the edit made meanwhile shows as stale');
+  });
+});
+
+/**
+ * W-009: the staleness pass reads a Node's record, then awaits the file, then
+ * writes its verdict. A summary written in that gap (a regeneration finishing)
+ * must not be judged against the summary it replaced.
+ */
+describe('W-009: a summary written while the staleness pass checks the file keeps its own verdict', () => {
+  it('a fresh summary of the edited source is not marked stale by a verdict about the old one', async () => {
+    const V2 = 'export function save() {\n  return 2;\n}\n';
+    const { root, node } = projectWith(V1);
+    const before = await captureSourceBaseline(root, node);
+    mergeNodeRecord(node.id, { summary: { text: 'Returns one.', model: 'test-model', generatedAt: '2026-11-23T10:00:00.000Z', ...before } });
+    // The user edits the file; the old summary is now out of date.
+    writeFileSync(path.join(root, 'src', 'orders.ts'), V2);
+    const after = await captureSourceBaseline(root, node);
+
+    const updates: Array<{ id: string; stale: boolean }> = [];
+    const pass = detectStaleness(root, [node], () => false, (batch) => updates.push(...batch));
+    // A regeneration of the edited source lands while the pass awaits the file.
+    mergeNodeRecord(node.id, { summary: { text: 'Returns two.', model: 'test-model', generatedAt: '2026-11-23T10:00:05.000Z', ...after } });
+    await pass;
+
+    assert.notEqual(getNodeRecord(node.id)?.stale, true, 'the new summary describes the file as it is');
+    assert.deepEqual(updates, [], 'and no card is told it went stale');
   });
 });
