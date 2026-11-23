@@ -17,7 +17,7 @@ import './test/domEnv';
 import { animatingElements, assertSameElement, cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import process, { env } from 'node:process';
+import process from 'node:process';
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CodeMapResult, EntryCandidatesResult, PathTraceResult } from '@driller/ipc-contracts';
@@ -60,6 +60,7 @@ import {
   type SectionName,
   fullMapPositions,
 } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
@@ -73,7 +74,7 @@ function assertAbsent(element: Element | null | undefined, what: string): void {
 
 
 /** 8a allows 20 s per test; these finish well under 2 s (doubled under CI, P4-8b's convention). */
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
 // `[2026-10-25]` Scaled for CI exactly as `BUDGET` above is. The test-level
 // budget was already doubled there for CI's slower machines, but the budget
 // for the waits INSIDE a test was left flat, so on CI every `waitFor` got half
@@ -90,7 +91,7 @@ const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
 // timeout (12s for that one) stays far above it. The same flat `FIND` next to
 // a scaled `BUDGET` is in every other DOM test file here; this fixes the one
 // that is failing rather than all of them at once.
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const N = FIXTURE_NODES;
 const S = SECTION_NODES;
 const ALL_IDS = Object.values(N).map((node) => node.id);
@@ -158,7 +159,7 @@ async function waitForDrawn(first: readonly string[] | { timeout: number }, seco
 // `[2026-10-25]` Scaled for CI like the test budget beside it. A flat inner
 // budget gave every `waitFor` half the allowance, relative to machine speed,
 // that the test around it got — see `4a1c48b` and status.md's row on it.
-const DRILL_WAIT = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
+const DRILL_WAIT = { timeout: 3_000 * TIME_SCALE };
 
 /** A control on a card (drawn and measured first), by role and name. */
 async function findOnCanvas(name: string | RegExp): Promise<HTMLElement> {

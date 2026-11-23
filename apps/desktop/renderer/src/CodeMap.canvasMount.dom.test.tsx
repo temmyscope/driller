@@ -14,17 +14,17 @@ import './test/domEnv';
 import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, render, waitFor } from '@testing-library/react';
 
 import { CodeMap } from './CodeMap';
 import { createFakeDrillerApi } from './test/fakeDrillerApi';
 import { FIXTURE_PROJECT_PATH, sectionedMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 
 describe('W-079: the canvas is hidden from the moment it mounts until its first fit', () => {
   it('never shows React Flow’s default view before the first fit', BUDGET, async () => {

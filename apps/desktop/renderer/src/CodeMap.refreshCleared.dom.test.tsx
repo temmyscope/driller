@@ -10,17 +10,17 @@ import './test/domEnv';
 import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import { createFakeDrillerApi } from './test/fakeDrillerApi';
 import { FIXTURE_NODES, FIXTURE_PROJECT_PATH, pathTraceBasicListing, pathTraceBasicMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 4_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 4_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const N = FIXTURE_NODES;
 const CLEARED = 'Re-indexed — the Path Trace was computed against the previous index, so it was cleared. Run it again.';
 

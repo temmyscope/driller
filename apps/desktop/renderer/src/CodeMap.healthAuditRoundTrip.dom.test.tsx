@@ -12,7 +12,6 @@ import './test/domEnv';
 import { animatingElements, cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { CodeMapMode } from './codeMapTypes';
@@ -20,11 +19,12 @@ import type { CodeMapMode } from './codeMapTypes';
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import { createFakeDrillerApi } from './test/fakeDrillerApi';
 import { FIXTURE_PROJECT_PATH, pathTraceBasicListing, pathTraceBasicMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 4_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 4_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 
 function props(mode: CodeMapMode, projectPath = FIXTURE_PROJECT_PATH): CodeMapProps {
   const noop = () => {};

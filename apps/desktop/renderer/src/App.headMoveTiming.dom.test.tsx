@@ -13,7 +13,6 @@ import './test/domEnv';
 import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { CodeMapResult, GraphServiceStatusMessage, RecentProject } from '@driller/ipc-contracts';
@@ -21,11 +20,12 @@ import type { CodeMapResult, GraphServiceStatusMessage, RecentProject } from '@d
 import { App } from './App';
 import { createFakeDrillerApi, type FakeDrillerApi } from './test/fakeDrillerApi';
 import { sectionedMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const PROJECT = '/work/head-moved';
 const recent: RecentProject = { path: PROJECT, name: 'head-moved', lastOpenedAt: '2026-11-14T09:00:00.000Z' };
 const headMoved = { indexedHead: 'aaaaaaa1111111', currentHead: 'bbbbbbb2222222' };

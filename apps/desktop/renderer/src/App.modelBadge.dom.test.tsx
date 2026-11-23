@@ -9,20 +9,20 @@ import './test/domEnv';
 import { cleanupAfterEach } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { BackendConfig, ModelStatusMessage, RecentProject } from '@driller/ipc-contracts';
 import { App } from './App';
 import { createFakeDrillerApi, type FakeDrillerApi } from './test/fakeDrillerApi';
 import { sectionedMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
 // `[2026-10-25]` Scaled for CI like the test budget beside it. A flat inner
 // budget gave every `waitFor` half the allowance, relative to machine speed,
 // that the test around it got — see `4a1c48b` and status.md's row on it.
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const PROJECT = '/work/badge-repo';
 const recent: RecentProject = { path: PROJECT, name: 'badge-repo', lastOpenedAt: '2026-10-18T09:00:00.000Z' };
 const AT = '2026-10-18T10:00:00.000Z';

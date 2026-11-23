@@ -17,7 +17,6 @@ import './test/domEnv';
 import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import {
   CodeMap,
@@ -32,16 +31,17 @@ import {
 import type { MapFooterState } from './appFrame';
 import { createFakeDrillerApi, type FakeDrillerApi } from './test/fakeDrillerApi';
 import { fullMapPositions, FIXTURE_NODES, FIXTURE_PROJECT_PATH, pathTraceBasicMap, syntheticMap, type CodeMapOk } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
 /** Spec P4-8c: each smoke mount under 2 s; doubled under CI (P4-8b's convention). */
-const MOUNT_BUDGET_MS = 2_000 * (env.CI === 'true' ? 2 : 1);
+const MOUNT_BUDGET_MS = 2_000 * TIME_SCALE;
 /** `findBy…`/`waitFor` wait this long at most — the fake settles at once. */
 // `[2026-10-25]` Scaled for CI like the test budget beside it. A flat inner
 // budget gave every `waitFor` half the allowance, relative to machine speed,
 // that the test around it got — see `4a1c48b` and status.md's row on it.
-const FIND = { timeout: 1_000 * (env.CI === 'true' ? 2 : 1) };
+const FIND = { timeout: 1_000 * TIME_SCALE };
 
 function mapFake(map: () => CodeMapOk = pathTraceBasicMap): FakeDrillerApi {
   const fake = createFakeDrillerApi({

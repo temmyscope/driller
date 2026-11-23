@@ -16,7 +16,6 @@ import './test/domEnv';
 import { cleanupAfterEach } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { ProjectOpenResult, RecentProject } from '@driller/ipc-contracts';
@@ -24,11 +23,12 @@ import type { ProjectOpenResult, RecentProject } from '@driller/ipc-contracts';
 import { App } from './App';
 import { createFakeDrillerApi } from './test/fakeDrillerApi';
 import { sectionedMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 
 const indexing: RecentProject = { path: '/work/still-indexing', name: 'still-indexing', lastOpenedAt: '2026-11-23T09:00:00.000Z' };
 const other: RecentProject = { path: '/work/the-other-one', name: 'the-other-one', lastOpenedAt: '2026-11-22T09:00:00.000Z' };

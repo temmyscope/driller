@@ -10,7 +10,6 @@ import './test/domEnv';
 import { cleanupAfterEach } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { OpenInEditorResult } from '@driller/ipc-contracts';
@@ -19,11 +18,12 @@ import { CodeMap, type CodeMapProps } from './CodeMap';
 import { findShown } from './test/canvasShown';
 import { createFakeDrillerApi } from './test/fakeDrillerApi';
 import { FIXTURE_NODES, FIXTURE_PROJECT_PATH, pathTraceBasicListing, pathTraceBasicMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 4_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 4_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const N = FIXTURE_NODES;
 
 async function openSourceThenEditor(result: OpenInEditorResult): Promise<HTMLElement> {

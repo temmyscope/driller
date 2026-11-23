@@ -7,22 +7,22 @@ import './test/domEnv';
 import { cleanupAfterEach } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { render, screen, within } from '@testing-library/react';
 import type { RecentProject } from '@driller/ipc-contracts';
 import { App } from './App';
 import { MODE_SWITCHER_HINT_ID } from './ModeSwitcher';
 import { createFakeDrillerApi, notStubbedMessage, type FakeDrillerApi } from './test/fakeDrillerApi';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
 /** Spec P4-8c: each smoke mount under 2 s; doubled under CI (P4-8b's convention). */
-const MOUNT_BUDGET_MS = 2_000 * (env.CI === 'true' ? 2 : 1);
+const MOUNT_BUDGET_MS = 2_000 * TIME_SCALE;
 /** `findBy…` waits this long at most — the fake settles at once. */
 // `[2026-10-25]` Scaled for CI like the test budget beside it. A flat inner
 // budget gave every `waitFor` half the allowance, relative to machine speed,
 // that the test around it got — see `4a1c48b` and status.md's row on it.
-const FIND = { timeout: 1_000 * (env.CI === 'true' ? 2 : 1) };
+const FIND = { timeout: 1_000 * TIME_SCALE };
 
 const RECENTS: RecentProject[] = [
   { path: '/work/alpha-service', name: 'alpha-service', lastOpenedAt: '2026-10-05T09:00:00.000Z' },

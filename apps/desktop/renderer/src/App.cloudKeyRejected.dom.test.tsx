@@ -14,7 +14,6 @@ import './test/domEnv';
 import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { CloudBackend, RecentProject } from '@driller/ipc-contracts';
@@ -22,11 +21,12 @@ import type { CloudBackend, RecentProject } from '@driller/ipc-contracts';
 import { App } from './App';
 import { createFakeDrillerApi, type FakeDrillerApi } from './test/fakeDrillerApi';
 import { sectionedMap } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const PROJECT = '/work/rejected-key';
 const OTHER = '/work/some-other-project';
 const recent: RecentProject = { path: PROJECT, name: 'rejected-key', lastOpenedAt: '2026-11-13T09:00:00.000Z' };

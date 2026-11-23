@@ -17,7 +17,6 @@ import './test/domEnv';
 import { animatingElements, cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import { createFakeDrillerApi, entryPinsStore, type DrillerStubs, type FakeDrillerApi } from './test/fakeDrillerApi';
@@ -28,6 +27,7 @@ import {
   sharedReachListing,
   sharedReachMap,
 } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
@@ -36,12 +36,12 @@ function assertAbsent(element: Element | null | undefined, what: string): void {
 }
 
 /** 8a allows 20 s per test; these finish well under 2 s (doubled under CI, P4-8b's convention). */
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
 const LONG = { timeout: 2 * BUDGET.timeout };
 // `[2026-10-25]` Scaled for CI like the test budget beside it. A flat inner
 // budget gave every `waitFor` half the allowance, relative to machine speed,
 // that the test around it got — see `4a1c48b` and status.md's row on it.
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const C = SHARED_REACH_CANDIDATES;
 const CANDIDATE_IDS = Object.values(C).map((node) => node.id);
 const MAP_SIZE = sharedReachMap().nodes.length;

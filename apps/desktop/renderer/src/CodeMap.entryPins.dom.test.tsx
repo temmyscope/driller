@@ -15,7 +15,6 @@ import './test/domEnv';
 import { animatingElements, cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { findShown, setCanvasForCards, shownCards, waitForAllShown, waitForShown } from './test/canvasShown';
 import { ENTRY_PINS_MAX, type EntryCandidatesResult, type EntryPinUpdateResult } from '@driller/ipc-contracts';
@@ -31,6 +30,7 @@ import {
   type FakeDrillerApi,
 } from './test/fakeDrillerApi';
 import { FIXTURE_NODES, FIXTURE_PROJECT_PATH, pathTraceBasicMap, rankedListing } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
@@ -43,11 +43,11 @@ function assertAbsent(element: Element | null | undefined, what: string): void {
 }
 
 /** 8a allows 20 s per test; these finish well under 2 s (doubled under CI, P4-8b's convention). */
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
 // `[2026-10-25]` Scaled for CI like the test budget beside it. A flat inner
 // budget gave every `waitFor` half the allowance, relative to machine speed,
 // that the test around it got — see `4a1c48b` and status.md's row on it.
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const N = FIXTURE_NODES;
 const PROJECT = FIXTURE_PROJECT_PATH;
 const OTHER_PROJECT = '/fixture/other';

@@ -16,17 +16,17 @@ import './test/domEnv';
 import { cleanupAfterEach, elementSize, resizeObservers } from './test/domEnv';
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { env } from 'node:process';
 import { act, render, waitFor } from '@testing-library/react';
 
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import { createFakeDrillerApi, type FakeDrillerApi } from './test/fakeDrillerApi';
 import { SECTION_NODES, sectionedMap, type CodeMapOk } from './test/mapFixture';
+import { TIME_SCALE } from './test/timeScale';
 
 afterEach(cleanupAfterEach);
 
-const BUDGET = { timeout: 3_000 * (env.CI === 'true' ? 2 : 1) };
-const FIND = { timeout: 1_500 * (env.CI === 'true' ? 2 : 1) };
+const BUDGET = { timeout: 3_000 * TIME_SCALE };
+const FIND = { timeout: 1_500 * TIME_SCALE };
 const PROJECT = '/work/late-summary';
 const SUMMARY = 'Validates an incoming order before it is saved.';
 const PENDING = 'Summary pending…';
