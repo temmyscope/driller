@@ -139,6 +139,20 @@ const SUMMARY_QUEUE_CONCURRENCY = 1;
  */
 export const sharedSummaryQueue = new PQueue({ concurrency: SUMMARY_QUEUE_CONCURRENCY });
 
+/**
+ * W-046: the queue priority of the `rank`-th Node of a whole-project run.
+ * The summary run and the judgment run each enqueue every Node at once; in
+ * arrival order, whichever enqueued first made the other wait behind its
+ * entire batch — on a large local run, Health Audit had no judgment until
+ * every summary was written. Ranked instead, the two take turns Node by Node
+ * (equal priorities keep arrival order), whichever started first. Always at
+ * or below 0, so `regenerateNodeSummary`'s on-demand priority 1 still goes
+ * ahead of both.
+ */
+export function generationPriority(rank: number): number {
+  return -rank;
+}
+
 // Small enough to keep a generated summary genuinely one line/sentence
 // without an expensive, unbounded generation per Node.
 const SUMMARY_MAX_TOKENS = 96;
@@ -952,7 +966,7 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
   }
 
   await Promise.all(
-    eligible.map((node) =>
+    eligible.map((node, rank) =>
       queue.add(async () => {
         if (isSuperseded()) {
           return;
@@ -1040,7 +1054,7 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
           return;
         }
         batcher.add({ id: node.id, summary: outcome.text });
-      }),
+      }, { priority: generationPriority(rank) }),
     ),
   );
   batcher.flush();

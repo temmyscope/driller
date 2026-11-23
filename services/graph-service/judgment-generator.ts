@@ -56,6 +56,7 @@ import { createCloudRunAuth, type CloudRunAuth } from './cloud-summary-generator
 import { getNodeRecord, mergeNodeRecord } from './node-record-store';
 import {
   ensureModelContext,
+  generationPriority,
   normalizeSummaryText,
   readNodeSource,
   sharedSummaryQueue,
@@ -462,7 +463,7 @@ export async function generateJudgments(options: GenerateJudgmentsOptions): Prom
   });
 
   await Promise.all(
-    eligible.map((node) =>
+    eligible.map((node, rank) =>
       queue.add(async () => {
         if (isSuperseded()) {
           return;
@@ -509,7 +510,7 @@ export async function generateJudgments(options: GenerateJudgmentsOptions): Prom
           return;
         }
         batcher.add({ id: node.id, judgment: outcome.text });
-      }),
+      }, { priority: generationPriority(rank) }),
     ),
   );
   batcher.flush();
