@@ -1184,7 +1184,8 @@ describe('CodeMap: a Blast Radius expansion whose section is gone (replaces the 
     await findCard(S.handler.name);
     await computeDiffScope();
     const alert = await screen.findByRole('alert', {}, FIND);
-    assert.match(alert.textContent ?? '', /The section "api" is not in this project's included subfolders\.$/);
+    // W-065 put a Retry action in the notice, after the message.
+    assert.match(alert.textContent ?? '', /The section "api" is not in this project's included subfolders\.Retry the blast radius$/);
     assert.equal(screen.queryByText('Computing blast radius…'), null);
   });
 });
