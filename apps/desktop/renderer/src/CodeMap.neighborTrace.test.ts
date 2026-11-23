@@ -437,3 +437,26 @@ describe('NodeNeighborPills: called only at load (P4-2 phase 3a)', () => {
     assert.equal(loadCallerPillTitle(['a.ts', 'b.ts', 'c.ts', 'd.ts']), 'Called at load by a.ts, b.ts, c.ts +1 more');
   });
 });
+
+/**
+ * W-089: the graph can hold the same call twice (two `CALLS` rows between one
+ * pair, each drawn as its own edge), and the highlight is keyed by the pair.
+ * Under FIX-2's rule — every real `CALLS` edge whose two ends the trace
+ * reached — that is right: both drawn copies are the call, so both light,
+ * and a parallel edge of another kind between the same pair does not.
+ */
+describe('W-089: parallel edges between two traced Nodes', () => {
+  it('both copies of a repeated call light up; a parallel USAGE edge does not', () => {
+    const mapEdges = [
+      { source: 'checkout', target: 'chargeCard', kind: 'CALLS' },
+      { source: 'checkout', target: 'chargeCard', kind: 'CALLS' },
+      { source: 'checkout', target: 'chargeCard', kind: 'USAGE' },
+    ];
+    const highlight = pathTraceHighlight(
+      { status: 'found', path: ['checkout', 'chargeCard'], parents: { checkout: null, chargeCard: 'checkout' }, depths: { checkout: 0, chargeCard: 1 } },
+      callEdgesOf(mapEdges),
+    );
+    const lit = mapEdges.map((edge) => isPathHighlightEdge(highlight, { source: edge.source, target: edge.target, label: edge.kind }));
+    assert.deepEqual(lit, [true, true, false]);
+  });
+});
