@@ -618,6 +618,10 @@ export function App() {
         // `normalizePathForComparisonLocal` (see its own doc comment for why
         // this can't just import that function) and applied to both sides.
         if (isDifferentProjectOpen(openProjectPathRef.current, result.project.path)) {
+          // W-085: main says whether this is a first-ever open, judged against
+          // every project it has opened — the Recent list keeps only ten, so a
+          // well-worn project that fell off it read as new. The list is the
+          // fallback only when main does not say.
           const normalizedNewPath = normalizePathForComparisonLocal(result.project.path);
           const wasAlreadyInRecentProjects =
             recentProjects === null
@@ -625,7 +629,8 @@ export function App() {
               : recentProjects.some(
                   (project) => normalizePathForComparisonLocal(project.path) === normalizedNewPath,
                 );
-          setMode(wasAlreadyInRecentProjects ? 'codeMap' : 'healthAudit');
+          const firstOpen = result.firstOpen ?? !wasAlreadyInRecentProjects;
+          setMode(firstOpen ? 'healthAudit' : 'codeMap');
           commitSectionShell(INITIAL_SECTION_SHELL_STATE);
           setPendingSectionFocus(null);
         }

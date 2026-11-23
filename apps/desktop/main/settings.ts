@@ -10,16 +10,18 @@
 import Store from 'electron-store';
 import type { RecentProject } from '@driller/ipc-contracts';
 
-import { withProjectOpened } from './recent-projects';
+import { isFirstOpen, withProjectKnown, withProjectOpened } from './recent-projects';
 
 interface SettingsSchema {
   recentProjects: RecentProject[];
+  /** W-085: every project opened (most recent first, capped), for the first-open rule. */
+  knownProjects: string[];
 }
 
 /** The subset of electron-store's API this module actually uses. */
 interface SettingsStore {
-  get(key: 'recentProjects', defaultValue: RecentProject[]): RecentProject[];
-  set(key: 'recentProjects', value: RecentProject[]): void;
+  get<K extends keyof SettingsSchema>(key: K, defaultValue: SettingsSchema[K]): SettingsSchema[K];
+  set<K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]): void;
 }
 
 /**
@@ -34,6 +36,7 @@ function createStore(): SettingsStore {
       name: 'driller-settings',
       defaults: {
         recentProjects: [],
+        knownProjects: [],
       },
     });
   } catch (error) {
@@ -41,11 +44,11 @@ function createStore(): SettingsStore {
       'Failed to initialize persisted settings store; falling back to an in-memory store for this session.',
       error,
     );
-    let inMemoryRecentProjects: RecentProject[] = [];
+    const inMemory: Partial<SettingsSchema> = {};
     return {
-      get: (_key, defaultValue) => inMemoryRecentProjects ?? defaultValue,
-      set: (_key, value) => {
-        inMemoryRecentProjects = value;
+      get: (key, defaultValue) => inMemory[key] ?? defaultValue,
+      set: (key, value) => {
+        inMemory[key] = value;
       },
     };
   }
@@ -62,17 +65,25 @@ export function listRecentProjects(): RecentProject[] {
   return Array.isArray(value) ? value : [];
 }
 
-/** Records a project as just-opened, moving it to the front of the list. */
-export function recordProjectOpened(projectPath: string): RecentProject {
+/**
+ * Records a project as just-opened, moving it to the front of the list, and
+ * says whether it is the project's first-ever open (W-085: judged against
+ * every project driller remembers opening, not only the ten listed).
+ */
+export function recordProjectOpened(projectPath: string): { project: RecentProject; firstOpen: boolean } {
   const project: RecentProject = {
     path: projectPath,
     name: pathBasename(projectPath),
     lastOpenedAt: new Date().toISOString(),
   };
+  const recent = listRecentProjects();
+  const known = store.get('knownProjects', []);
+  const firstOpen = isFirstOpen(known, recent, projectPath);
 
-  store.set('recentProjects', withProjectOpened(listRecentProjects(), project));
+  store.set('recentProjects', withProjectOpened(recent, project));
+  store.set('knownProjects', withProjectKnown(known, projectPath));
 
-  return project;
+  return { project, firstOpen };
 }
 
 function pathBasename(projectPath: string): string {

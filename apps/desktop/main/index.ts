@@ -1762,12 +1762,12 @@ function resolveOpenedFolder(folderPath: string): ProjectOpenResult {
     return decision.result;
   }
 
-  const project = recordProjectOpened(folderPath);
+  const { project, firstOpen } = recordProjectOpened(folderPath);
   currentProjectPath = project.path;
   spawnGraphService();
   sendIndexRequest(project.path);
 
-  return { status: 'opened', project, git: decision.git };
+  return { status: 'opened', project, git: decision.git, firstOpen };
 }
 
 async function handleOpenFolder(): Promise<ProjectOpenResult> {

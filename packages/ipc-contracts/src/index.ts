@@ -173,7 +173,19 @@ export interface GitDetectionResult {
 // ---------------------------------------------------------------------------
 
 export type ProjectOpenResult =
-  | { status: 'opened'; project: RecentProject; git: GitDetectionResult }
+  | {
+      status: 'opened';
+      project: RecentProject;
+      git: GitDetectionResult;
+      /**
+       * W-085: whether this installation has never opened this project
+       * before — main remembers every project it has opened, beyond the ten
+       * the Recent list keeps. A first-ever open lands in Health Audit.
+       * Absent from an older main; the renderer then falls back to the
+       * Recent list.
+       */
+      firstOpen?: boolean;
+    }
   | { status: 'not-a-git-repo'; path: string }
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
