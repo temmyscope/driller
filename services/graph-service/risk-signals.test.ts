@@ -109,6 +109,21 @@ describe('assignDeterministicSeverities — percentile thresholds', () => {
       assert.equal(spanning[0], 'severe');
       assert.equal(new Set(spanning.slice(1)).size, 1, 'the tied 20s all agree');
     });
+
+    // W-045: before, the cut took in that whole tie, and 20 of 20 Nodes read
+    // severe — "top 10%" meant nothing. A tie that would overflow the top
+    // 10% is left out whole; only a tie at the very top value can exceed it,
+    // since the highest value is always severe.
+    it(`${type}: a tie the cut falls inside of is left out whole, so severe stays within the top 10%`, () => {
+      const spanning = severitiesFor(type, [50, ...Array<number>(19).fill(20)]);
+      assert.deepEqual(spanning.filter((s) => s === 'severe').length, 1, 'only the 50');
+      assert.ok(spanning.slice(1).every((s) => s === 'moderate'), 'the tied 20s, together');
+
+      // 100 Nodes: 85 low, then 12 tied at 60 and 3 above them. The top 10%
+      // has 10 slots; the 60s would make it 15, so only the 3 above are severe.
+      const values = [...Array<number>(85).fill(2), ...Array<number>(12).fill(60), 70, 80, 90];
+      assert.equal(severitiesFor(type, values).filter((s) => s === 'severe').length, 3);
+    });
   }
 
   it('blast-radius and hotspot cuts are computed independently', () => {

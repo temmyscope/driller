@@ -189,6 +189,12 @@ export function recordBackedSignals(record: NodeRecord | undefined, location: Ri
  * values (`NaN`, `±Infinity`) are ignored — `NaN` would make the sort
  * order-dependent and an infinity would swallow the cut. `undefined` when
  * no finite value remains.
+ *
+ * W-045: a tie the slice's edge falls inside of is left out whole — the cut
+ * rises to the value above it — so the slice never holds more than its
+ * share. Before, the whole tie came in, and a map where most Nodes shared
+ * one value read mostly severe. The one exception is a tie at the very top
+ * value, which stays in: the highest value is always severe.
  */
 function percentileCut(values: readonly number[]): number | undefined {
   const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => b - a);
@@ -196,7 +202,13 @@ function percentileCut(values: readonly number[]): number | undefined {
     return undefined;
   }
   const topCount = Math.max(1, Math.ceil(sorted.length * SEVERE_PERCENTILE_TOP_FRACTION));
-  return sorted[topCount - 1];
+  const edge = sorted[topCount - 1]!;
+  if (topCount === sorted.length || sorted[topCount] !== edge) {
+    return edge;
+  }
+  // The edge's tie runs past the slice: the cut is the smallest value above it, if any.
+  const above = sorted.filter((value) => value > edge);
+  return above.length === 0 ? edge : above[above.length - 1];
 }
 
 /** P1-1: the project-wide percentile cuts `classifyDeterministicSeverity` reads. */
