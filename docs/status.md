@@ -95,8 +95,9 @@ section says what it means for the build, not what to do about it.
   (2026-10-25): a *warm* re-index of driller/app reported 5,501 Nodes / 27,931
   edges in 5 s with one file partially parsed. A single observation, not a
   benchmark.
-- **`lookup_node` and `get_coverage_summary` have no IPC channel** (`W-073`).
-  Parity rests on shared derivation, not a shared call.
+- **`lookup_node` and `get_coverage_summary` have no IPC channel**, by
+  decision (`W-073`, dropped 2026-11-23): parity rests on shared derivation,
+  pinned by `live-node.test.ts`, not a shared call the renderer would never make.
 - **Node records are never pruned** (`W-090`), and `diagnostic.log` has no
   rotation or size cap (`W-096`). Both grow for the life of an install.
 - **Light mode is not designed.** `[2026-11-17]` Dark mode is the only
