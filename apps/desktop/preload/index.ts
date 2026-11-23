@@ -28,6 +28,7 @@ import {
   type GraphServiceStatusMessage,
   type HardwareAdvisoryMessage,
   type JetBrainsProducts,
+  type UsageLogSummary,
   type LlmJudgmentProgressMessage,
   type McpServerStatusMessage,
   type ModelRetryResult,
@@ -206,6 +207,11 @@ const drillerApi: DrillerApi = {
   setEditorPreference: (value: EditorPreference): Promise<void> =>
     invoke(IpcChannels.settingsSetEditorPreference, value),
   getJetBrainsProducts: (): Promise<JetBrainsProducts> => invoke(IpcChannels.settingsGetJetBrainsProducts),
+  // W-151: the local, opt-in usage log.
+  getUsageLog: (): Promise<UsageLogSummary> => invoke(IpcChannels.usageLogGet),
+  setUsageLogEnabled: (enabled: boolean): Promise<UsageLogSummary> => invoke(IpcChannels.usageLogSetEnabled, enabled),
+  clearUsageLog: (): Promise<UsageLogSummary> => invoke(IpcChannels.usageLogClear),
+  recordReview: (ms: number): Promise<void> => invoke(IpcChannels.usageLogRecordReview, ms),
   setJetBrainsProduct: (scheme: string): Promise<void> =>
     invoke(IpcChannels.settingsSetJetBrainsProduct, scheme),
 

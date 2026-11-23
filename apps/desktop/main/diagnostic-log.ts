@@ -23,12 +23,16 @@ import { app } from 'electron';
 import type { DiagnosticLogEntry } from '@driller/ipc-contracts';
 
 import { createDiagnosticLog } from './diagnostic-log-file';
+import { createUsageLog } from './usage-log';
 
 // Resolved once, at module load — mirrors settings.ts's own module-level
 // store resolution under `app.getPath('userData')` (AD-5's established
 // userData-root convention), just for a plain appended file instead of an
 // electron-store-backed blob. W-096: bounded (`diagnostic-log-file.ts`).
 const diagnosticLog = createDiagnosticLog({ file: path.join(app.getPath('userData'), 'diagnostic.log') });
+
+/** W-151: the local, opt-in usage log, beside the diagnostic log under userData. Never sent anywhere. */
+export const usageLog = createUsageLog({ file: path.join(app.getPath('userData'), 'driller-usage-log.json') });
 
 /**
  * Appends one `DiagnosticLogEntry` to the local diagnostic log, one JSON

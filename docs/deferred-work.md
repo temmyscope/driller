@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**11 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
+**10 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
 
 ## How this is prioritized
 
@@ -75,12 +75,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | **W-149** | Add recommendation for PR size in PR review mode. This could be useful in cases where we have driller open while our AI agents are working on a PR. Driller could recommend when the context is good enough to create a PR and any added… *(was 2-1a)* `[2026-11-20]` **Decided (founder):** Build it. | P4 · 0·0·0 | L | `apps/desktop/renderer/src/prReviewMetrics.tsx` |
 | **W-150** | True progressive/partial Code Map rendering during an in-flight index (literal partial-Node-map availability before indexing fully completes) does not exist anywhere in the app — `codebase-memory-mcp`'s `index_repository` is a single… *(was NONE-01)* `[2026-11-20]` **Decided (founder):** Build it, knowing it needs the backend to index in parts, not only a change in driller. | P4 · 0·0·0 | XL | `services/graph-service/mcp-client.ts:375-390` |
 
-### Whether driller works as a product
-
-| ID | Work | Tier · B·H·R | Effort | Where |
-| --- | --- | --- | --- | --- |
-| **W-151** | Product success metrics are unestablished: daily founder use, review speed and confidence against the prior diff workflow, and independent organic adoption are jointly required, and none is measured. The only item here that bears on whether driller works as a *product* rather than as software. Keep measurements local and voluntary rather than introducing telemetry. *(was G-P4-c)* `[2026-11-20]` **Decided (founder):** A local, opt-in log: driller records on the user's machine only how often it is opened and how long reviews take, and shows that to the user. Nothing is sent anywhere. | P4 · 0·0·0 | L | nothing measures it |
-
 ### Needs a run, not a reader
 
 These cannot be settled by reading — each names the kind of run it needs. No
@@ -106,7 +100,7 @@ never existed; `W-132` folded that pointer in here.)
 | **P1** | 0 | — |
 | **P2** | 1 | `W-152` |
 | **P3** | 5 | `W-153`, `W-154`, `W-162`, `W-163`, `W-173` |
-| **P4** | 5 | `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
+| **P4** | 4 | `W-148`, `W-149`, `W-150`, `W-155` |
 | **Unscored (needs a run)** | 0 | — |
 
 ## Where this came from

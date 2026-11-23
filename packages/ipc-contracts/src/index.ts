@@ -1304,6 +1304,26 @@ export function isEditorPreference(value: unknown): value is EditorPreference {
 }
 
 /**
+ * W-151 (founder decision 2026-11-20): what the local, opt-in usage log shows
+ * the user — kept on this computer only, never sent (AD-21). A review is one
+ * stretch in PR Review Mode of 10 s or more.
+ */
+export interface UsageLogSummary {
+  /** Whether driller is keeping the log. Off until the user switches it on. */
+  enabled: boolean;
+  /** Times driller was opened in the last 7 days. */
+  opensLast7Days: number;
+  /** Times driller was opened in the last 30 days. */
+  opensLast30Days: number;
+  /** Reviews in the last 30 days. */
+  reviewsLast30Days: number;
+  /** The median of those reviews' lengths, in ms; `null` with none. */
+  medianReviewMs: number | null;
+  /** When the oldest kept event happened (ISO-8601); `null` when the log is empty. */
+  since: string | null;
+}
+
+/**
  * W-047: one JetBrains IDE registered on this machine — its URL scheme
  * (without `://`, e.g. `webstorm`) and the display name the OS reports.
  */
@@ -1767,6 +1787,11 @@ export const IpcChannels = {
   settingsSetEditorPreference: 'settings:setEditorPreference',
   settingsGetJetBrainsProducts: 'settings:getJetBrainsProducts',
   settingsSetJetBrainsProduct: 'settings:setJetBrainsProduct',
+  // W-151: the local, opt-in usage log.
+  usageLogGet: 'usageLog:get',
+  usageLogSetEnabled: 'usageLog:setEnabled',
+  usageLogClear: 'usageLog:clear',
+  usageLogRecordReview: 'usageLog:recordReview',
   settingsGetPrBotConfig: 'settings:getPrBotConfig',
   settingsSetPrBotEnabled: 'settings:setPrBotEnabled',
   settingsGetProjectScope: 'settings:getProjectScope',
@@ -1975,6 +2000,14 @@ export interface DrillerApi {
   getJetBrainsProducts: () => Promise<JetBrainsProducts>;
   /** W-047: chooses the JetBrains IDE files open in, by its scheme; an unknown scheme is ignored. */
   setJetBrainsProduct: (scheme: string) => Promise<void>;
+  /** W-151: what the local usage log holds, as Settings shows it. */
+  getUsageLog: () => Promise<UsageLogSummary>;
+  /** W-151: switches the local usage log on or off; resolves to what it then holds. */
+  setUsageLogEnabled: (enabled: boolean) => Promise<UsageLogSummary>;
+  /** W-151: empties the local usage log (it stays on or off as it was). */
+  clearUsageLog: () => Promise<UsageLogSummary>;
+  /** W-151: one review's length, in ms — recorded only while the log is on. */
+  recordReview: (ms: number) => Promise<void>;
   /**
    * Fetches the current PR-bot opt-in config for one project (Story 2.3,
    * Phase 1) — driller's first per-project settings read. Returns

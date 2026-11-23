@@ -141,6 +141,9 @@ export function DegradedSessionNotice({ showRetry, onRetry }: { showRetry: boole
   );
 }
 
+/** W-151: the shortest stretch in PR Review Mode that counts as a review in the usage log. */
+const MIN_REVIEW_MS = 10_000;
+
 export function App() {
   const [recentProjects, setRecentProjects] = useState<RecentProject[] | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -229,6 +232,25 @@ export function App() {
   // fixed `'codeMap'` — see `applyOpenResult`'s own comment for the two
   // outcomes.
   const [mode, setMode] = useState<Mode>('codeMap');
+  // W-151: one stretch in PR Review Mode is a review — its length goes to
+  // main's local usage log when the engineer leaves the mode or the project,
+  // and main keeps it only while the log is switched on. A glance (under
+  // `MIN_REVIEW_MS`) is not a review. A window closed mid-review is not
+  // counted: nothing is sent while the page unloads.
+  useEffect(() => {
+    if (mode !== 'prReview' || currentProjectPath === null) {
+      return undefined;
+    }
+    const startedAt = Date.now();
+    return () => {
+      const ms = Date.now() - startedAt;
+      if (ms >= MIN_REVIEW_MS) {
+        window.driller.recordReview(ms).catch((error: unknown) => {
+          console.warn('Could not record the review in the usage log.', error instanceof Error ? error.message : String(error));
+        });
+      }
+    };
+  }, [mode, currentProjectPath]);
   // P4-4 phase 1c: the selected section (`null` = `all`) — shell state like
   // `mode`, kept across a mode switch — plus the text of its one
   // `role="status"` announcement. Every transition is a pure function in

@@ -59,6 +59,7 @@ import type {
 import { stripIpcErrorPrefix } from '@driller/ipc-contracts';
 import { ActionableNotice } from './ActionableNotice';
 import { useModalLayer } from './useModalLayer';
+import { UsageLogSettings } from './UsageLogSettings';
 
 interface SettingsProps {
   onClose: () => void;
@@ -1909,6 +1910,8 @@ export function Settings({
               </>
             )}
           </fieldset>
+          {/* W-151: the local, opt-in usage log. */}
+          <UsageLogSettings />
         </div>
       </div>
     </div>

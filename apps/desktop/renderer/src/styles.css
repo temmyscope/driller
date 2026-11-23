@@ -571,6 +571,16 @@ code,
   letter-spacing: 0.04em;
 }
 
+/* W-151: the usage log's disclosure reads like a group legend, and can be opened. */
+.settings-panel__usage-log summary {
+  margin: 0 0 8px;
+  color: var(--text-mute);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
 /* `float` on the legend (above) keeps it inside the padding box like the
    mockup's; the first row clears it. */
 .settings-panel__group legend + * {

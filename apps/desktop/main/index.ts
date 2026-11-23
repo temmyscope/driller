@@ -96,7 +96,7 @@ import {
   PROJECT_CHANGED_RESULT,
   routeCodeMapReply,
 } from './code-map-requests';
-import { appendDiagnosticLogEntry } from './diagnostic-log';
+import { appendDiagnosticLogEntry, usageLog } from './diagnostic-log';
 import { isHardwareAdvisoryPost, toRelayableHardwareAdvisory } from './hardware-advisory';
 import { saveActiveBackend } from './backend-switch-save';
 import { getEditorPreference, getJetBrainsProduct, setEditorPreference, setJetBrainsProduct } from './editor-settings';
@@ -2035,6 +2035,26 @@ function registerIpcHandlers(): void {
     setJetBrainsProduct(value);
   });
 
+  // W-151: the local, opt-in usage log (usage-log.ts) — read, switched and
+  // cleared from Settings, a review's length from the renderer. Untrusted
+  // values are refused here; the log refuses an insane duration itself.
+  ipcMain.handle(IpcChannels.usageLogGet, () => usageLog.summary());
+  ipcMain.handle(IpcChannels.usageLogSetEnabled, async (_event, enabled: unknown) => {
+    if (typeof enabled === 'boolean') {
+      await usageLog.setEnabled(enabled);
+    }
+    return usageLog.summary();
+  });
+  ipcMain.handle(IpcChannels.usageLogClear, async () => {
+    await usageLog.clear();
+    return usageLog.summary();
+  });
+  ipcMain.handle(IpcChannels.usageLogRecordReview, async (_event, ms: unknown): Promise<void> => {
+    if (typeof ms === 'number') {
+      await usageLog.recordReview(ms);
+    }
+  });
+
   // -------------------------------------------------------------------------
   // Story 2.3 (Phase 1): per-project PR-bot opt-in settings. Thin delegation
   // to pr-bot-settings.ts, same "no storage/encryption logic of its own"
@@ -2523,6 +2543,8 @@ function installAppMenu(): void {
 
 app.on('ready', () => {
   if (DEV_ICON_PATH && process.platform === 'darwin') app.dock?.setIcon(DEV_ICON_PATH);
+  // W-151: an open, recorded only while the local usage log is on.
+  void usageLog.recordOpen();
   registerIpcHandlers();
   installAppMenu();
   createWindow();
