@@ -607,6 +607,23 @@ export function regeneratedNodeForMap(
   return next;
 }
 
+/**
+ * W-010: the summaries progress patched in while a fetch was in flight, laid
+ * over that fetch's reply. The Graph Service can build a reply, then persist a
+ * summary and post its patch, before the reply arrives: the reply then says
+ * "pending" for a Node whose summary is written. A Node the reply already has
+ * a summary for keeps the reply's, which is at least as new.
+ */
+function withLateSummaries(nodes: CodeMapNode[], late: ReadonlyMap<string, string>): CodeMapNode[] {
+  if (late.size === 0) {
+    return nodes;
+  }
+  return nodes.map((node) => {
+    const summary = late.get(node.id);
+    return summary === undefined || node.summaryStatus === 'ready' ? node : { ...node, summaryStatus: 'ready' as const, summary };
+  });
+}
+
 function isUnknownSectionResult(result: { status: string }): result is UnknownSectionResult {
   return result.status === 'unknown-section';
 }
@@ -5739,6 +5756,10 @@ export function CodeMap({
   // refresh — and is bumped by `loadCodeMap` too, so a full reload started
   // after a refresh can never be overwritten by that refresh's late reply.
   const refreshRequestIdRef = useRef(0);
+  // W-010: summaries patched in since the latest load or refresh was asked
+  // for — laid over its reply, which may have been built before they were
+  // written (`withLateSummaries`). Started afresh by each request.
+  const lateSummariesRef = useRef(new Map<string, string>());
   // Review fix (Phase 4): the query text that actually produced the
   // *currently-displayed* `pathTrace` result — set alongside
   // `pathTraceRequestIdRef` at the top of `runPathTrace`, so it always holds
@@ -5927,6 +5948,7 @@ export function CodeMap({
     // can never overwrite a map refreshed after a newer `indexed`, and a
     // refresh started before this reload can never land after it.
     const requestId = ++refreshRequestIdRef.current;
+    lateSummariesRef.current = new Map();
     // W-004: the generation this load is for, carried to the settle so the
     // report names the version the drawn data actually came from.
     const requestedDataVersion = loadedDataVersionRef.current;
@@ -6062,7 +6084,7 @@ export function CodeMap({
           servedDataVersionRef.current = requestedDataVersion;
           setFetchState({
             status: 'ready',
-            nodes: result.nodes,
+            nodes: withLateSummaries(result.nodes, lateSummariesRef.current),
             edges: result.edges,
             hiddenByScope: result.hiddenByScope,
             appliedScope: result.appliedScope,
@@ -6137,6 +6159,7 @@ export function CodeMap({
       return;
     }
     const requestId = ++refreshRequestIdRef.current;
+    lateSummariesRef.current = new Map();
     // W-004: the generation this refresh is for, carried to the settle so the
     // report names the version the drawn data actually came from.
     const requestedDataVersion = loadedDataVersionRef.current;
@@ -6247,7 +6270,8 @@ export function CodeMap({
           result.status === 'ok'
             ? {
                 kind: 'ok',
-                nodes: result.nodes,
+                // W-010: and the Node Detail panel is re-pointed at these.
+                nodes: withLateSummaries(result.nodes, lateSummariesRef.current),
                 edges: result.edges,
                 hiddenByScope: result.hiddenByScope,
                 appliedScope: result.appliedScope,
@@ -6302,6 +6326,10 @@ export function CodeMap({
       const updatesById = new Map(message.updated.map((update) => [update.id, update.summary]));
       if (updatesById.size === 0) {
         return;
+      }
+      // W-010: kept for a reply still in flight, which may predate them.
+      for (const [id, summary] of updatesById) {
+        lateSummariesRef.current.set(id, summary);
       }
       setFetchState((previous) => {
         if (previous.status !== 'ready') {

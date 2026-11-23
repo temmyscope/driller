@@ -152,6 +152,7 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 
 | Was | What it was | | Closed by |
 | --- | --- | --- | --- |
+| `W-010` | A summary-progress patch that arrived while a map fetch was in flight was lost when that fetch's reply had been built before the summary was persisted: a refresh's reply overwrote it, and a first load dropped it, so the card read pending until the next refetch. | ✅ | Summaries patched in since the latest load or refresh was asked for are kept and laid over its reply where the reply still says pending (a reply that already carries a summary keeps its own); the Node Detail panel is re-pointed at the overlaid Node. `CodeMap.lateSummary.dom.test.tsx` (a refresh, a first load, and a reply already carrying a summary). |
 | `W-009` | `detectStaleness` read a Node's record, awaited a stat/read of the file, then wrote `stale`; a summary written meanwhile by `generateSummaries` or `regenerateNodeSummary` could get a verdict computed against the summary it replaced. | ✅ | Before writing, the record is read again and the verdict is written (and reported) only while its summary still has the `generatedAt` and `sourceHash` that were compared against. `source-baseline.test.ts` W-009 (a regeneration lands while the pass awaits the file). |
 
 ## Closed 2026-11-21
