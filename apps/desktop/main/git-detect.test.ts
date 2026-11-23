@@ -54,3 +54,26 @@ describe('W-082: a repository reached through a symlinked folder', () => {
     assert.deepEqual(detectGitRepo(opened), { isGitRepo: true, gitRootPath: path.join(opened, 'service'), relation: 'child' });
   });
 });
+
+/**
+ * W-084: the child-repo search went depth-first, so it returned the first
+ * repository down the first folder it tried, however deep, while a nearer one
+ * sat in a later folder. It now searches level by level: the nearest
+ * repository wins, and between repositories at the same depth the first by
+ * name, whatever order the filesystem lists them in.
+ */
+describe('W-084: the nearest child repository is the one opened', () => {
+  it('a repository two levels down wins over one three levels down in an earlier folder', () => {
+    const opened = path.join(root, 'workspace');
+    repoAt(path.join(opened, 'archive', 'old', 'legacy-app'));
+    const nearer = repoAt(path.join(opened, 'services', 'billing'));
+    assert.deepEqual(detectGitRepo(opened), { isGitRepo: true, gitRootPath: nearer, relation: 'child' });
+  });
+
+  it('at equal depth, the first by name', () => {
+    const opened = path.join(root, 'workspace');
+    repoAt(path.join(opened, 'web', 'frontend'));
+    const first = repoAt(path.join(opened, 'api', 'server'));
+    assert.deepEqual(detectGitRepo(opened), { isGitRepo: true, gitRootPath: first, relation: 'child' });
+  });
+});

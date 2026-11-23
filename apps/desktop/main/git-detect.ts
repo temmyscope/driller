@@ -82,41 +82,38 @@ function isSearchableDir(dir: string, entry: fs.Dirent): boolean {
   }
 }
 
-function findGitRootDownward(
-  startDir: string,
-  depth: number,
-): string | undefined {
-  if (depth > CHILD_SEARCH_MAX_DEPTH) {
-    return undefined;
-  }
-
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(startDir, { withFileTypes: true });
-  } catch {
-    return undefined;
-  }
-
-  for (const entry of entries) {
-    if (!isSearchableDir(startDir, entry) || isSkippedDir(entry.name)) {
-      continue;
+/**
+ * The nearest repository below `startDir`, searched level by level (W-084:
+ * it was depth-first, so a deep repository down the first folder tried beat
+ * a nearer one in a later folder). Within a level, folders are taken in name
+ * order, so the result never depends on the order the filesystem lists them.
+ * `startDepth` is `startDir`'s children's depth; nothing below
+ * `CHILD_SEARCH_MAX_DEPTH` is searched.
+ */
+function findGitRootDownward(startDir: string, startDepth: number): string | undefined {
+  let level = [startDir];
+  for (let depth = startDepth; depth <= CHILD_SEARCH_MAX_DEPTH && level.length > 0; depth += 1) {
+    const next: string[] = [];
+    for (const dir of level) {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      const children = entries
+        .filter((entry) => isSearchableDir(dir, entry) && !isSkippedDir(entry.name))
+        .map((entry) => entry.name)
+        .sort()
+        .map((name) => path.join(dir, name));
+      const found = children.find(hasDotGit);
+      if (found !== undefined) {
+        return found;
+      }
+      next.push(...children);
     }
-    const childDir = path.join(startDir, entry.name);
-    if (hasDotGit(childDir)) {
-      return childDir;
-    }
+    level = next;
   }
-
-  for (const entry of entries) {
-    if (!isSearchableDir(startDir, entry) || isSkippedDir(entry.name)) {
-      continue;
-    }
-    const found = findGitRootDownward(path.join(startDir, entry.name), depth + 1);
-    if (found) {
-      return found;
-    }
-  }
-
   return undefined;
 }
 
