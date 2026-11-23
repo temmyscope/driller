@@ -5903,6 +5903,11 @@ export function CodeMap({
   // fit lands, so React Flow's default viewport (zoom 1 at the origin) never
   // paints first.
   const [awaitingFirstFit, setAwaitingFirstFit] = useState(false);
+  // W-079: whether this canvas mount's `onInit` has run. React Flow calls it
+  // on a timer after the mount, so `awaitingFirstFit` (set there) left the
+  // canvas visible, at React Flow's default zoom-1 view, in between. Hidden
+  // until both are past; reset while the canvas is unmounted.
+  const [canvasInitialized, setCanvasInitialized] = useState(false);
   // FIX-3: bounded per-frame retries while the size is still unmeasured by our
   // own ResizeObserver — React Flow's store may measure first, and nothing
   // else would re-run the effect when it does.
@@ -7117,6 +7122,7 @@ export function CodeMap({
 
   const handleInit = useCallback((instance: ReactFlowInstance<CodeMapAnyFlowNode>) => {
     reactFlowInstanceRef.current = instance;
+    setCanvasInitialized(true);
     // W-024: back from Health Audit to the same map — the view the user left,
     // not a fresh fit. The first fit counts as done for this mount.
     const parked = parkedViewportRef.current;
@@ -9617,6 +9623,8 @@ export function CodeMap({
         parkedViewportRef.current = { viewport: context.viewport, projectPath: context.projectPath, section: context.section };
       }
       reactFlowInstanceRef.current = null;
+      // W-079: the next mount waits for its own `onInit`.
+      setCanvasInitialized(false);
     }
   }, [surfaces.canvas]);
 
@@ -10321,7 +10329,7 @@ export function CodeMap({
         <CodeMapCanvasFrame canvasRef={setCanvasElement} onKeyDown={handleCanvasKeyDown}>
           <ReactFlow<CodeMapAnyFlowNode>
             className={edgeLabelsReadable(viewport.zoom) ? undefined : 'code-map__flow--labels-too-small'}
-            style={{ width: '100%', height: '100%', visibility: awaitingFirstFit ? 'hidden' : undefined }}
+            style={{ width: '100%', height: '100%', visibility: awaitingFirstFit || !canvasInitialized ? 'hidden' : undefined }}
             nodes={renderedNodes}
             edges={canvasEdges}
             nodeTypes={nodeTypes}

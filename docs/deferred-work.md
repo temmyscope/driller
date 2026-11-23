@@ -6,7 +6,7 @@
 > are the whole record: nothing else in `docs/` should assert a priority or a
 > state. Requirements live in [prd.md](prd.md), architecture in [arc42.md](arc42.md).
 
-**19 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
+**18 open items**, last reconciled against the code on 2026-11-09. `W-164` (a packaged build could not index) was closed on 2026-11-15, leaving `W-168` and `W-169` behind it. `W-075` was closed on 2026-11-17, found already fixed, and the same day `W-001`, `W-050` and `W-135` closed when PR-Agent's review moved out of the repository. On 2026-11-18 thirteen of the sixteen P2 items closed; the three left need a live run or a layout decision. On 2026-11-20 the founder settled every open decision: `W-142` and `W-145` were dropped, `W-166` closed as not reproduced, and the rest carry a dated **Decided** note — driller ships for macOS, Windows and Linux, with a release pipeline for Windows and Linux and macOS packaged locally; all four feature requests are to be built.
 
 ## How this is prioritized
 
@@ -67,7 +67,6 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 | --- | --- | --- | --- | --- |
 | **W-172** | Revealed-view DOM tests time out under heavy machine load. On 2026-11-20, with a load average near 24, two full `npm test` runs in a row each lost one test to the 6 s budget — `CodeMap.revealHistory`'s Back/Forward over drill steps, then `CodeMap.revealed`'s cluster expansion after a toggle — while each file passed on its own (3 of 3, and 30 of 30). Earlier full runs that day passed. The budgets assume an idle machine; a CI runner or a busy laptop may not be one. | P3 · 0·1·0 | S | `apps/desktop/renderer/src/CodeMap.revealed.dom.test.tsx`, `CodeMap.revealHistory.dom.test.tsx` (`BUDGET`) |
 | **W-173** | `npm run e2e` leaves an empty `driller-e2e-cbm-*` folder in `$TMPDIR` after every run (ten from 2026-11-20 alone), although the summary removes the run's CBM cache folder and reports nothing left behind — something recreates it after removal, most likely a CBM process finishing its shutdown. Needs a run that watches the folder across teardown. | P3 · 0·0·0 | S | `e2e/run.ts` (`summarize`, `removeTempDirs([cbmCacheDir])`) |
-| **W-079** | `onInit` is not synchronous with mount — `@xyflow/react` fires it via `setTimeout(..., 1)` once `viewportInitialized` flips. *(was p0-2bd)* | P3 · 0·1·1 | S | `apps/desktop/renderer/src/CodeMap.tsx:1912` |
 | **W-080** | `NodeRiskSignalSections` computes all three signal selections and then calls `hasVisibleRiskSignals`, which recomputes and re-sorts all three; the Node Detail panel's wrapper gate calls it a third time. *(was p0b1f)* | P3 · 0·0·1 | S | `apps/desktop/renderer/src/riskSignals.tsx:243` |
 
 ### Opening a project, and the backend's lifecycle
@@ -126,7 +125,7 @@ that does not exist (`W-132`), which is why they went unmeasured.
 | **P0** | 0 | — |
 | **P1** | 0 | — |
 | **P2** | 1 | `W-152` |
-| **P3** | 13 | `W-079`, `W-080`, `W-084`, `W-085`, `W-089`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
+| **P3** | 12 | `W-080`, `W-084`, `W-085`, `W-089`, `W-131`, `W-132`, `W-153`, `W-154`, `W-162`, `W-163`, `W-172`, `W-173` |
 | **P4** | 5 | `W-148`, `W-149`, `W-150`, `W-151`, `W-155` |
 | **Unscored (needs a run)** | 0 | — |
 
