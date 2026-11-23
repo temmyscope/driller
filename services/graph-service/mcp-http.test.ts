@@ -99,3 +99,53 @@ describe('W-070: a request whose server cannot be built is answered, not dropped
     assert.equal(await saidIn(await handle(toolCall({ said: 'recovered', delayMs: 0 }))), 'recovered');
   });
 });
+
+/**
+ * W-072: the listener accepted any number of requests at once. Each one
+ * builds a server and runs a tool against the cached map, so a runaway local
+ * client could pile up unbounded work in the Graph Service. Requests beyond
+ * a cap on those in flight are now turned away at once, with a reply that
+ * says so and when to retry, rather than queued or dropped.
+ */
+describe('W-072: a cap on requests in flight', () => {
+  it('a request over the cap is answered 429 with a JSON-RPC error and Retry-After; the ones in flight are unharmed', async () => {
+    const handle = createMcpRequestHandler(echoServer, { maxInFlight: 2 });
+    const first = handle(toolCall({ said: 'agent A', delayMs: 40 }));
+    const second = handle(toolCall({ said: 'agent B', delayMs: 40 }));
+    const third = await handle(toolCall({ said: 'agent C', delayMs: 0 }));
+
+    assert.equal(third.status, 429);
+    assert.equal(third.headers.get('retry-after'), '1');
+    const body = (await third.json()) as { jsonrpc: string; error: { code: number; message: string } };
+    assert.equal(body.jsonrpc, '2.0');
+    assert.match(body.error.message, /already answering 2 agent requests/);
+    assert.deepEqual([await saidIn(await first), await saidIn(await second)], ['agent A', 'agent B']);
+  });
+
+  it('once those finish, the next request is served', async () => {
+    const handle = createMcpRequestHandler(echoServer, { maxInFlight: 1 });
+    await handle(toolCall({ said: 'first', delayMs: 5 }));
+    assert.equal(await saidIn(await handle(toolCall({ said: 'next', delayMs: 0 }))), 'next');
+  });
+
+  it('a request that failed frees its place too', async () => {
+    let calls = 0;
+    const handle = createMcpRequestHandler(
+      () => {
+        calls += 1;
+        if (calls === 1) throw new Error('tool registry broke');
+        return echoServer();
+      },
+      { maxInFlight: 1 },
+    );
+    assert.equal((await handle(toolCall({ said: 'x', delayMs: 0 }))).status, 500);
+    assert.equal(await saidIn(await handle(toolCall({ said: 'after', delayMs: 0 }))), 'after');
+  });
+
+  it('by default, 16 agents can be answered at once', async () => {
+    const handle = createMcpRequestHandler(echoServer);
+    const replies = await Promise.all(Array.from({ length: 16 }, (_, i) => handle(toolCall({ said: `agent ${i}`, delayMs: 20 }))));
+    assert.ok(replies.every((reply) => reply.status === 200));
+    assert.equal((await Promise.all([...Array.from({ length: 16 }, (_, i) => handle(toolCall({ said: `${i}`, delayMs: 20 }))), handle(toolCall({ said: 'one too many', delayMs: 0 }))])).at(-1)!.status, 429);
+  });
+});
