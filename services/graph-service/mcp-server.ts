@@ -335,13 +335,22 @@ function writeRequestTooLarge(res: http.ServerResponse): void {
 /**
  * Shared response shape for every `registerTool` handler below (review
  * finding, Low): all six tools JSON-stringify their explicit result state
- * into a single text content block — extracted once now that there are 5
+ * into a single text content block (W-071: and return it as structured content) — extracted once now that there are 5
  * near-identical call sites instead of 1 (this phase's own AD-13
  * no-duplication stance, applied to the response-wrapping code too, not
  * just the compute layer).
  */
-function jsonToolResult(result: unknown): { content: [{ type: 'text'; text: string }] } {
-  return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+function jsonToolResult(result: object): { content: [{ type: 'text'; text: string }]; structuredContent: Record<string, unknown> } {
+  // W-071: the same result as `structuredContent`, the field MCP clients read
+  // structured results from, so none has to parse the text; the text block
+  // stays for clients that read only text (the spec's backwards-compatible
+  // form). Round-tripped through JSON so the two are identical: what the
+  // text drops (an `undefined` field), the object drops too. No
+  // `outputSchema` is declared: a zod copy of every result type would define
+  // each shape a second time (AD-13), and the SDK would reject a reply the
+  // moment the two drifted.
+  const text = JSON.stringify(result);
+  return { content: [{ type: 'text', text }], structuredContent: JSON.parse(text) as Record<string, unknown> };
 }
 
 /**
@@ -480,7 +489,8 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
 // W-039 (1.17.0): a Node whose summary attempt failed carries `summaryFailure`, its reason (additive).
 // W-045 (1.18.0): a percentile tie that would overflow the top 10% is left out of `severe` (a severity value, not a shape).
 // W-069 (1.19.0): get_coverage_summary pages its gap files (an optional offset; gapPathsTotal, nextOffset), additive.
-export const MCP_SERVER_VERSION = '1.19.0';
+// W-071 (1.20.0): every tool reply also carries its result as structuredContent, additive.
+export const MCP_SERVER_VERSION = '1.20.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,

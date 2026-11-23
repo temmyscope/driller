@@ -142,3 +142,49 @@ describe('W-069: an agent reads the gap files a page at a time', () => {
     assert.deepEqual(mcp!.toAgentCoverageSummaryResult(error, 0), error);
   });
 });
+
+type StructuredReply = { content: { type: string; text: string }[]; structuredContent?: unknown };
+
+/**
+ * W-071: every tool answered with one text block holding a JSON string, so an
+ * MCP client had to parse the string itself. Each reply now also carries the
+ * same result as `structuredContent` — the field MCP clients read structured
+ * results from — with the text block kept for clients that read only text.
+ */
+describe('W-071: a tool reply carries its result as structured content too', () => {
+  it('lookup_node: the Node as an object, identical to the text block', async () => {
+    let handler: ((args: { nodeId: string }) => Promise<StructuredReply>) | undefined;
+    const node = {
+      id: 'api/server.ts::handleRequest',
+      name: 'handleRequest',
+      file: 'api/server.ts',
+      startLine: 4,
+      endLine: 20,
+      kind: 'Function' as const,
+      summaryStatus: 'ready' as const,
+      summary: 'Routes an incoming request to its handler.',
+      riskSignals: [],
+    };
+    mcp!.registerLookupNodeTool(
+      {
+        registerTool: ((_name: string, _config: unknown, registered: typeof handler) => {
+          handler = registered;
+        }) as never,
+      },
+      () => [node],
+      (cached) => cached,
+      () => [],
+      () => [],
+      () => assert.fail('no section was asked for'),
+    );
+    const reply = await handler!({ nodeId: node.id });
+    assert.deepEqual(reply.structuredContent, JSON.parse(reply.content[0]!.text));
+    assert.equal((reply.structuredContent as { node?: { summary?: string } }).node?.summary, 'Routes an incoming request to its handler.');
+  });
+
+  it('get_coverage_summary: the same, for a project-scoped tool', async () => {
+    const reply = (await coverageTool()({ projectPath: PROJECT })) as StructuredReply;
+    assert.deepEqual(reply.structuredContent, indexModule!.getCoverageSummaryResult(PROJECT));
+    assert.equal(reply.content[0]!.type, 'text', 'the text block stays for clients that read only text');
+  });
+});

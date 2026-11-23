@@ -385,7 +385,7 @@ describe('P5-a: HEAD drift through index.ts', { skip: !GIT_AVAILABLE && 'git is 
     assert.deepEqual(JSON.parse(reply.content[0]!.text), driftError(indexed, current));
     await handler({ projectPath: PROJECT, baseRef: 'main' });
     assert.equal(headChangedSince(from).length, 1);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.19.0', 'P5-a itself changed no result shape; 1.19.0 is get_coverage_summary paging its gap files (W-069)');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.20.0', 'P5-a itself changed no result shape; 1.20.0 is every tool reply carrying structuredContent (W-071)');
     await settle();
   });
 });
