@@ -71,6 +71,16 @@ export interface NodeRecord {
   // no summary at all.
   stale?: boolean;
   /**
+   * W-039: why the last attempt to generate this Node's summary failed, and
+   * when. Its own top-level field, so recording a failure never touches a
+   * summary already written; a summary written later clears it in the same
+   * merge-write.
+   */
+  summaryFailure?: {
+    reason: string;
+    at: string;
+  };
+  /**
    * Story 2.2 (Phase 1): the qualitative LLM-judgment risk signal's
    * persisted text (FR8) — its own top-level signal family (AD-20), never
    * nested inside `summary`, mirroring `summary`'s own

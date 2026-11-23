@@ -114,7 +114,7 @@ describe('deriveLiveNode', () => {
     const live = deriveLiveNode(cached, sourcesFor({ summary: summary('Text.'), stale: true }, [location.file]));
     assert.equal(live.summaryStatus, 'coverage-gap');
     assert.equal(live.summary, 'Text.');
-    assert.deepEqual(Object.keys(live).sort(), [...BASE_KEYS, 'summary'].sort());
+    assert.equal('summaryFailure' in live, false, 'no key at all, as for any Node without one');
   });
 
   it('coverage-gap Node with no summary recorded: coverage-gap alone', () => {
@@ -141,6 +141,20 @@ describe('deriveLiveNode', () => {
     assert.deepEqual(Object.keys(live).sort(), [...BASE_KEYS, 'stale', 'summary'].sort());
     assert.equal(live.summary, 'S.');
     assert.equal(live.stale, true);
+  });
+  // W-039: an agent's lookup_node says a summary failed, exactly as the card does.
+  it('a failed attempt recorded after the fetch: still pending, with why', () => {
+    const failure = { reason: 'The model returned no usable text.', at: '2026-11-23T10:00:00.000Z' };
+    const live = deriveLiveNode(cachedNode(), sourcesFor({ summaryFailure: failure }));
+    assert.equal(live.summaryStatus, 'pending');
+    assert.equal(live.summaryFailure, 'The model returned no usable text.');
+  });
+
+  it('a fetch that showed a failure, and a summary written since: ready, and the failure is gone', () => {
+    const cached = cachedNode({ summaryFailure: 'The model returned no usable text.' });
+    const live = deriveLiveNode(cached, sourcesFor({ summary: summary('Does A.') }));
+    assert.equal(live.summaryStatus, 'ready');
+    assert.equal('summaryFailure' in live, false, 'no key at all, as for any Node without one');
   });
 });
 

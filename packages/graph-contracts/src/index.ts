@@ -2164,6 +2164,14 @@ export interface CodeMapNode {
   /** The generated one-line plain-language summary — present only when `summaryStatus === 'ready'`. */
   summary?: string;
   /**
+   * W-039: why the last attempt to summarize this Node failed — its source
+   * could not be read, the model call failed, or the model returned nothing
+   * usable. Present only while `summaryStatus === 'pending'`: the Node is
+   * tried again by the next generation run, or now from Node Detail, and a
+   * summary written since clears it.
+   */
+  summaryFailure?: string;
+  /**
    * Story 1.8 Phase 3: whether this Node's summary has drifted from its
    * source since generation (the record store's `NodeRecord.stale`,
    * populated at `getCodeMap` fetch time by the same `classifyNode` step

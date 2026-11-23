@@ -97,6 +97,7 @@ import type {
   PathTraceCandidate,
   PathTraceResult,
   PathTraceRole,
+  SummaryProgressUpdate,
   SummaryStatus,
   TopLevelChangedFile,
   SectionNodeCount,
@@ -614,14 +615,26 @@ export function regeneratedNodeForMap(
  * "pending" for a Node whose summary is written. A Node the reply already has
  * a summary for keeps the reply's, which is at least as new.
  */
-function withLateSummaries(nodes: CodeMapNode[], late: ReadonlyMap<string, string>): CodeMapNode[] {
+function withLateSummaries(nodes: CodeMapNode[], late: ReadonlyMap<string, SummaryProgressUpdate>): CodeMapNode[] {
   if (late.size === 0) {
     return nodes;
   }
   return nodes.map((node) => {
-    const summary = late.get(node.id);
-    return summary === undefined || node.summaryStatus === 'ready' ? node : { ...node, summaryStatus: 'ready' as const, summary };
+    const update = late.get(node.id);
+    return update === undefined || node.summaryStatus === 'ready' ? node : withSummaryProgress(node, update);
   });
+}
+
+/**
+ * One Node after a summary-progress update: its summary, or (W-039) why
+ * none could be generated — the Node stays `'pending'`, since the next run
+ * or Node Detail's Generate summary tries again.
+ */
+function withSummaryProgress(node: CodeMapNode, update: SummaryProgressUpdate): CodeMapNode {
+  if (update.summary !== undefined) {
+    return { ...node, summaryStatus: 'ready' as const, summary: update.summary, summaryFailure: undefined };
+  }
+  return node.summaryStatus === 'ready' ? node : { ...node, summaryFailure: update.failure };
 }
 
 function isUnknownSectionResult(result: { status: string }): result is UnknownSectionResult {
@@ -3282,7 +3295,15 @@ export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data
           <span aria-hidden="true">⚠</span> The local model is unavailable — check Settings.
         </p>
       )}
-      {summaryStatus === 'pending' && !cloudSelectedNoKey && !noSummaryBackendAvailable && (
+      {/* W-039: an attempt that failed says so, and why — never "pending"
+          like a Node still queued. After the two backend notices above: an
+          unusable backend is the cause to fix first. */}
+      {summaryStatus === 'pending' && !cloudSelectedNoKey && !noSummaryBackendAvailable && node.summaryFailure !== undefined && (
+        <p className="code-map__node-summary code-map__node-summary--failed" role="status">
+          <span aria-hidden="true">⚠</span> No summary — {node.summaryFailure}
+        </p>
+      )}
+      {summaryStatus === 'pending' && !cloudSelectedNoKey && !noSummaryBackendAvailable && node.summaryFailure === undefined && (
         <p className="code-map__node-summary code-map__node-summary--pending" role="status">
           Summary pending…
         </p>
@@ -5759,7 +5780,7 @@ export function CodeMap({
   // W-010: summaries patched in since the latest load or refresh was asked
   // for — laid over its reply, which may have been built before they were
   // written (`withLateSummaries`). Started afresh by each request.
-  const lateSummariesRef = useRef(new Map<string, string>());
+  const lateSummariesRef = useRef(new Map<string, SummaryProgressUpdate>());
   // Review fix (Phase 4): the query text that actually produced the
   // *currently-displayed* `pathTrace` result — set alongside
   // `pathTraceRequestIdRef` at the top of `runPathTrace`, so it always holds
@@ -6323,13 +6344,13 @@ export function CodeMap({
       if (message.path !== projectPath) {
         return;
       }
-      const updatesById = new Map(message.updated.map((update) => [update.id, update.summary]));
+      const updatesById = new Map(message.updated.map((update) => [update.id, update]));
       if (updatesById.size === 0) {
         return;
       }
       // W-010: kept for a reply still in flight, which may predate them.
-      for (const [id, summary] of updatesById) {
-        lateSummariesRef.current.set(id, summary);
+      for (const [id, update] of updatesById) {
+        lateSummariesRef.current.set(id, update);
       }
       setFetchState((previous) => {
         if (previous.status !== 'ready') {
@@ -6341,12 +6362,12 @@ export function CodeMap({
         }
         let changed = false;
         const nodes = previous.nodes.map((node) => {
-          const summary = updatesById.get(node.id);
-          if (summary === undefined) {
+          const update = updatesById.get(node.id);
+          if (update === undefined) {
             return node;
           }
           changed = true;
-          return { ...node, summaryStatus: 'ready' as const, summary };
+          return withSummaryProgress(node, update);
         });
         return changed ? { ...previous, nodes } : previous;
       });
@@ -6365,12 +6386,9 @@ export function CodeMap({
       // already uses.
       const openDetail = nodeDetailRef.current;
       if (openDetail.status === 'open') {
-        const summary = updatesById.get(openDetail.node.id);
-        if (summary !== undefined) {
-          updateNodeDetail({
-            status: 'open',
-            node: { ...openDetail.node, summaryStatus: 'ready' as const, summary },
-          });
+        const update = updatesById.get(openDetail.node.id);
+        if (update !== undefined) {
+          updateNodeDetail({ status: 'open', node: withSummaryProgress(openDetail.node, update) });
         }
       }
     });

@@ -61,7 +61,8 @@ function isCarriedFromCache(signal: RiskSignal): boolean {
  * record-backed ones rebuilt live — the same order `buildRiskSignals` uses.
  */
 export function deriveLiveNode(cached: CodeMapNode, sources: LiveNodeSources): CodeMapNode {
-  const { summary: _summary, stale: _stale, ...structural } = cached;
+  // W-039: `summaryFailure` is record-backed like `summary` and `stale`.
+  const { summary: _summary, stale: _stale, summaryFailure: _summaryFailure, ...structural } = cached;
   const location = { file: cached.file, startLine: cached.startLine, endLine: cached.endLine };
   return {
     ...structural,

@@ -1525,7 +1525,13 @@ export function NodeDetailBody({
             <span aria-hidden="true">⚠</span> The local model is unavailable — check Settings.
           </p>
         )}
-        {node.summaryStatus === 'pending' && !cloudSelectedNoKey && !noSummaryBackendAvailable && (
+        {/* W-039: as on the card — a failed attempt and its reason; Generate summary below tries again. */}
+        {node.summaryStatus === 'pending' && !cloudSelectedNoKey && !noSummaryBackendAvailable && node.summaryFailure !== undefined && (
+          <p className="code-map__node-summary code-map__node-summary--failed" role="status">
+            <span aria-hidden="true">⚠</span> No summary — {node.summaryFailure}
+          </p>
+        )}
+        {node.summaryStatus === 'pending' && !cloudSelectedNoKey && !noSummaryBackendAvailable && node.summaryFailure === undefined && (
           <p className="code-map__node-summary code-map__node-summary--pending" role="status">
             Summary pending…
           </p>

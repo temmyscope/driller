@@ -328,7 +328,7 @@ export function classifyNode(
   node: CodeMapNode,
   coverageGapFiles: ReadonlySet<string>,
   getRecord: (id: string) => NodeRecord | undefined = getNodeRecord,
-): { summaryStatus: SummaryStatus; summary?: string; stale?: boolean } {
+): { summaryStatus: SummaryStatus; summary?: string; stale?: boolean; summaryFailure?: string } {
   const record = getRecord(node.id);
   if (coverageGapFiles.has(node.file)) {
     // W-033: a summary written before the file fell into the coverage gap
@@ -346,7 +346,8 @@ export function classifyNode(
     // default `false`.
     return { summaryStatus: 'ready', summary: record.summary.text, stale: record.stale };
   }
-  return { summaryStatus: 'pending' };
+  // W-039: still eligible (the next run tries again), but not merely queued.
+  return record?.summaryFailure ? { summaryStatus: 'pending', summaryFailure: record.summaryFailure.reason } : { summaryStatus: 'pending' };
 }
 
 /**
@@ -910,6 +911,29 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
   let degenerate = 0;
   let advisoryFired = false;
 
+  /**
+   * W-039: records why this Node got no summary and tells the renderer, so
+   * the map can say it failed rather than read "pending" forever. Never for
+   * a superseded run (its requests were cut on purpose), and a failed write
+   * only loses the report, as with a summary.
+   */
+  function recordFailure(node: CodeMapNode, reason: string): void {
+    if (isSuperseded()) {
+      return;
+    }
+    try {
+      mergeNodeRecord(node.id, { summaryFailure: { reason, at: new Date().toISOString() } });
+    } catch (error) {
+      console.error(
+        `[graph-service] failed to persist a summary failure for ${node.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return;
+    }
+    batcher.add({ id: node.id, failure: reason });
+  }
+
   function recordOutcome(isDegenerate: boolean): void {
     completed += 1;
     if (isDegenerate) {
@@ -958,6 +982,7 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
           // is as bad a result as an empty one — counted, so a machine that
           // keeps crashing is told so, not left out of the rate.
           recordOutcome(true);
+          recordFailure(node, `The model call failed: ${error instanceof Error ? error.message : String(error)}`);
           return;
         }
         if (isSuperseded()) {
@@ -965,12 +990,16 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
         }
         if (outcome.kind === 'unreadable') {
           // Not a hardware-adequacy signal (Story 1.5 Phase 3's own
-          // `SummarizeOutcome` doc comment) — the Node simply stays
-          // `'pending'` for this session, same as before this phase.
+          // `SummarizeOutcome` doc comment), but still a failure to say.
+          recordFailure(node, 'Its source could not be read — the file may have changed since it was indexed.');
           return;
         }
         if (outcome.kind === 'degenerate') {
           recordOutcome(true);
+          recordFailure(
+            node,
+            outcome.reason === 'timeout' ? 'The model took too long and was stopped.' : 'The model returned no usable text.',
+          );
           return;
         }
         recordOutcome(false);
@@ -999,6 +1028,8 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
               generatedAt: new Date().toISOString(),
               ...baseline,
             },
+            // W-039: an earlier failure no longer describes this Node.
+            summaryFailure: undefined,
           });
         } catch (error) {
           console.error(
@@ -1145,6 +1176,7 @@ export async function regenerateNodeSummary(
             ...baseline,
           },
           stale: false,
+          summaryFailure: undefined,
         });
       } catch (error) {
         return {

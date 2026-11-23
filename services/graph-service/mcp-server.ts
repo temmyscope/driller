@@ -476,7 +476,8 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
 
 /** The Agent-Facing Query Surface's contract version (semver; see `startMcpServer`). */
 // P5-i (founder 2026-10-15, §2.9): at first release, collapse the unreleased 1.5.0–1.11.0 series into one minor bump.
-export const MCP_SERVER_VERSION = '1.16.0';
+// W-039 (1.17.0): a Node whose summary attempt failed carries `summaryFailure`, its reason (additive).
+export const MCP_SERVER_VERSION = '1.17.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,

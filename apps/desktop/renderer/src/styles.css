@@ -1496,6 +1496,14 @@ code,
   font-style: normal;
 }
 
+/* W-039: a summary attempt that failed. The same amber "needs attention"
+   treatment as the notices above — the glyph and the reason carry it — and
+   never the muted italic of a Node still queued. */
+.code-map__node-summary--failed {
+  color: var(--risk-amber);
+  font-style: normal;
+}
+
 /* Story 1.8 (Phase 3): the Staleness Indicator — a distinct, always-visible
    treatment alongside a `'ready'` Node's summary (never replacing it) when
    the source has drifted since generation. Deliberately its own rule

@@ -744,12 +744,24 @@ export type ModelStatusMessage =
 // screen.
 // ---------------------------------------------------------------------------
 
-export interface SummaryProgressUpdate {
-  /** The completed Node's `id` (`qualified_name`). */
-  id: string;
-  /** The generated one-line plain-language summary. */
-  summary: string;
-}
+/**
+ * One Node's attempt finished: a generated summary, or (W-039) the reason no
+ * summary could be generated — never both.
+ */
+export type SummaryProgressUpdate =
+  | {
+      /** The completed Node's `id` (`qualified_name`). */
+      id: string;
+      /** The generated one-line plain-language summary. */
+      summary: string;
+      failure?: never;
+    }
+  | {
+      id: string;
+      summary?: never;
+      /** Why this attempt produced no summary, in a sentence for the engineer (`CodeMapNode.summaryFailure`). */
+      failure: string;
+    };
 
 export interface SummaryProgressMessage {
   type: 'graphService:summaryProgress';
