@@ -20,7 +20,7 @@ import type { Page } from 'playwright-core';
 
 import { createFixtureProject } from '../fixtureProject';
 import type { Journey } from '../journey';
-import { canvas, card, cardNames, eventually, landingStep, mapShowsStep, openProjectStep, tabTo, until } from './common';
+import { canvas, card, cardGroup, cardNames, eventually, landingStep, mapShowsStep, openProjectStep, tabTo, until } from './common';
 
 // W-058: once handleRequest is the Node last opened or travelled to, its name says so.
 const CANDIDATE_NAME = /^Function handleRequest(, last opened)?, entry candidate, reaches 4 Nodes, open Node detail$/;
@@ -72,7 +72,8 @@ export const p4_7de: Journey = {
         await until(async () => (await viewButton(page, 'Revealed').getAttribute('aria-pressed')) === 'true', 'Revealed not pressed');
         const candidate = canvas(page).getByRole('button', { name: CANDIDATE_NAME });
         await candidate.waitFor({ state: 'visible' });
-        await candidate.getByText(CANDIDATE_REASON).waitFor({ state: 'visible' });
+        // W-112: the reason line is in the card's group, beside its main button.
+        await cardGroup(page, 'handleRequest').getByText(CANDIDATE_REASON).waitFor({ state: 'visible' });
         await expectShown(page, ['handleRequest']);
         const listings = await ipc.count('listEntryCandidates');
         if (listings !== 1) throw new Error(`listEntryCandidates called ${listings} times`);

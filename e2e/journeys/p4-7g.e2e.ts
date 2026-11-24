@@ -14,7 +14,7 @@ import type { Page } from 'playwright-core';
 import { createFixtureProject, readUserDataJson } from '../fixtureProject';
 import { LANDING_LIMIT_MS } from '../harness';
 import type { Journey, JourneyContext } from '../journey';
-import { canvas, card, eventually, landingStep, mapShowsStep, openProjectStep, recentProjectButton, tabTo, until } from './common';
+import { canvas, card, cardGroup, eventually, landingStep, mapShowsStep, openProjectStep, recentProjectButton, tabTo, until } from './common';
 
 const PINS = ['serviceB', 'cacheLookup'] as const;
 
@@ -56,7 +56,8 @@ async function expectPinnedFirst(page: Page, projectPath: string): Promise<void>
   for (const pin of PINS) {
     const pinned = canvas(page).getByRole('button', { name: new RegExp(`^Function ${pin}(, last opened)?, pinned entry point, reaches \\d+ Nodes?, open Node detail$`) });
     await pinned.waitFor({ state: 'visible' });
-    await pinned.getByText('pinned by you').waitFor({ state: 'visible' });
+    // W-112: the "pinned by you" line is in the card's group, beside its main button.
+    await cardGroup(page, pin).getByText('pinned by you').waitFor({ state: 'visible' });
   }
   await canvas(page).getByRole('button', { name: /^Function handleRequest(, last opened)?, entry candidate, reaches 4 Nodes, open Node detail$/ }).waitFor({ state: 'visible' });
   const order = ['serviceB', 'cacheLookup', 'handleRequest'];

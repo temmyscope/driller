@@ -20,7 +20,7 @@ import type { Page } from 'playwright-core';
 
 import { createFixtureProject } from '../fixtureProject';
 import type { Journey } from '../journey';
-import { card, landingStep, mapShowsStep, openProjectStep, switchMode, textOf, until } from './common';
+import { card, cardGroup, landingStep, mapShowsStep, openProjectStep, switchMode, textOf, until } from './common';
 
 async function shot(page: Page, name: string): Promise<void> {
   const dir = process.env.E2E_SHOT_DIR;
@@ -62,7 +62,8 @@ export const p2_pass: Journey = {
         await nodeDetail(page, 'handleRequest').waitFor({ state: 'hidden' });
         const marked = page.getByRole('application').getByRole('button', { name: /^\S+ handleRequest, last opened, / });
         await marked.first().waitFor({ state: 'visible' });
-        await until(async () => (await textOf(marked)).includes('Last opened'), 'the card shows no "Last opened" text');
+        // W-112: the "Last opened" line is in the card's group, beside its main button.
+        await until(async () => (await textOf(cardGroup(page, 'handleRequest').first())).includes('Last opened'), 'the card shows no "Last opened" text');
         await until(
           async () => (await textOf(legend(page))).includes('Last opened: clicking one of its edges opens the other end'),
           `the legend reads: ${await textOf(legend(page))}`,
