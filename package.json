@@ -4,6 +4,7 @@
   "type": "module",
   "version": "0.1.0",
   "description": "driller \u2014 a browsable, honestly-indexed Code Map for local codebases",
+  "license": "Apache-2.0",
   "workspaces": [
     "apps/*",
     "services/*",

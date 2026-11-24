@@ -4,6 +4,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "driller — a browsable, honestly-indexed Code Map for local codebases",
+  "license": "Apache-2.0",
   "main": ".vite/build/main.js",
   "scripts": {
     "start": "electron-forge start",

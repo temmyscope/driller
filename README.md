@@ -113,3 +113,8 @@ For typecheck, read the exit code: the test runner doesn't type-check.
 - **[agent.md](docs/agent.md):** the rules for anyone, human or agent, changing
   the code. Read it before your first change.
 - **[BUILDING.md](docs/BUILDING.md):** setting up, packaging and releasing.
+
+## License
+
+driller is licensed under the [Apache License, Version 2.0](LICENSE).
+Contributions are accepted under the same license (section 5 of the license).
