@@ -142,6 +142,7 @@ import {
   MetricsTableDivider,
   nodesWithinDepth,
   PrReviewMetricsTable,
+  prSizeAdvice,
   prReviewMetricsTableFor,
   type PrReviewMetricSort,
   type PrReviewMetricsTableProps,
@@ -9605,6 +9606,21 @@ export function CodeMap({
     surfaces,
   } = prReviewView;
   const prReviewMetricsTableProps = prReviewMetricsTableFor(prReviewView);
+  // W-149: the diff's size for one review — its changed Nodes, and the files
+  // they and any top-level-only change are in (a changed Node off this map
+  // counts as a Node; its file is not known here).
+  const prSize = useMemo(() => {
+    if (diffScopeState.status !== 'resolved') {
+      return null;
+    }
+    const files = new Set(diffScopeState.topLevelFiles.map((changed) => changed.file));
+    if (fetchState.status === 'ready') {
+      for (const node of fetchState.nodes) {
+        if (diffScopeState.nodeIds.has(node.id)) files.add(node.file);
+      }
+    }
+    return prSizeAdvice(diffScopeState.nodeIds.size, files.size);
+  }, [diffScopeState, fetchState]);
   const metricsTableHeight = metricsTableHeightFor(requestedMetricsTableHeight, mapHeight);
 
   // P0-2b: `reactFlowInstanceRef` is written once, in `handleInit`, and was
@@ -10080,6 +10096,11 @@ export function CodeMap({
             onSwitchSection={handleSwitchSectionFromPrReview}
             graphServiceAvailable={graphServiceAvailable}
           />
+          {/* W-149: whether this is still a size one review can cover — after
+              the "changed elsewhere" line, which stays right under the count. */}
+          {diffScopeState.status === 'resolved' && prSize !== null && (
+            <p className={`code-map__pr-size${prSize.large ? ' code-map__pr-size--large' : ''}`}>{prSize.text}</p>
+          )}
 
           {/* Story 3.2 (Phase 2): the combined blast radius's own status
               line + stepper — only ever relevant once a diff scope is

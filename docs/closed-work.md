@@ -152,6 +152,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-24
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-149` | A PR-size recommendation in PR Review Mode — for a branch AI agents are still adding to, say when the change is enough for one PR and further changes belong in the next (founder decision 2026-11-20: build it). | ✅ | Built: under the diff's change count (after the "changed elsewhere" line), PR Review says "Size: N changed Nodes in M files" and either "a size one review can cover" or "large for one review. If more is coming, consider opening this PR now and putting further changes in the next one." (amber). Defaults chosen, stated in `prReviewMetrics.tsx`: large past 25 changed Nodes (about the ~400 changed lines review studies find attention falls off at) or 15 files; files count top-level-only changes too. `prSizeAdvice.test.ts`, `CodeMap.prReview.dom.test.tsx` W-149; not yet seen in the live app. |
+
 ## Closed 2026-11-23
 
 | Was | What it was | | Closed by |

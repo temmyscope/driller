@@ -390,6 +390,29 @@ export function prReviewMetricsCaption(
   };
 }
 
+/**
+ * W-149 (founder decision 2026-11-20): how much change one review covers.
+ * Defaults, not measurements of this team: review studies (SmartBear/Cisco)
+ * find attention falls off past roughly 400 changed lines, which is about 25
+ * functions of 15 lines; and a change spread over many files costs a visit to
+ * each, so more than 15 files counts as large whatever the Node count.
+ */
+export const PR_SIZE_MAX_NODES = 25;
+export const PR_SIZE_MAX_FILES = 15;
+
+/**
+ * W-149: whether the diff on screen is still a size one review can cover —
+ * for a branch agents are still adding to — and, once it is not, the
+ * suggestion to open the PR now and put further changes in the next one.
+ */
+export function prSizeAdvice(changedNodeCount: number, changedFileCount: number): { large: boolean; text: string } {
+  const size = `Size: ${formatCount(changedNodeCount, 'changed Node', 'changed Nodes')} in ${formatCount(changedFileCount, 'file', 'files')}`;
+  const large = changedNodeCount > PR_SIZE_MAX_NODES || changedFileCount > PR_SIZE_MAX_FILES;
+  return large
+    ? { large, text: `${size} — large for one review. If more is coming, consider opening this PR now and putting further changes in the next one.` }
+    : { large, text: `${size} — a size one review can cover.` };
+}
+
 /** P4-3a: the inert line for changed ids not on this map, or `null` for none. */
 export function formatMissingChangedNodes(count: number): string | null {
   return count > 0 ? `${formatCount(count, 'changed Node', 'changed Nodes')} not on the current map` : null;

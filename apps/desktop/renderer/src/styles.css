@@ -3342,6 +3342,18 @@ code,
    (review finding, Blind Hunter): a long resolved ref name (e.g. a long
    remote-tracking branch) had no defined wrapping behavior inside this
    fixed-width container. */
+/* W-149: the PR size advice under the change count — quiet when it fits one
+   review, amber when it is large (the words say which; colour only follows). */
+.code-map__pr-size {
+  margin: 4px 0 0;
+  color: var(--text-mute);
+  font-size: 11px;
+}
+
+.code-map__pr-size--large {
+  color: var(--risk-amber);
+}
+
 .code-map__pr-review-resolved {
   margin: 0;
   padding: 0.3rem 0.6rem;

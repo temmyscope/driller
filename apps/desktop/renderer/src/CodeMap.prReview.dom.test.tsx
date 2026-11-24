@@ -764,3 +764,29 @@ describe('PR Review: a diff-scope computation can be cancelled (W-029, W-030)', 
     );
   });
 });
+
+/**
+ * W-149: under the diff's change count, PR Review says whether the change is
+ * still a size one review can cover (`prSizeAdvice`), counting the changed
+ * Nodes and the files they and any top-level-only change are in.
+ */
+describe('W-149: PR Review says how big the change is for one review', () => {
+  it('a one-Node diff: a size one review can cover', BUDGET, async () => {
+    prReviewFake();
+    render(<CodeMap {...props()} />);
+    await computeDiffScope();
+    await waitFor(() => assert.ok(screen.getByText('Size: 1 changed Node in 1 file — a size one review can cover.')), FIND);
+  });
+
+  it('a file whose only change is top-level code counts as a file to review', BUDGET, async () => {
+    prReviewFake({
+      computeDiffScope: async () => ({
+        ...prReviewDiffScope(),
+        topLevelFiles: [{ file: 'scripts/seed.ts', startLine: 1, endLine: 4 }],
+      }),
+    });
+    render(<CodeMap {...props()} />);
+    await computeDiffScope();
+    await waitFor(() => assert.ok(screen.getByText(/^Size: 1 changed Node in 2 files/)), FIND);
+  });
+});
