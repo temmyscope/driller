@@ -13,7 +13,12 @@ import { stripIpcErrorPrefix } from '@driller/ipc-contracts';
 
 import { ActionableNotice } from './ActionableNotice';
 
-type LoadState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; log: UsageLogSummary } | { kind: 'error'; message: string };
+type LoadState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  // `error`: the last change main refused, shown beside the log it left in place.
+  | { kind: 'ready'; log: UsageLogSummary; error?: string }
+  | { kind: 'error'; message: string };
 
 const CHECKBOX_LABEL = 'Keep a usage log on this computer';
 
@@ -47,7 +52,8 @@ export function UsageLogSettings() {
   const [state, setState] = useState<LoadState>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
 
-  const run = useCallback((request: () => Promise<UsageLogSummary>) => {
+  /** Runs `request`; on a refusal, `fallback` (the log as it was) stays on screen with the error, else the error alone. */
+  const run = useCallback((request: () => Promise<UsageLogSummary>, fallback?: UsageLogSummary) => {
     setBusy(true);
     request().then(
       (log) => {
@@ -55,7 +61,7 @@ export function UsageLogSettings() {
         setBusy(false);
       },
       (error: unknown) => {
-        setState({ kind: 'error', message: messageOf(error) });
+        setState(fallback !== undefined ? { kind: 'ready', log: fallback, error: messageOf(error) } : { kind: 'error', message: messageOf(error) });
         setBusy(false);
       },
     );
@@ -94,8 +100,11 @@ export function UsageLogSettings() {
               checked={log.enabled}
               disabled={busy}
               onChange={(event) => {
+                // Changes at once (found live: waiting for main made a click
+                // look ignored); a refusal puts it back, with the reason.
                 const enabled = event.target.checked;
-                run(() => window.driller.setUsageLogEnabled(enabled));
+                setState({ kind: 'ready', log: { ...log, enabled } });
+                run(() => window.driller.setUsageLogEnabled(enabled), log);
               }}
             />
             {CHECKBOX_LABEL}
@@ -111,10 +120,15 @@ export function UsageLogSettings() {
             type="button"
             className="settings-panel__action"
             disabled={busy || log.since === null}
-            onClick={() => run(() => window.driller.clearUsageLog())}
+            onClick={() => run(() => window.driller.clearUsageLog(), log)}
           >
             Clear the log
           </button>
+          {state.kind === 'ready' && state.error !== undefined && (
+            <ActionableNotice tone="error" role="alert">
+              {state.error}
+            </ActionableNotice>
+          )}
         </>
       )}
     </details>

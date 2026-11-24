@@ -15,7 +15,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { UsageLogSummary } from '@driller/ipc-contracts';
 
 import { Settings } from './Settings';
-import { createFakeDrillerApi, type FakeDrillerApi } from './test/fakeDrillerApi';
+import { createFakeDrillerApi, deferred, type FakeDrillerApi } from './test/fakeDrillerApi';
 
 afterEach(cleanupAfterEach);
 
@@ -100,5 +100,36 @@ describe('W-151: the usage log in Settings', () => {
     });
     assert.equal(fake.calls.clearUsageLog.length, 1);
     await waitFor(() => assert.match(section.textContent ?? '', /Nothing recorded yet\./));
+  });
+
+  // Found by the live pass (e2e nov23): the switch stayed unchanged until main
+  // answered, so a click looked ignored. It now changes at once, and goes back
+  // with an error if main could not save it.
+  it('the switch changes at once, before main answers', async () => {
+    const fake = settingsWith(EMPTY_OFF);
+    const answer = deferred<UsageLogSummary>();
+    fake.stub('setUsageLogEnabled', () => answer.promise);
+    const section = await openUsageLog();
+    const checkbox = within(section).getByRole<HTMLInputElement>('checkbox', { name: 'Keep a usage log on this computer' });
+    await act(async () => {
+      fireEvent.click(checkbox);
+    });
+    assert.equal(checkbox.checked, true, 'on as soon as it is clicked');
+    await act(async () => answer.resolve({ ...EMPTY_OFF, enabled: true }));
+    assert.equal(checkbox.checked, true);
+  });
+
+  it('a save main refuses puts the switch back and says why', async () => {
+    const fake = settingsWith(EMPTY_OFF);
+    fake.stub('setUsageLogEnabled', async () => {
+      throw new Error('Could not write the usage log.');
+    });
+    const section = await openUsageLog();
+    const checkbox = within(section).getByRole<HTMLInputElement>('checkbox', { name: 'Keep a usage log on this computer' });
+    await act(async () => {
+      fireEvent.click(checkbox);
+    });
+    await waitFor(() => assert.equal(checkbox.checked, false, 'back off'));
+    assert.match(within(section).getByRole('alert').textContent ?? '', /Could not write the usage log\./);
   });
 });

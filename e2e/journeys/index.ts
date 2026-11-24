@@ -21,6 +21,7 @@ import { p5_a } from './p5-a.e2e';
 import { p2_pass } from './p2-pass.e2e';
 import { owed } from './owed.e2e';
 import { decided } from './decided.e2e';
+import { nov23 } from './nov23.e2e';
 
 /** P4-8h's smoke journey, as the P0-3 "Close project" row. */
 export const smoke: Journey = {
@@ -35,4 +36,4 @@ export const smoke: Journey = {
   })),
 };
 
-export const JOURNEYS: readonly Journey[] = [smoke, p0_5, p1_5_6, p2_1, p2_5, p4_3c, p4_4i, p4_7de, p4_7g, fix_7, p5_a, p2_pass, owed, decided];
+export const JOURNEYS: readonly Journey[] = [smoke, p0_5, p1_5_6, p2_1, p2_5, p4_3c, p4_4i, p4_7de, p4_7g, fix_7, p5_a, p2_pass, owed, decided, nov23];
