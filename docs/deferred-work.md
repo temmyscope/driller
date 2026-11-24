@@ -71,7 +71,7 @@ the item is still real; each was read against the tree on 2026-11-08 or 2026-11-
 
 | ID | Work | Tier · B·H·R | Effort | Where |
 | --- | --- | --- | --- | --- |
-| **W-150** | True progressive/partial Code Map rendering during an in-flight index (literal partial-Node-map availability before indexing fully completes) does not exist anywhere in the app — `codebase-memory-mcp`'s `index_repository` is a single… *(was NONE-01)* `[2026-11-20]` **Decided (founder):** Build it, knowing it needs the backend to index in parts, not only a change in driller. | P4 · 0·0·0 | XL | `services/graph-service/mcp-client.ts:375-390` |
+| **W-150** | True progressive/partial Code Map rendering during an in-flight index (literal partial-Node-map availability before indexing fully completes) does not exist anywhere in the app — `codebase-memory-mcp`'s `index_repository` is a single… *(was NONE-01)* `[2026-11-20]` **Decided (founder):** Build it, knowing it needs the backend to index in parts, not only a change in driller. `[2026-11-24]` Still blocked on the backend: `index_repository` is one call that returns only when the whole index is done, with no progress or partial graph, and indexing the scope folder by folder would lose the calls between folders. Next step is upstream (a partial or streamed index in codebase-memory-mcp), not in driller. | P4 · 0·0·0 | XL | `services/graph-service/mcp-client.ts:375-390` |
 
 ### Needs a run, not a reader
 
