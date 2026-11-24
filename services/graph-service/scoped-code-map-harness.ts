@@ -282,10 +282,19 @@ export function makeTempDir(prefix: string): string {
 
 /**
  * Removes every dir `makeTempDir` made (the fixture projects and the userData
- * dir), after flushing the Node record store's debounced write — which would
- * otherwise re-create the userData dir once it fires.
+ * dir), after closing the project (so no generation writes again) and
+ * flushing the Node record store's debounced write — which would otherwise
+ * re-create the userData dir once it fires.
  */
 export async function removeHarnessTempDirs(): Promise<void> {
+  // W-039: a generation still running when its fixture project is deleted
+  // fails to read the source, and records that failure — a write that would
+  // land after the flush and re-create the userData dir. Closing the project
+  // first supersedes the run, so it writes nothing more. A path that is not
+  // the active or indexing project is ignored by index.ts.
+  for (const dir of tempDirs) {
+    send({ type: 'graphService:projectClosed', path: dir });
+  }
   const { flushNodeRecordStore } = await import('./node-record-store');
   await flushNodeRecordStore();
   for (const dir of tempDirs.splice(0)) {
