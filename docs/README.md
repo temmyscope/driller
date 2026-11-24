@@ -8,6 +8,7 @@ This folder is the in-repo, git-tracked source of truth for what driller is and 
 
 - **[prd.md](prd.md)** — Product Requirements. What driller is for, who it's for, the functional and non-functional requirements, explicit non-goals, MVP scope, and success metrics. Read this to understand *what* is being built and *why*.
 - **[arc42.md](arc42.md)** — Architecture, in the [arc42](https://arc42.org) format. Constraints, system context, the hexagonal ports-and-adapters strategy, building blocks, runtime and deployment views, crosscutting concepts, the full architecture decision log, and known risks. Read this to understand *how* it's built.
+- **[BUILDING.md](BUILDING.md)** — Setting up, running, testing and packaging driller on macOS, Windows and Linux, and cutting a release, with what has been verified on each platform. Read this to build it.
 - **[agent.md](agent.md)** — A short, enforceable checklist of invariants for anyone (AI agent or human) writing code here, plus a repo layout quick-reference. Read this before making a change.
 - **[status.md](status.md)** — What is actually built, what is open, and what has only been claimed rather than verified, each row with the date of its evidence. Read this before assuming a capability behaves as the other docs describe.
 - **[deferred-work.md](deferred-work.md)** — The ranked backlog: everything driller still owes, scored B·H·R and grouped by the mechanism items share. Read this to decide what to do next.
