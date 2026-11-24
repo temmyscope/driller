@@ -18,7 +18,7 @@ import type { Page } from 'playwright-core';
 import { createScratchDiffFixture, SCRATCH_BASE_REF } from '../fixtureProject';
 import { realSleep } from '../harness';
 import type { Journey } from '../journey';
-import { computeDiffScope, landingStep, mapShowsStep, openProjectStep, recentProjectButton, switchMode, textOf, until } from './common';
+import { canvas, computeDiffScope, landingStep, mapShowsStep, openProjectStep, recentProjectButton, switchMode, textOf, until } from './common';
 
 const settingsDialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 
@@ -29,7 +29,7 @@ async function usageLogText(page: Page): Promise<string> {
   await settingsDialog(page).getByText('Usage log (this computer only)', { exact: true }).click();
   const checkbox = settingsDialog(page).getByRole('checkbox', { name: 'Keep a usage log on this computer' });
   await checkbox.waitFor({ state: 'visible' });
-  return textOf(settingsDialog(page).locator('details.settings-panel__usage-log'));
+  return textOf(settingsDialog(page));
 }
 
 async function closeSettings(page: Page): Promise<void> {
@@ -50,8 +50,17 @@ export const nov23: Journey = {
         await page.evaluate(() => {
           const record = { atMount: undefined as string | undefined };
           (window as unknown as { __w079: typeof record }).__w079 = record;
+          // The canvas is the page's one `application` (React Flow's root, which
+          // also carries the visibility style), found by role as `canvas()` does.
+          const findCanvas = (): HTMLElement | null => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+            for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+              if ((node as Element).getAttribute('role') === 'application') return node as HTMLElement;
+            }
+            return null;
+          };
           new MutationObserver((_records, observer) => {
-            const canvas = document.querySelector<HTMLElement>('.react-flow');
+            const canvas = findCanvas();
             if (canvas !== null) {
               record.atMount = canvas.style.visibility;
               observer.disconnect();
@@ -67,7 +76,7 @@ export const nov23: Journey = {
       run: async ({ page }) => {
         const atMount = await page.evaluate(() => (window as unknown as { __w079: { atMount?: string } }).__w079.atMount);
         if (atMount !== 'hidden') throw new Error(`the canvas mounted with visibility "${atMount}", not hidden`);
-        const now = await page.evaluate(() => document.querySelector<HTMLElement>('.react-flow')?.style.visibility);
+        const now = await canvas(page).evaluate((element) => (element as HTMLElement).style.visibility);
         if (now !== '') throw new Error(`after the first fit the canvas is still "${now}"`);
       },
     },
