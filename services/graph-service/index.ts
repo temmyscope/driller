@@ -697,8 +697,9 @@ export const MAP_REFRESHING_RESULT = {
  * built without it), or no current raw cache exists, the result is the
  * explicit `MAP_REFRESHING_RESULT`, never a silently different file set.
  * (Not `unknown-section`: the section is real, so falling back to `all`
- * would be wrong.) Path Trace and the Code Map fetch filter a fresh fetch
- * with the live allowlist instead, so they don't need this.
+ * would be wrong.) Path Trace and the Code Map request use the raw cache only
+ * when it was built under the live allowlist (`servableRawCodeMap`), and
+ * otherwise filter a fresh fetch with it, so they don't need this.
  */
 function resolveCachedSectionFilter(
   section: string,
@@ -2494,10 +2495,22 @@ function pruneRecordsOfVanishedNodes(fetched: ProductionCodeMapResult): void {
   pruneNodeRecords((id) => live.has(id));
 }
 
-async function resolveRawForRequest(project: string, projectRoot: string, force: boolean): Promise<ResolvedRawCodeMap> {
+/**
+ * P5-b / W-174: the raw cache, when a request may be answered from it instead
+ * of a fetch — current (`getActiveRawCodeMap`), not fetched during an index
+ * (`servableRawCodeMaps`) and built under the live allowlist — else `null`.
+ * The Code Map request (`resolveRawForRequest`) and Path Trace both use it,
+ * so a trace walks exactly the map on screen.
+ */
+function servableRawCodeMap(): Readonly<ActiveRawCodeMap> | null {
   const cached = getActiveRawCodeMap();
+  return cached !== null && servableRawCodeMaps.has(cached) && sameScope(cached.appliedScope, activeIncludedPaths) ? cached : null;
+}
+
+async function resolveRawForRequest(project: string, projectRoot: string, force: boolean): Promise<ResolvedRawCodeMap> {
+  const cached = servableRawCodeMap();
   // P5-b founder decision 2: a forced request (the map's Retry) always fetches.
-  if (!force && cached !== null && servableRawCodeMaps.has(cached) && sameScope(cached.appliedScope, activeIncludedPaths)) {
+  if (!force && cached !== null) {
     return { cached: true, raw: cached.raw, appliedScope: cached.appliedScope, source: cached };
   }
   // Review round 1 (P4-4 phase 1a): the generation this fetch starts under,
@@ -2718,13 +2731,16 @@ export async function computePathTraceResult(
   }
   try {
     const projectRoot = activeProjectPath;
-    // P4-2 phase 1: the same fetch `handleGetCodeMapRequest` uses, so a
-    // trace never walks through a test Node.
-    const { nodes: productionNodes, edges: productionEdges } = await fetchProductionCodeMap(
-      activeProject,
-      projectRoot,
-      'Path Trace',
-    );
+    // W-174: the map on screen when the raw cache may serve (the same rule
+    // as a Code Map request), so a trace makes no backend fetch — about
+    // 3.8 s on driller's own 1,479-Node map — and walks the graph the user
+    // sees. Otherwise a fetch, as before. Either way it is the production
+    // map (P4-2 phase 1), so a trace never walks through a test Node; the
+    // cache's extra edge kinds are ignored by `traceCallPath`, which follows
+    // CALLS alone.
+    const cached = servableRawCodeMap();
+    const { nodes: productionNodes, edges: productionEdges } =
+      cached !== null ? cached.raw.fetched : await fetchProductionCodeMap(activeProject, projectRoot, 'Path Trace');
     // Bug fix (2026-09-23): a Path Trace must never trace into/through a
     // Node this project's indexing-scope allowlist excludes — same filter
     // `handleGetCodeMapRequest` applies to the Code Map itself.

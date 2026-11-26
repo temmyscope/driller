@@ -152,6 +152,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-26
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-174` | Every Path Trace re-fetched the whole graph from the backend: about 3.8 s per trace on driller's own map (1,479 Nodes), whatever was traced, measured live 2026-11-24 through `trace_path` (Node lookups, served from the cache, took under 2 ms each). And since P5-b serves the Code Map from the raw cache, a trace could walk a different graph than the map on screen. Found in the 2026-11-24 live pass: Path Trace and Go to "felt slow". | ✅ | Path Trace now walks the raw cache under the Code Map request's own rule (`servableRawCodeMap` in `index.ts`: the active project's current index generation, not fetched during an index, built under the live scope), so a trace makes no fetch and follows the calls the map shows; with no such cache it fetches as before. Same for the IPC trace and `trace_path`. `trace-path-cache.test.ts` (a trace after the map is fetched makes no fetch, and ignores a backend graph that moved on since; before any fetch, and after a scope save, it fetches). |
+
 ## Closed 2026-11-24
 
 | Was | What it was | | Closed by |
