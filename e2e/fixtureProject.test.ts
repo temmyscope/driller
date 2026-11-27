@@ -9,7 +9,20 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { createFixtureProject, createLongModuleFixture, LONG_MODULE_DIR, LONG_MODULE_LENGTH, readRecentProjects, seedUserData, SEEDED_LAST_OPENED_AT } from './fixtureProject';
+import { e2eHookAnswer } from '../apps/desktop/main/e2e-hooks';
+import { MIN_NODES_TO_PARTITION } from '../apps/desktop/renderer/src/communities';
+import {
+  COMMUNITY_FOLDERS,
+  createCommunitiesFixture,
+  createFixtureProject,
+  createLongModuleFixture,
+  LONG_MODULE_DIR,
+  LONG_MODULE_LENGTH,
+  readRecentProjects,
+  seedUserData,
+  SEEDED_LAST_OPENED_AT,
+  writeHookAnswers,
+} from './fixtureProject';
 import { LANDING_LIMIT_MS, makeTempDir, removeTempDirs, TEMP_PREFIXES } from './harness';
 import { HANDLE_REQUEST_CALL_TREE, smokeJourney } from './smoke.e2e';
 
@@ -64,6 +77,80 @@ describe('seedUserData', () => {
     made.push(userData);
     writeFileSync(path.join(userData, 'driller-settings.json'), JSON.stringify({ recentProjects: 'nope' }));
     assert.deepEqual(readRecentProjects(userData), []);
+  });
+});
+
+describe('seedUserData: W-085, a project driller knows that fell off Recent', () => {
+  it('remembers the project as opened before, lists ten others in Recent, and leaves it out of them', () => {
+    const userData = makeTempDir(TEMP_PREFIXES.userData);
+    made.push(userData);
+    const project = '/tmp/driller-e2e-fixture-worn';
+    const others = Array.from({ length: 10 }, (_, i) => `/tmp/driller-e2e-fixture-other${i}`);
+    const seeded = seedUserData(userData, project, { knownProjects: [project], listInRecent: false, extraRecentProjects: others });
+    assert.equal(seeded.name, 'driller-e2e-fixture-worn', 'the journey still knows its project by name');
+    const settings = JSON.parse(readFileSync(path.join(userData, 'driller-settings.json'), 'utf8')) as Record<string, unknown>;
+    assert.deepEqual(settings.knownProjects, [project]);
+    assert.deepEqual(
+      readRecentProjects(userData).map((entry) => entry.path),
+      others,
+    );
+  });
+});
+
+describe('the e2e hook answers a journey gives main', () => {
+  const underE2e = (userDataDir: string) => ({ isPackaged: false, env: { DRILLER_E2E_HOOKS: '1' }, userDataDir });
+
+  it('a seeded answer is what main reads under the harness (and only there)', () => {
+    const userData = makeTempDir(TEMP_PREFIXES.userData);
+    made.push(userData);
+    seedUserData(userData, '/tmp/driller-e2e-fixture-abc', { hookAnswers: { cloudKey: 'e2e-not-a-key' } });
+    assert.equal(e2eHookAnswer('cloudKey', underE2e(userData)), 'e2e-not-a-key');
+    assert.equal(e2eHookAnswer('cloudKey', { ...underE2e(userData), isPackaged: true }), undefined);
+  });
+
+  it('writeHookAnswers sets the answers given and keeps the others', () => {
+    const userData = makeTempDir(TEMP_PREFIXES.userData);
+    made.push(userData);
+    writeHookAnswers(userData, { saveMapAs: '/tmp/out/first.md', cloudKey: 'e2e-not-a-key' });
+    writeHookAnswers(userData, { saveMapAs: '/tmp/out/second.md' });
+    assert.equal(e2eHookAnswer('saveMapAs', underE2e(userData)), '/tmp/out/second.md');
+    assert.equal(e2eHookAnswer('cloudKey', underE2e(userData)), 'e2e-not-a-key');
+    assert.equal(e2eHookAnswer('openFolder', underE2e(userData)), undefined);
+  });
+});
+
+describe('createCommunitiesFixture (W-026: a map big enough to group)', () => {
+  it('holds more functions than the community floor, in folders whose calls never leave the folder', () => {
+    const dir = createCommunitiesFixture();
+    made.push(dir);
+    assert.ok(path.basename(dir).startsWith(TEMP_PREFIXES.fixture));
+    assert.ok(COMMUNITY_FOLDERS.length > 1, 'more than one community to group');
+    const declaredIn = new Map<string, string[]>();
+    let total = 0;
+    for (const folder of COMMUNITY_FOLDERS) {
+      const source = readdirSync(path.join(dir, folder))
+        .map((name) => readFileSync(path.join(dir, folder, name), 'utf8'))
+        .join('\n');
+      const declared = [...source.matchAll(/export function (\w+)/g)].map((match) => match[1]!);
+      declaredIn.set(folder, declared);
+      total += declared.length;
+      for (let index = 0; index < declared.length - 1; index += 1) {
+        assert.match(source, new RegExp(`\\b${declared[index + 1]}\\(`), `${declared[index]} calls ${declared[index + 1]}`);
+      }
+    }
+    assert.ok(total >= MIN_NODES_TO_PARTITION, `${total} functions, the floor is ${MIN_NODES_TO_PARTITION}`);
+    for (const [folder, declared] of declaredIn) {
+      const source = readdirSync(path.join(dir, folder))
+        .map((name) => readFileSync(path.join(dir, folder, name), 'utf8'))
+        .join('\n');
+      for (const [other, names] of declaredIn) {
+        if (other === folder) continue;
+        for (const name of names) assert.doesNotMatch(source, new RegExp(`\\b${name}\\b`), `${folder} never mentions ${other}'s ${name}`);
+      }
+      assert.ok(declared.length > 1);
+    }
+    const status = spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(status.stdout, '', 'every file committed');
   });
 });
 
