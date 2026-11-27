@@ -11,6 +11,8 @@
  */
 import type { Page } from 'playwright-core';
 
+import type { E2eHookKind } from '../apps/desktop/main/e2e-hooks';
+
 import type { Step, StepResult } from './harness';
 import type { IpcCounter } from './ipcCounter';
 
@@ -25,6 +27,12 @@ export interface UserDataSeed {
   uiSettings?: Record<string, unknown>;
   /** More Recent Projects entries after the journey's project (each a temp dir the journey made). */
   extraRecentProjects?: readonly string[];
+  /** W-085: `knownProjects` — every project driller remembers opening, beyond the ten in Recent. */
+  knownProjects?: readonly string[];
+  /** W-085: `false` leaves the journey's project out of Recent Projects (default: listed first). */
+  listInRecent?: boolean;
+  /** Answers for the dev app's e2e hooks, in place before it starts (`writeHookAnswers`). */
+  hookAnswers?: Partial<Record<E2eHookKind, string>>;
 }
 
 /** The project a journey opens (from the seeded Recent Projects list). */
@@ -58,6 +66,8 @@ export interface JourneyContext {
   killGraphService: () => Promise<void>;
   /** P5-a review round 1: fires main's real `browser-window-focus` path (SIGUSR2 to Electron main, the dev-only e2e hook). */
   emitWindowFocus: () => Promise<void>;
+  /** W-148: runs File ▸ Export Code Map as Markdown… in main (SIGWINCH, a dev-only e2e hook); the save dialog's answer is `writeHookAnswers`' `saveMapAs`. */
+  triggerMapExport: () => Promise<void>;
 }
 
 export interface Journey {

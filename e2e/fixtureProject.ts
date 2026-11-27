@@ -17,6 +17,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { E2E_HOOK_ANSWERS_FILE, type E2eHookKind } from '../apps/desktop/main/e2e-hooks';
 import { makeTempDir, TEMP_PREFIXES } from './harness';
 import type { UserDataSeed } from './journey';
 
@@ -115,6 +116,33 @@ export function createLongModuleFixture(sourceDir: string, tmpRoot = os.tmpdir()
   return dir;
 }
 
+/** W-026: the folders `createCommunitiesFixture` writes, one call chain each. */
+export const COMMUNITY_FOLDERS = ['accounts', 'billing', 'catalog', 'shipping'] as const;
+/** W-026: functions per folder; with four folders, above the community view's 40-Node floor. */
+export const COMMUNITY_CHAIN_LENGTH = 12;
+
+/**
+ * W-026: a project big enough for the Code Map's Grouped / All Nodes toggle
+ * (path-trace-basic is below its floor): `COMMUNITY_FOLDERS`, each one file
+ * of `COMMUNITY_CHAIN_LENGTH` functions calling the next, and no call
+ * between folders, so the map has several communities to group.
+ */
+export function createCommunitiesFixture(tmpRoot = os.tmpdir()): string {
+  const dir = makeTempDir(TEMP_PREFIXES.fixture, tmpRoot);
+  for (const folder of COMMUNITY_FOLDERS) {
+    mkdirSync(path.join(dir, folder));
+    const step = (index: number) => `${folder}Step${String(index + 1).padStart(2, '0')}`;
+    const lines: string[] = [];
+    for (let index = 0; index < COMMUNITY_CHAIN_LENGTH; index += 1) {
+      const body = index + 1 < COMMUNITY_CHAIN_LENGTH ? `  return ${step(index + 1)}(value + ${index + 1});\n` : '  return value;\n';
+      lines.push(`export function ${step(index)}(value: number): number {\n${body}}\n`);
+    }
+    writeFileSync(path.join(dir, folder, 'steps.ts'), lines.join('\n'));
+  }
+  commitAll(dir);
+  return dir;
+}
+
 /** The branch the scratch repo's base commit sits on; PR Review's base ref. */
 export const SCRATCH_BASE_REF = 'main';
 
@@ -198,10 +226,16 @@ export interface SeededRecent {
 export function seedUserData(userDataDir: string, projectPath: string, seed: UserDataSeed = {}): SeededRecent {
   const recent: SeededRecent = { path: projectPath, name: path.basename(projectPath), lastOpenedAt: SEEDED_LAST_OPENED_AT };
   const extra = (seed.extraRecentProjects ?? []).map((p) => ({ path: p, name: path.basename(p), lastOpenedAt: SEEDED_LAST_OPENED_AT }));
+  const recentProjects = seed.listInRecent === false ? extra : [recent, ...extra];
   writeFileSync(
     path.join(userDataDir, 'driller-settings.json'),
-    JSON.stringify({ recentProjects: [recent, ...extra] }, null, '\t'),
+    JSON.stringify(
+      seed.knownProjects === undefined ? { recentProjects } : { recentProjects, knownProjects: [...seed.knownProjects] },
+      null,
+      '\t',
+    ),
   );
+  if (seed.hookAnswers !== undefined) writeHookAnswers(userDataDir, seed.hookAnswers);
   writeFileSync(path.join(userDataDir, 'driller-backend-settings.json'), JSON.stringify({ activeBackend: 'cloud' }, null, '\t'));
   if (seed.includedPaths !== undefined) {
     const projects = { [projectPath]: { includedPaths: [...seed.includedPaths] } };
@@ -211,6 +245,22 @@ export function seedUserData(userDataDir: string, projectPath: string, seed: Use
     writeFileSync(path.join(userDataDir, 'driller-ui-settings.json'), JSON.stringify(seed.uiSettings, null, '\t'));
   }
   return recent;
+}
+
+/**
+ * Answers a native dialog (or supplies a stand-in key) for the dev app's
+ * e2e hooks (`apps/desktop/main/e2e-hooks.ts`): sets these answers in the
+ * temp userData, keeping any others. Main reads them when it would ask.
+ */
+export function writeHookAnswers(userDataDir: string, answers: Partial<Record<E2eHookKind, string>>): void {
+  const file = path.join(userDataDir, E2E_HOOK_ANSWERS_FILE);
+  let current: Record<string, unknown> = {};
+  try {
+    current = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  } catch {
+    // None yet.
+  }
+  writeFileSync(file, JSON.stringify({ ...current, ...answers }, null, '\t'));
 }
 
 /** A JSON settings file main wrote under `userDataDir` (`{}` when absent). */

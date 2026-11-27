@@ -25,10 +25,20 @@
  */
 
 import Store from 'electron-store';
-import { safeStorage } from 'electron';
+import { app, safeStorage } from 'electron';
 import type { BackendConfig, CloudBackend, SetCloudApiKeyResult } from '@driller/ipc-contracts';
 
 import { backendConfigFrom, isInsecureLinuxKeystore, removeCloudKey, storeCloudKey, type CloudKeyStore } from './cloud-key-store';
+import { e2eHookAnswer, type E2eHookKind } from './e2e-hooks';
+
+/**
+ * W-039: an e2e journey's stand-in key (`e2e-hooks.ts`), so a real Cloud run
+ * fails against the e2e network guard without the OS keychain; always
+ * `undefined` in a packaged build and outside the e2e harness.
+ */
+function e2eAnswer(kind: E2eHookKind): string | undefined {
+  return e2eHookAnswer(kind, { isPackaged: app.isPackaged, env: process.env, userDataDir: app.getPath('userData') });
+}
 
 interface BackendSettingsSchema {
   activeBackend: CloudBackend;
@@ -143,6 +153,10 @@ function isLinuxInsecureBackend(): boolean {
  * backend-switch flow that called this.
  */
 export function getDecryptedCloudApiKey(): string | undefined {
+  const e2eKey = e2eAnswer('cloudKey');
+  if (e2eKey !== undefined) {
+    return e2eKey;
+  }
   const ciphertextBase64 = store.getCloudKeyCiphertextBase64();
   if (!ciphertextBase64) {
     return undefined;
@@ -163,7 +177,8 @@ export function getDecryptedCloudApiKey(): string | undefined {
 
 /** Returns the current backend config for the Settings panel. */
 export function getBackendConfig(): BackendConfig {
-  return backendConfigFrom(store, isLinuxInsecureBackend(), isEncryptionAvailable());
+  const config = backendConfigFrom(store, isLinuxInsecureBackend(), isEncryptionAvailable());
+  return e2eAnswer('cloudKey') === undefined ? config : { ...config, hasCloudKey: true };
 }
 
 /** `safeStorage.isEncryptionAvailable()`, read as false if asking throws. */

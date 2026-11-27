@@ -128,6 +128,7 @@ import {
 } from './section-operations';
 import { createDiffScopeCarryRelay, isDiffScopeCarryResultMessage } from './diff-scope-carry-relay';
 import { e2eHooksEnabled, headChangedAction, isHeadChangedMessage, tagHeadMove, type PendingHeadMove } from './head-drift';
+import { e2eHookAnswer, type E2eHookKind } from './e2e-hooks';
 import { relayKeyChange } from './key-change-relay';
 import { createRendererRelay } from './renderer-relay';
 import { parseRendererDiagnosticEntry } from './renderer-diagnostic-entry';
@@ -1786,9 +1787,24 @@ function resolveOpenedFolder(folderPath: string): ProjectOpenResult {
   return { status: 'opened', project, git: decision.git, firstOpen };
 }
 
+/**
+ * The e2e journey's answer in place of a native dialog it cannot drive, or
+ * its stand-in key (`e2e-hooks.ts`); always `undefined` in a packaged build
+ * and outside the e2e harness.
+ */
+function e2eAnswer(kind: E2eHookKind): string | undefined {
+  return e2eHookAnswer(kind, { isPackaged: app.isPackaged, env: process.env, userDataDir: app.getPath('userData') });
+}
+
 async function handleOpenFolder(): Promise<ProjectOpenResult> {
   if (!mainWindow) {
     return { status: 'error', message: 'No window available to show the folder picker.' };
+  }
+
+  // W-085: the e2e journey's folder, as if picked (dev app under e2e only).
+  const answered = e2eAnswer('openFolder');
+  if (answered !== undefined) {
+    return resolveOpenedFolder(answered);
   }
 
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -2551,6 +2567,11 @@ function handleMenuExportMap(): void {
     projectPath: currentProjectPath,
     relay: mapExportRelay,
     chooseFile: async (defaultPath) => {
+      // W-148: the e2e journey's file, as if chosen (dev app under e2e only).
+      const answered = e2eAnswer('saveMapAs');
+      if (answered !== undefined) {
+        return answered;
+      }
       const options = { title: 'Export Code Map as Markdown', defaultPath, filters: [{ name: 'Markdown', extensions: ['md'] }] };
       const choice = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
       return choice.canceled || choice.filePath === undefined || choice.filePath === '' ? undefined : choice.filePath;
@@ -2597,10 +2618,15 @@ app.on('browser-window-focus', () => {
 
 // P5-a review round 1: the e2e journey's deterministic refocus — SIGUSR2
 // emits the real `browser-window-focus` (dev app under the e2e harness only;
-// see `e2eHooksEnabled`).
+// see `e2eHooksEnabled`). W-148: SIGWINCH runs File ▸ Export Code Map as
+// Markdown…, which CDP cannot reach in the native menu; the save dialog's
+// answer is the journey's (`e2eAnswer('saveMapAs')`).
 if (e2eHooksEnabled(app.isPackaged, process.env)) {
   process.on('SIGUSR2', () => {
     app.emit('browser-window-focus', undefined, mainWindow);
+  });
+  process.on('SIGWINCH', () => {
+    handleMenuExportMap();
   });
 }
 

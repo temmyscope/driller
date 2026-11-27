@@ -223,14 +223,17 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
     }
   };
 
-  const emitWindowFocus = async () => {
+  /** Signals the app's Electron main process (the dev-only e2e hooks: SIGUSR2 focus, SIGWINCH export). */
+  const signalMain = async (signal: NodeJS.Signals) => {
     if (app === undefined) throw new Error('the app is not running');
     const mains = groupMembers(listProcesses(), app.pgid).filter((p) => isElectronMainCommand(p.command));
     if (mains.length !== 1) {
       throw new Error(`expected one Electron main process in the app's group, found ${mains.length}`);
     }
-    process.kill(mains[0]!.pid, 'SIGUSR2');
+    process.kill(mains[0]!.pid, signal);
   };
+  const emitWindowFocus = () => signalMain('SIGUSR2');
+  const triggerMapExport = () => signalMain('SIGWINCH');
 
   let finishing: Promise<JourneyOutcome> | undefined;
   const finish = (exitCode: number, reason?: string): Promise<JourneyOutcome> => {
@@ -323,6 +326,7 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
       relaunch,
       killGraphService,
       emitWindowFocus,
+      triggerMapExport,
     } as JourneyContext;
 
     /** Spawn → DevTools URL → CDP → landing → IPC counter, all within `limitMs`. */
