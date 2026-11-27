@@ -4,13 +4,15 @@
  * it. A glance (under 10 s) is not a review and is not reported. Main records
  * it only while the log is switched on (`usage-log.test.ts`).
  *
- * Drives the real `App` against a fake `window.driller`; `Date` is mocked so
- * a twelve-minute review takes no time.
+ * Drives the real `App` against a fake `window.driller`; `Date.now` is
+ * stubbed so a twelve-minute review takes no time. Not `mock.timers`: on
+ * Node 22 (a CI leg) it prints an ExperimentalWarning, which the DOM test
+ * environment fails as a console error.
  * `domEnv` must stay the first import (see its header).
  */
 import './test/domEnv';
 import { cleanupAfterEach } from './test/domEnv';
-import { afterEach, describe, it, mock } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
@@ -21,8 +23,20 @@ import { createFakeDrillerApi, type FakeDrillerApi } from './test/fakeDrillerApi
 import { sectionedMap } from './test/mapFixture';
 import { TIME_SCALE } from './test/timeScale';
 
+const realDateNow = Date.now;
+let clock = 0;
+
+/** From here on `Date.now()` reads `clock`, which `advance` moves. */
+function freezeClock(at: string): void {
+  clock = Date.parse(at);
+  Date.now = () => clock;
+}
+const advance = (ms: number) => {
+  clock += ms;
+};
+
 afterEach(() => {
-  mock.timers.reset();
+  Date.now = realDateNow;
   return cleanupAfterEach();
 });
 
@@ -59,18 +73,18 @@ function chooseMode(label: string): void {
 describe('W-151: a review’s length is reported when PR Review Mode is left', () => {
   it('twelve minutes in PR Review Mode, then back to Code Map: one review of twelve minutes', async () => {
     const fake = await openProject();
-    mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-23T10:00:00.000Z') });
+    freezeClock('2026-11-23T10:00:00.000Z');
     chooseMode('PR Review Mode');
-    mock.timers.tick(12 * 60_000);
+    advance(12 * 60_000);
     chooseMode('Code Map');
     assert.deepEqual(fake.calls.recordReview, [[12 * 60_000]]);
   });
 
   it('closing the project ends the review too', async () => {
     const fake = await openProject();
-    mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-23T10:00:00.000Z') });
+    freezeClock('2026-11-23T10:00:00.000Z');
     chooseMode('PR Review Mode');
-    mock.timers.tick(3 * 60_000);
+    advance(3 * 60_000);
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Close project' }));
     });
@@ -79,9 +93,9 @@ describe('W-151: a review’s length is reported when PR Review Mode is left', (
 
   it('a glance — five seconds — is not a review', async () => {
     const fake = await openProject();
-    mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-23T10:00:00.000Z') });
+    freezeClock('2026-11-23T10:00:00.000Z');
     chooseMode('PR Review Mode');
-    mock.timers.tick(5_000);
+    advance(5_000);
     chooseMode('Code Map');
     assert.deepEqual(fake.calls.recordReview, []);
   });
