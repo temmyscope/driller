@@ -50,6 +50,20 @@ describe('parseCliArgs', () => {
     assert.throws(() => parseCliArgs(['--repot']), /unknown option --repot/);
     assert.throws(() => parseCliArgs(['--only']), /--only needs a row id/);
   });
+
+  it('W-155: --bench runs the benchmark, three samples unless --samples says otherwise', () => {
+    assert.deepEqual(parseCliArgs(['--bench']), { report: false, only: [], bench: { samples: 3 } });
+    assert.deepEqual(parseCliArgs(['--bench', '--samples', '5']), { report: false, only: [], bench: { samples: 5 } });
+    assert.deepEqual(parseCliArgs(['--samples=1', '--bench']), { report: false, only: [], bench: { samples: 1 } });
+  });
+
+  it('W-155: refuses a sample count that is not a whole number from 1, --samples without --bench, and --bench with --only', () => {
+    for (const bad of ['0', '2.5', 'three', '']) {
+      assert.throws(() => parseCliArgs(['--bench', `--samples=${bad}`]), /--samples needs a whole number of at least 1/);
+    }
+    assert.throws(() => parseCliArgs(['--samples', '2']), /--samples needs --bench/);
+    assert.throws(() => parseCliArgs(['--bench', '--only', 'P0-5']), /--bench runs only the benchmark; drop --only/);
+  });
 });
 
 describe('selectJourneys', () => {

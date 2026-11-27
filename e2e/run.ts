@@ -9,6 +9,8 @@
  *   npm run e2e -- --only P0-5          only the journey covering that row (or journey id); repeatable
  *   E2E_APP=<packaged executable> npm run e2e   the same journeys against a packaged
  *                                       build, copied outside the repository (W-168)
+ *   npm run e2e -- --bench [--samples 3]  W-155: AD-15's budgets on a clone of
+ *                                       BENCH_REPO (default this checkout); see journeys/bench.e2e.ts
  *
  * Journeys are independent: each starts its own app on a fresh temp
  * userData (P4-7g's relaunch restarts it on the same one). A failing journey
@@ -89,6 +91,8 @@ import {
   type JourneyOutcome,
 } from './journey';
 import { JOURNEYS } from './journeys';
+import { benchRepoLabel, createBenchRun, type BenchRun } from './journeys/bench.e2e';
+import { formatBenchTable, type BenchResults } from './bench';
 
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURE_SOURCE = path.join(APP_ROOT, 'fixtures', 'path-trace-basic');
@@ -133,7 +137,7 @@ let active: ActiveJourney | undefined;
 
 async function runJourney(journey: Journey, state: RunState): Promise<JourneyOutcome> {
   const startedAt = Date.now();
-  const deadline = Math.min(startedAt + E2E_WALL_LIMIT_MS, state.runDeadline);
+  const deadline = Math.min(startedAt + (journey.wallLimitMs ?? E2E_WALL_LIMIT_MS), state.runDeadline);
   const tempDirs: string[] = [];
   const consoleLines: string[] = [];
   const results: StepResult[] = [];
@@ -335,6 +339,7 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
       const left = () => Math.max(1_000, until - Date.now());
       await waitForPortFree(Math.min(30_000, left()));
       const { command, args, cwd } = launchCommand(APP_ROOT, userDataDir, process.env);
+      context!.appStartedAt = Date.now();
       app = startAppProcess(command, args, {
         cwd,
         env: appEnv({ base: process.env, guardPath: NETWORK_GUARD, cbmCacheDir, appTmpDir }),
@@ -382,15 +387,36 @@ async function runJourney(journey: Journey, state: RunState): Promise<JourneyOut
   return outcome;
 }
 
+/** W-155: the benchmark's results, beside the run's other artifacts, and its table on stdout. */
+function writeBenchResults(results: BenchResults, runStartedAt: Date): void {
+  const table = formatBenchTable(results);
+  log(`\n=== Benchmark (W-155)\n${table}`);
+  try {
+    const dir = path.join(artifactDir(APP_ROOT, runStartedAt), 'bench');
+    mkdirSync(dir, { recursive: true });
+    writeTextArtifact(dir, 'results.json', `${JSON.stringify(results, null, 2)}\n`);
+    writeTextArtifact(dir, 'summary.md', `${table}\n`);
+    log(`results: ${dir}`);
+  } catch (error) {
+    log(`could not write the benchmark results: ${String(error)}`);
+  }
+}
+
 /** W-173: how long the summary watches the removed CBM cache folder for a late recreation. */
 const CBM_CACHE_SETTLE_MS = 2_000;
 
 async function main(): Promise<number> {
   let options: ReturnType<typeof parseCliArgs>;
   let journeys: Journey[];
+  let bench: BenchRun | undefined;
   try {
     options = parseCliArgs(process.argv.slice(2));
-    journeys = selectJourneys(JOURNEYS, options.only);
+    if (options.bench !== undefined) {
+      // W-155: a clone of `BENCH_REPO` (default: this checkout, driller/app) per sample.
+      const repo = process.env.BENCH_REPO || APP_ROOT;
+      bench = createBenchRun({ samples: options.bench.samples, repo, label: benchRepoLabel(repo, APP_ROOT) });
+    }
+    journeys = bench?.journeys ?? selectJourneys(JOURNEYS, options.only);
   } catch (error) {
     process.stderr.write(`npm run e2e: ${error instanceof Error ? error.message : String(error)}\n`);
     return EXIT.refused;
@@ -408,12 +434,13 @@ async function main(): Promise<number> {
   }
 
   const runStartedAt = new Date();
+  const runLimitMs = bench?.runLimitMs ?? E2E_RUN_LIMIT_MS;
   const cbmCacheDir = makeTempDir(TEMP_PREFIXES.cbmCache);
   const state: RunState = {
     processesBefore,
     cbmCacheDir,
     runStartedAt,
-    runDeadline: runStartedAt.getTime() + E2E_RUN_LIMIT_MS,
+    runDeadline: runStartedAt.getTime() + runLimitMs,
   };
   const realUserData = realUserDataDir(process.platform, process.env, os.homedir());
   const realBefore = snapshotDir(realUserData);
@@ -432,7 +459,8 @@ async function main(): Promise<number> {
     const notRun = journeys.filter((j) => !outcomes.some((o) => o.journey.id === j.id));
     for (const j of notRun) log(`SKIP  ${j.id.padEnd(8)}      - s  ${j.rows.join(', ')}  (not run)`);
     log(`Real userData untouched (${realUserData}): ${realChanges.length === 0 ? 'yes' : `NO — ${realChanges.join(', ')}`}`);
-    log(`total: ${((Date.now() - runStartedAt.getTime()) / 1000).toFixed(1)} s (limit ${E2E_RUN_LIMIT_MS / 60_000} min)`);
+    log(`total: ${((Date.now() - runStartedAt.getTime()) / 1000).toFixed(1)} s (limit ${runLimitMs / 60_000} min)`);
+    if (bench !== undefined) writeBenchResults(bench.results(outcomes, runStartedAt, Boolean(process.env.E2E_APP)), runStartedAt);
     if (options.report) {
       log(`\n=== Report (copy into docs/deferred-work.md or docs/closed-work.md by hand)\n${formatReport(outcomes, reportDate(runStartedAt))}`);
       for (const j of notRun) for (const row of j.rows) log(`${row}  ❌ not run (the run was interrupted or out of time)`);
@@ -459,12 +487,12 @@ async function main(): Promise<number> {
     if (exiting) return;
     exiting = true;
     void (async () => {
-      const outcome = await active?.abort(EXIT.fail, `exceeded the ${E2E_RUN_LIMIT_MS / 60_000} min run limit`);
+      const outcome = await active?.abort(EXIT.fail, `exceeded the ${runLimitMs / 60_000} min run limit`);
       if (outcome !== undefined && !outcomes.includes(outcome)) outcomes.push({ ...outcome, ok: false });
       await summarize();
       process.exit(EXIT.fail);
     })();
-  }, E2E_RUN_LIMIT_MS + 2 * KILL_GRACE_MS);
+  }, runLimitMs + 2 * KILL_GRACE_MS);
   runTimer.unref();
 
   for (const journey of journeys) {
