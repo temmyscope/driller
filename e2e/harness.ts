@@ -22,6 +22,9 @@
  *   forge process group (SIGTERM, SIGKILL after `KILL_GRACE_MS`) → stop the
  *   CBM processes this run started (and only those) → remove the temp dirs →
  *   check that nothing from the group survived. A survivor fails the run.
+ * - **Windows** (W-155, for the benchmark's CI run): the process table comes
+ *   from PowerShell, and the app's "group" is its process tree, killed with
+ *   `taskkill /T /F` (no graceful SIGTERM there).
  *
  * The pure parts (parsing, preflight decision, ordering, timeouts, port and
  * temp-dir helpers) are unit-tested by `harness.test.ts` under `npm test`.
@@ -60,7 +63,10 @@ export const EXIT = { pass: 0, fail: 1, refused: 2, sigint: 130, sigterm: 143 } 
 
 export interface ProcessInfo {
   pid: number;
+  /** The process group (POSIX). Windows has none: there it is the pid itself, and `groupMembers` follows `ppid`. */
   pgid: number;
+  /** The parent's pid; listed on Windows only. */
+  ppid?: number;
   command: string;
 }
 
@@ -75,8 +81,42 @@ export function parsePs(stdout: string): ProcessInfo[] {
   return rows;
 }
 
-/** Every live process. POSIX only; throws when `ps` can't run (the harness can't prove anything without it). */
-export function listProcesses(): ProcessInfo[] {
+/**
+ * W-155: parses `WIN32_PROCESS_SCRIPT`'s `pid<TAB>ppid<TAB>command` lines.
+ * Windows has no process groups, so each process is its own; `groupMembers`
+ * follows the parent links instead.
+ */
+export function parseWin32Processes(stdout: string): ProcessInfo[] {
+  const rows: ProcessInfo[] = [];
+  for (const line of stdout.split(/\r?\n/)) {
+    const match = line.match(/^(\d+)\t(\d+)\t(.*)$/);
+    if (match === null) continue;
+    const pid = Number(match[1]);
+    rows.push({ pid, pgid: pid, ppid: Number(match[2]), command: match[3]! });
+  }
+  return rows;
+}
+
+/** Every process with its parent and command line (the image name where Windows withholds the command line), UTF-8. */
+const WIN32_PROCESS_SCRIPT =
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ' +
+  'Get-CimInstance Win32_Process | ForEach-Object { ' +
+  '"{0}`t{1}`t{2}" -f $_.ProcessId, $_.ParentProcessId, $(if ($_.CommandLine) { $_.CommandLine } else { $_.Name }) }';
+
+/** Every live process: `ps` on POSIX, PowerShell's CIM table on Windows. Throws when neither runs (the harness can't prove anything without it). */
+export function listProcesses(platform: NodeJS.Platform = process.platform): ProcessInfo[] {
+  if (platform === 'win32') {
+    const ps = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WIN32_PROCESS_SCRIPT], {
+      encoding: 'utf8',
+      timeout: 30_000,
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    if (ps.status !== 0 || typeof ps.stdout !== 'string') {
+      throw new Error(`could not list processes with PowerShell (${ps.error?.message ?? `exit ${ps.status}: ${ps.stderr}`})`);
+    }
+    return parseWin32Processes(ps.stdout);
+  }
   const ps = spawnSync('ps', ['-A', '-o', 'pid=,pgid=,stat=,command='], { encoding: 'utf8', timeout: 10_000 });
   if (ps.status !== 0 || typeof ps.stdout !== 'string') {
     throw new Error(`could not run ps (${ps.error?.message ?? `exit ${ps.status}`})`);
@@ -94,8 +134,11 @@ export function isElectronMainCommand(command: string): boolean {
 
 /** A `codebase-memory-mcp` process: the native binary (daemon or client), or its npm `bin.js` shim. */
 export function isCbmCommand(command: string): boolean {
-  const program = command.trim().split(/\s+/)[0] ?? '';
-  return path.basename(program) === 'codebase-memory-mcp' || /[\\/]codebase-memory-mcp[\\/]bin\.js(\s|$)/.test(command);
+  const trimmed = command.trim();
+  // W-155: Windows quotes a program path with spaces, and names it `.exe`.
+  const program = trimmed.startsWith('"') ? trimmed.slice(1).split('"')[0]! : (trimmed.split(/\s+/)[0] ?? '');
+  const name = program.split(/[\\/]/).pop()!.replace(/\.exe$/i, '');
+  return name === 'codebase-memory-mcp' || /[\\/]codebase-memory-mcp[\\/]bin\.js(\s|$)/.test(command);
 }
 
 export function findCbmProcesses(processes: readonly ProcessInfo[]): ProcessInfo[] {
@@ -118,8 +161,24 @@ export function cbmProcessesToStop(
   return findCbmProcesses(after).filter((p) => !preexisting.has(p.pid) && p.command.includes(ownPrefix));
 }
 
-export function groupMembers(processes: readonly ProcessInfo[], pgid: number): ProcessInfo[] {
-  return processes.filter((p) => p.pgid === pgid);
+/**
+ * The processes in the app's group. W-155: on Windows, which has no process
+ * groups, the leader `pgid` and everything under it by parent links (a child
+ * still names a parent that has exited, so an orphan is still found).
+ */
+export function groupMembers(processes: readonly ProcessInfo[], pgid: number, platform: NodeJS.Platform = process.platform): ProcessInfo[] {
+  if (platform !== 'win32') return processes.filter((p) => p.pgid === pgid);
+  const tree = new Set([pgid]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of processes) {
+      if (!tree.has(p.pid) && p.ppid !== undefined && tree.has(p.ppid)) {
+        tree.add(p.pid);
+        grew = true;
+      }
+    }
+  }
+  return processes.filter((p) => tree.has(p.pid));
 }
 
 export interface KillDeps {
@@ -179,8 +238,41 @@ export async function terminateThenKill(
   return sent;
 }
 
-/** Kills a whole process group: `kill(-pgid)` SIGTERM, then SIGKILL after `graceMs`. */
+export interface Win32KillDeps {
+  list: () => ProcessInfo[];
+  /** `taskkill /PID <pid> /T /F`: the process and its tree, forced. */
+  taskkill: (pid: number) => void;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+}
+
+/**
+ * W-155: Windows has no process group to signal and no graceful SIGTERM for
+ * a GUI app, so the app's tree (`groupMembers`) is force-killed: `taskkill
+ * /T /F` on each member still standing, then a wait of up to `graceMs` for
+ * the tree to be gone. `[]` when nothing was there; `checkSurvivors` reports
+ * anything left.
+ */
+export async function killProcessTreeWin32(rootPid: number, graceMs: number, deps: Win32KillDeps): Promise<NodeJS.Signals[]> {
+  const members = groupMembers(deps.list(), rootPid, 'win32');
+  if (members.length === 0) return [];
+  const pids = new Set(members.map((p) => p.pid));
+  // The tree's tops: the leader if alive, else each orphan whose parent is gone. `/T` takes the rest.
+  for (const p of members) if (p.pid === rootPid || !pids.has(p.ppid ?? -1)) deps.taskkill(p.pid);
+  const deadline = deps.now() + graceMs;
+  while (groupMembers(deps.list(), rootPid, 'win32').length > 0 && deps.now() < deadline) await deps.sleep(100);
+  return ['SIGKILL'];
+}
+
+const taskkill = (pid: number) => {
+  spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 10_000 });
+};
+
+/** Kills a whole process group: `kill(-pgid)` SIGTERM, then SIGKILL after `graceMs` (Windows: the tree, by `taskkill`). */
 export function killProcessGroup(pgid: number, graceMs = KILL_GRACE_MS, list = listProcesses): Promise<NodeJS.Signals[]> {
+  if (process.platform === 'win32') {
+    return killProcessTreeWin32(pgid, graceMs, { list: () => list(), taskkill, sleep: realSleep, now: Date.now });
+  }
   return terminateThenKill([-pgid], graceMs, {
     kill: (pid, signal) => process.kill(pid, signal),
     alive: () => groupMembers(list(), pgid).length > 0,
@@ -194,7 +286,6 @@ export function killProcessGroup(pgid: number, graceMs = KILL_GRACE_MS, list = l
 // ---------------------------------------------------------------------------
 
 export interface PreflightInput {
-  platform: NodeJS.Platform;
   portFree: boolean;
   cbmProcesses: readonly ProcessInfo[];
 }
@@ -202,11 +293,8 @@ export interface PreflightInput {
 export type PreflightDecision = { ok: true } | { ok: false; exitCode: typeof EXIT.refused; reasons: string[] };
 
 /** Pure: whether the run may start. Every reason is reported, not just the first. */
-export function decidePreflight({ platform, portFree, cbmProcesses }: PreflightInput): PreflightDecision {
+export function decidePreflight({ portFree, cbmProcesses }: PreflightInput): PreflightDecision {
   const reasons: string[] = [];
-  if (platform === 'win32') {
-    reasons.push('npm run e2e supports macOS and Linux only (it kills a POSIX process group and reads `ps`).');
-  }
   if (!portFree) {
     reasons.push(
       `Port ${MCP_SERVER_PORT} is already bound, so a driller is probably running. Quit it, then re-run npm run e2e.`,

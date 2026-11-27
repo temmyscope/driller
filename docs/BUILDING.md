@@ -16,7 +16,8 @@ are tried and which are only set up:
 | Installers (`npm run make`) | ✅ ZIP (2026-11-24) | via the release workflow, which has never run (no tag yet) | via the release workflow, which has never run |
 | Released | no: packaged locally only | draft GitHub release, auto-updates | draft GitHub release, no auto-update |
 
-Packaged startup and performance on each platform is still owed (`W-155` in
+Packaged startup and performance were measured on macOS on 2026-11-27
+(`npm run e2e -- --bench`); Windows and Linux are still owed (`W-155` in
 [deferred-work.md](deferred-work.md)). If you build on Windows or Linux and a
 step here is wrong, fix it in this file in the same change.
 

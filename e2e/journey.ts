@@ -58,6 +58,8 @@ export interface JourneyContext {
   /** The Recent Projects entry's name (the folder's basename). */
   projectName: string;
   userDataDir: string;
+  /** W-155: `Date.now()` just before the app (the latest, after a relaunch) was spawned. */
+  appStartedAt: number;
   /** Counts `window.driller` calls from the page side (CDP binding); reset on relaunch. */
   ipc: IpcCounter;
   /** Quits the app (process group, own CBM) and starts it again on the same userData and project. */
@@ -78,6 +80,8 @@ export interface Journey {
   /** One line: what the journey proves. */
   title: string;
   prepare: (env: PrepareEnv) => PreparedProject;
+  /** W-155: this journey's wall limit, when `E2E_WALL_LIMIT_MS` is too short (the benchmark's cold index). */
+  wallLimitMs?: number;
   /** The first step is the landing; it shares the app start's 90 s budget. */
   steps: readonly Step<JourneyContext>[];
 }
@@ -96,22 +100,39 @@ export interface CliOptions {
   report: boolean;
   /** Lower-cased journey ids or row ids; empty = every journey. */
   only: string[];
+  /** W-155: `--bench` runs the benchmark journeys instead, `samples` app launches of them. */
+  bench?: { samples: number };
 }
 
-/** Parses `npm run e2e -- [--report] [--only <row>[,<row>…]]…`. Throws on anything else. */
+/** W-155: app launches a benchmark run makes unless `--samples` says otherwise. */
+export const BENCH_DEFAULT_SAMPLES = 3;
+
+/** Parses `npm run e2e -- [--report] [--only <row>[,<row>…]]… | --bench [--samples <n>]`. Throws on anything else. */
 export function parseCliArgs(argv: readonly string[]): CliOptions {
   const options: CliOptions = { report: false, only: [] };
+  let bench = false;
+  let samples: string | undefined;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
     if (arg === '--report') {
       options.report = true;
+    } else if (arg === '--bench') {
+      bench = true;
+    } else if (arg === '--samples' || arg.startsWith('--samples=')) {
+      samples = (arg === '--samples' ? argv[(i += 1)] : arg.slice('--samples='.length)) ?? '';
     } else if (arg === '--only' || arg.startsWith('--only=')) {
       const value = arg === '--only' ? argv[(i += 1)] : arg.slice('--only='.length);
       if (value === undefined || value.trim() === '') throw new Error('--only needs a row id, e.g. --only P0-5');
       options.only.push(...value.split(',').map((v) => v.trim().toLowerCase()).filter((v) => v !== ''));
     } else {
-      throw new Error(`unknown option ${arg} (expected --report or --only <row>)`);
+      throw new Error(`unknown option ${arg} (expected --report, --only <row>, or --bench [--samples <n>])`);
     }
+  }
+  if (samples !== undefined && !bench) throw new Error('--samples needs --bench');
+  if (bench) {
+    if (options.only.length > 0) throw new Error('--bench runs only the benchmark; drop --only');
+    if (samples !== undefined && !/^[1-9]\d*$/.test(samples)) throw new Error(`--samples needs a whole number of at least 1 (got "${samples}")`);
+    options.bench = { samples: samples === undefined ? BENCH_DEFAULT_SAMPLES : Number(samples) };
   }
   return options;
 }

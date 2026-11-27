@@ -41,12 +41,14 @@ import {
   isElectronMainCommand,
   isPortFree,
   killProcessGroup,
+  killProcessTreeWin32,
   listProcesses,
   makeTempDir,
   noCspViolationCheck,
   noHuggingFaceHostCheck,
   parseDevToolsUrl,
   parsePs,
+  parseWin32Processes,
   realUserDataDir,
   refusedHosts,
   removeTempDirs,
@@ -158,9 +160,79 @@ describe('parsePs / CBM detection', () => {
     assert.deepEqual(cbmProcessesToStop(after, after, OWN_CBM), []);
   });
 
+  it('W-155: finds CBM on Windows too: a quoted or bare .exe path, any letter case', () => {
+    assert.equal(isCbmCommand('"C:\\Program Files\\driller\\resources\\codebase-memory-mcp.exe" --cbm-daemon-internal'), true);
+    assert.equal(isCbmCommand('C:\\a\\node_modules\\codebase-memory-mcp\\bin\\codebase-memory-mcp.EXE'), true);
+    assert.equal(isCbmCommand('"C:\\Windows\\notepad.exe" C:\\notes\\codebase-memory-mcp.exe.txt'), false);
+  });
+
   it('reads the real process table', () => {
     const me = listProcesses().find((p) => p.pid === process.pid);
     assert.ok(me, 'this test process is listed');
+  });
+});
+
+describe('W-155: the Windows process table', () => {
+  // What `listProcesses` asks PowerShell for: `pid<TAB>ppid<TAB>command line` (the image name when Windows hides the command line).
+  const table = [
+    '4\t0\tSystem',
+    '5120\t880\t"C:\\Users\\runner\\AppData\\Local\\Temp\\driller-win32-x64\\driller.exe" --remote-debugging-port=0 --user-data-dir=C:\\t\\u',
+    '5200\t5120\t"C:\\Users\\runner\\AppData\\Local\\Temp\\driller-win32-x64\\driller.exe" --type=utility --utility-sub-type=node.mojom.NodeService',
+    '5300\t5200\tC:\\t\\driller-win32-x64\\resources\\codebase-memory-mcp.exe\targ after a tab',
+    '6000\t880\tC:\\Windows\\system32\\conhost.exe 0x4',
+    '',
+    'not a row',
+  ].join('\r\n');
+
+  it('parses pid, parent and command line; a process is its own group, as Windows has none', () => {
+    const rows = parseWin32Processes(table);
+    assert.equal(rows.length, 5);
+    assert.deepEqual(rows[3], {
+      pid: 5300,
+      pgid: 5300,
+      ppid: 5200,
+      command: 'C:\\t\\driller-win32-x64\\resources\\codebase-memory-mcp.exe\targ after a tab',
+    });
+  });
+
+  it("takes the app's group to be its process tree: the leader and everything under it, nothing beside it", () => {
+    const rows = parseWin32Processes(table);
+    assert.deepEqual(groupMembers(rows, 5120, 'win32').map((p) => p.pid), [5120, 5200, 5300]);
+    // The leader already gone: its children still name it as their parent.
+    const orphaned = rows.filter((p) => p.pid !== 5120);
+    assert.deepEqual(groupMembers(orphaned, 5120, 'win32').map((p) => p.pid), [5200, 5300]);
+  });
+
+  it('kills the tree with taskkill, every member still standing, then waits for it to be gone', async () => {
+    let rows = parseWin32Processes(table).filter((p) => p.pid !== 5120); // the leader already exited
+    const killed: number[] = [];
+    let clock = 0;
+    const result = await killProcessTreeWin32(5120, 5_000, {
+      list: () => rows,
+      taskkill: (pid) => {
+        killed.push(pid);
+        rows = rows.filter((p) => p.pid !== pid && p.ppid !== pid);
+      },
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
+    });
+    assert.deepEqual(killed, [5200]);
+    assert.deepEqual(result, ['SIGKILL']);
+    assert.deepEqual(groupMembers(rows, 5120, 'win32'), []);
+  });
+
+  it('does nothing to a tree that is already gone', async () => {
+    const killed: number[] = [];
+    const result = await killProcessTreeWin32(5120, 5_000, {
+      list: () => [],
+      taskkill: (pid) => killed.push(pid),
+      sleep: async () => {},
+      now: () => 0,
+    });
+    assert.deepEqual(killed, []);
+    assert.deepEqual(result, []);
   });
 });
 
@@ -168,11 +240,11 @@ describe('decidePreflight', () => {
   const daemon: ProcessInfo = { pid: 1514, pgid: 1514, command: '/u/.local/bin/codebase-memory-mcp --cbm-daemon-internal' };
 
   it('passes on a clean machine', () => {
-    assert.deepEqual(decidePreflight({ platform: 'darwin', portFree: true, cbmProcesses: [] }), { ok: true });
+    assert.deepEqual(decidePreflight({ portFree: true, cbmProcesses: [] }), { ok: true });
   });
 
   it('refuses with exit 2 while port 39217 is bound', () => {
-    const decision = decidePreflight({ platform: 'darwin', portFree: false, cbmProcesses: [] });
+    const decision = decidePreflight({ portFree: false, cbmProcesses: [] });
     assert.equal(decision.ok, false);
     assert.ok(!decision.ok);
     assert.equal(decision.exitCode, 2);
@@ -180,7 +252,7 @@ describe('decidePreflight', () => {
   });
 
   it("refuses with exit 2 and the tracker's instruction while a CBM runs, naming each PID", () => {
-    const decision = decidePreflight({ platform: 'linux', portFree: true, cbmProcesses: [daemon] });
+    const decision = decidePreflight({ portFree: true, cbmProcesses: [daemon] });
     assert.ok(!decision.ok);
     assert.equal(decision.exitCode, EXIT.refused);
     const text = decision.reasons.join('\n');
@@ -190,10 +262,11 @@ describe('decidePreflight', () => {
   });
 
   it('reports every reason at once', () => {
-    const decision = decidePreflight({ platform: 'win32', portFree: false, cbmProcesses: [daemon] });
+    const decision = decidePreflight({ portFree: false, cbmProcesses: [daemon] });
     assert.ok(!decision.ok);
-    assert.equal(decision.reasons.length, 3);
+    assert.equal(decision.reasons.length, 2);
   });
+
 });
 
 describe('isPortFree', () => {
