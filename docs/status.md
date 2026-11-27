@@ -28,37 +28,40 @@ verification; the newest commit; a founder decision for unresolved intent; older
 summaries last. A green test suite does not establish usefulness, and neither
 does a state in this table.
 
-## Verified on 2026-11-08
+## Last verified
 
-Measured, not carried forward from an earlier record.
+Measured, not carried forward from an earlier record. Each row is dated.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | **2,631 tests across 634 suites, 0 failures**, 17 s, Node 24. |
-| `npm run lint` | Clean. |
-| `npm run typecheck` | Clean across all five workspaces plus `e2e`. |
-| `npm run e2e` | **Not run.** `decidePreflight` refuses while an ambient `codebase-memory-mcp` is alive (`W-086`), and six were on 2026-11-09. The stale assertion that would have failed it is fixed and guarded under `npm test` (`W-126`, closed 2026-11-09). |
+| `npm test` | **3,233 tests across 815 suites, 0 failures**, 27 s, Node 25 (2026-11-27, main at `747e03f`). CI also runs the Node 22.x and `.nvmrc` (24) legs. |
+| `npm run lint` | Clean (2026-11-27). |
+| `npm run typecheck` | Clean across all five workspaces plus `e2e` (2026-11-27). |
+| `npm run e2e` | **Every journey passed** (2026-11-24): all 15 on the dev app, and the 13 that run on a packaged build against a copy outside the repository. `p1-5-6` and `p5-a` need the dev app. Run with no `codebase-memory-mcp` alive, which the preflight requires. |
 
 ## Capabilities
 
 | Capability | State | Evidence |
 | --- | --- | --- |
-| **Open a project and explore its Code Map** (FR1–FR6, FR10, FR16, FR17) | Shipped | Folder and recent-project entry, indexing progress, explicit degraded states, retry and close-project recovery. Live 2026-10-13 and 2026-09-26. |
+| **Open a project and explore its Code Map** (FR1–FR6, FR10, FR16, FR17) | Shipped | Folder and recent-project entry, indexing progress, explicit degraded states, retry and close-project recovery. Live 2026-10-13 and 2026-09-26. `[2026-11-23]` A summary that could not be generated says why on its card and in Node Detail, instead of reading "pending" (`W-039`; live unverified). A first-ever open is judged against every project opened, not only the ten Recent ones (`W-085`; live unverified). |
 | **See where the risk is** (FR7–FR9) | Shipped | Deterministic complexity, hotspot and bounded blast-radius signals; LCOV gaps and function hits; separate AI judgments; opt-in bot findings. Pairwise co-change added 2026-10-22 (`6f44910`, `52b6802`) as a sixth deterministic signal. |
 | **Audit a PR before merging** (FR11, FR12) | Shipped | Local-git diff scope, changed and affected rows, contract dependents, sortable metrics table. Checkout-move detection added 2026-10-15 (`1e1af7e`). |
 | **Audit an entire codebase** (FR13) | Shipped | Directory-grouped, risk-ranked cards on their own surface, not a tinted canvas. |
-| **Let agents query what humans see** (FR14, FR15) | Shipped | Six MCP tools, not FR14's five — entry candidates is the sixth, with relations capped at 50 plus a total (disclosed, not parity drift; `W-134` is the PRD sentence). AD-24 listener-liveness monitoring is in. |
+| **Let agents query what humans see** (FR14, FR15) | Shipped | Six MCP tools — entry candidates is the sixth, with relations capped at 50 plus a total (disclosed, not parity drift). AD-24 listener-liveness monitoring is in. `[2026-11-23]` MCP server 1.20.0: every reply also carries its result as `structuredContent`; `get_coverage_summary` pages its gap files (500 a reply); the listener answers at most 16 requests at once and refuses the rest with HTTP 429. |
 | **Indexing-scope sections** | Shipped | Section-local map and operations, outgoing cross-section awareness, remembered section. |
 | **Revealed view / progressive exploration** | Shipped | Heuristic entry candidates, layered drill-down, history, persistent pins, shared-reach relations. Harness and fixture files excluded as roots (`102eaa8`). |
 | **Full map laid out by the call graph** | Shipped | `ba062d8` (2026-10-20). `communities.ts` partitions Nodes by who calls whom; `communityLayout.ts` draws each community as its own block by hop depth. Renderer-local only — a community id never reaches a Graph Service call (AD-2). Below 40 connected Nodes the map is not partitioned. Dogfooded on driller/app 2026-10-25: 34 communities over 1,279 Nodes, summing exactly. Readability of the result was `W-023` and `W-025`, both closed: the collapsed overview reads at fit and has 23 link crossings (2026-11-20). |
 | **Collapsed community cards** | Shipped | `72f72af` (2026-10-21). One card per community with counts, cohesion as two real counts and "↗ N out"; a Grouped / All Nodes toggle, pooled islands, generated names. Known limit by design: a link edge draws only between two *collapsed* cards. Verified live 2026-10-25. |
 | **Local model download gating** | Shipped | `f3a9c69` (2026-10-18). Cloud never downloads the local model; e2e asserts no Hugging Face host is contacted. |
 | **Node 24 LTS / engines** | Shipped | `17836f3` (2026-10-18). `.nvmrc` 24; `engines.node` `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`; CI gates on 22.x and the `.nvmrc` 24 leg. |
-| **Verification suite** | Shipped | 2,631 unit and DOM tests across 634 suites, clean typecheck and lint (2026-11-08). Eleven Electron e2e journeys last passed against the real app at `db40a6b` (2026-10-25). The leg has not been green since: a stale token assertion made it fail (fixed and guarded 2026-11-09), and running it at all needs no ambient `codebase-memory-mcp` — `W-086`. So the assertion is correct and the leg is still unrun. |
+| **Verification suite** | Shipped | 3,233 unit and DOM tests across 815 suites, clean typecheck and lint (2026-11-27). DOM test waits stretch with machine load, within the runner's per-test limit (`W-172`). All 15 Electron e2e journeys passed on the dev app on 2026-11-24, and the 13 that can run on a packaged build passed there too. Running the leg still needs every `codebase-memory-mcp` stopped first (`W-086`, by decision). |
 | **Section-switch latency** | Shipped, live unverified | `9406588` (2026-10-18) serves a same-generation request from the raw cache; the bench reports ~11 ms at 2k Nodes and ~59 ms at 10k. The ~5 s switch recorded on driller/app 2026-10-13 has not been re-measured live. |
-| **Cloud backend path** | Shipped, live unverified | Key handling (AD-4) and switch-failure messaging are in and tested. No recorded real paid cloud call or backend-switch run — `W-153`. Choosing Cloud now discloses that each function's source goes to Anthropic's API, before the switch and for as long as it is chosen (`W-049`, 2026-11-13). |
+| **Cloud backend path** | Shipped, live unverified | Key handling (AD-4) and switch-failure messaging are in and tested. No recorded real paid cloud call or backend-switch run — `W-153`. Choosing Cloud now discloses that each function's source goes to Anthropic's API, before the switch and for as long as it is chosen (`W-049`, 2026-11-13). `[2026-11-27]` Cloud summary and judgment calls turn thinking off, so their small token cap cannot be spent thinking with no answer left (`W-176`; tested against a stand-in API, not a paid call). |
 | **PR-bot ingestion (CodeRabbit, Qodo)** | Shipped, live unverified | The FR9 path exists; no recorded installed-bot run. Its only P0, `W-001`, closed 2026-11-17: PR-Agent's review no longer goes into the repository. |
-| **Packaged build** | Shipped, both paths run live | `W-164` closed 2026-11-15, and run live on 2026-11-16 from a copy of a packaged build of `28fed23` outside the repo (a build left in `apps/desktop/out/` resolves into the repo's own `node_modules` and proves nothing). With a CBM already running, which is this machine's normal state: the packaged Graph Service spawned the bundled binary from `app.asar.unpacked`, the running daemon refused it with the same-version build conflict, driller attached (`W-083`), and `my-cafe-preorder/api` opened to a Code Map. `[2026-11-20]` And the other path: a package of `7499471`, copied outside the repo, with no CBM running — its bundled binary started its own daemon and index worker and served the map (`W-168`, closed; e2e journeys now run against a packaged build with `E2E_APP`). The binary is the build machine's own architecture — `W-169`. |
+| **Packaged build** | Shipped, both paths run live | `W-164` closed 2026-11-15, and run live on 2026-11-16 from a copy of a packaged build of `28fed23` outside the repo (a build left in `apps/desktop/out/` resolves into the repo's own `node_modules` and proves nothing). With a CBM already running, which is this machine's normal state: the packaged Graph Service spawned the bundled binary from `app.asar.unpacked`, the running daemon refused it with the same-version build conflict, driller attached (`W-083`), and `my-cafe-preorder/api` opened to a Code Map. `[2026-11-20]` And the other path: a package of `7499471`, copied outside the repo, with no CBM running — its bundled binary started its own daemon and index worker and served the map (`W-168`, closed; e2e journeys now run against a packaged build with `E2E_APP`). The binary is the build machine's own architecture — `W-169`. `[2026-11-24]` The 13 e2e journeys that run on a packaged build all passed against a copy of one outside the repository. |
+| **PR size for one review** (FR11) | Shipped | `[2026-11-23]` Under the diff's change count, PR Review Mode gives the change's size in changed Nodes and files, and past 25 Nodes or 15 files suggests opening the PR and putting further changes in the next one (`W-149`; the thresholds are stated defaults). Live 2026-11-24 (e2e `nov23`). |
+| **Export the Code Map as Markdown** | Shipped, live unverified | `[2026-11-23]` File ▸ Export Code Map as Markdown… saves the whole-scope map, with summaries and who calls whom, to a file the user chooses (`driller-map.md` in the project offered first). The text is deterministic and carries no timestamp, so a committed copy diffs only real change (`W-148`). Tested in main and the Graph Service; the native menu and dialog are out of reach of the e2e harness on main. |
+| **Local usage log** (SM-1, SM-2) | Shipped | `[2026-11-23]` Off until switched on in Settings. Then it records, on this computer only, each launch and each stretch in PR Review Mode of 10 s or more, and shows opens over 7 and 30 days and the month's reviews with their median. Clearable; nothing is sent (`W-151`, AD-21). Live 2026-11-24 (e2e `nov23`). |
 
 ## Open and unverified
 
@@ -95,11 +98,10 @@ section says what it means for the build, not what to do about it.
   (2026-10-25): a *warm* re-index of driller/app reported 5,501 Nodes / 27,931
   edges in 5 s with one file partially parsed. A single observation, not a
   benchmark.
-- **`lookup_node` and `get_coverage_summary` have no IPC channel**, by
-  decision (`W-073`, dropped 2026-11-23): parity rests on shared derivation,
-  pinned by `live-node.test.ts`, not a shared call the renderer would never make.
-- **Node records are never pruned** (`W-090`), and `diagnostic.log` has no
-  rotation or size cap (`W-096`). Both grow for the life of an install.
+- ~~**Node records are never pruned, and `diagnostic.log` has no rotation or
+  size cap.**~~ **Closed** (`W-090`, 2026-11-18; `W-096`, 2026-11-21): records of
+  Nodes the backend no longer has are pruned, and the log is size-capped with
+  one rotated file.
 - **Light mode is not designed.** `[2026-11-17]` Dark mode is the only
   designed target today. This was written into DESIGN.md as a rule; it is a
   state of the work, so it lives here.
@@ -113,8 +115,9 @@ measurement:
    problem is fixed: a guard in `e2e/harness.test.ts` now derives the plain-edge
    token from `styles.css`, so a journey assertion cannot drift from the
    stylesheet unnoticed again (`W-126`, closed 2026-11-09). What remains is that
-   the leg's own last green run was 2026-10-25 and nothing says so but this
-   row.
+   the leg's last green run — every journey, on 2026-11-24 — is recorded only in
+   this file's *Last verified* table. It runs only by hand, and only once every
+   `codebase-memory-mcp` is stopped.
 2. **Owed live checks are registered in the backlog itself.** The old
    pointer to a `live-ui-test-tracker.md` that never existed is gone (`W-132`,
    closed 2026-11-23): an owed run is a row under *Needs a run, not a reader*
@@ -129,9 +132,16 @@ Decided against, not deferred, each with what would re-open it.
 - **Progressive / partial-index rendering for an oversized repo.** A
   too-large-to-index project fails whole, with an honest timeout, error and
   Retry, not a partial map. arc42 §11 retains all-or-nothing structural
-  indexing; PRD UJ-2's "progressively completing indexing" is the older promise
-  and is the one that would have to change (`W-134`). The capability itself
-  stays on the list as a P4 investigation (`W-150`).
+  indexing, and PRD UJ-2 no longer promises progressive indexing (`W-134`,
+  closed). The capability stays on the backlog (`W-150`), blocked upstream:
+  `[2026-11-27]` codebase-memory-mcp 0.10.8 still returns no partial or
+  streamed index. Its `fast` index mode would allow a nearer option — a quicker
+  first map, then a full index in the background — which needs a founder
+  decision and a timing first.
+- **An IPC channel for `lookup_node` and `get_coverage_summary`.** `[2026-11-23]`
+  Dropped (`W-073`): the renderer would never call it. The human UI gets the
+  same facts from the map fetch and the `indexed` status, and parity rests on
+  shared derivation, pinned by `live-node.test.ts`.
 - **Outer per-job retry around summary generation.** `p-retry` was planned in an
   early draft and never built; SDK-level retry is all there is (AD-8).
 - **Revealed as the default Code Map view.** `[2026-10-22]` Proposed when Full's
@@ -164,9 +174,15 @@ Everything above is whether driller works as *software*. The product bar is
 separate and unmet: a supervising engineer must reach a sound approve-or-reject
 decision at least as quickly and as confidently as with their prior diff
 workflow. Daily founder use, that speed-and-confidence comparison, and
-independent organic adoption are jointly required, and none is measured
-(`W-151`). A passing test suite cannot establish any of them, and no item in the
-backlog, closed, would answer it.
+independent organic adoption are jointly required. A passing test suite cannot
+establish any of them.
+
+`[2026-11-23]` One part can now be measured. The local usage log (`W-151`),
+once switched on, counts how often driller is opened (SM-1) and how long each
+stretch in PR Review Mode takes (the speed half of SM-2), on the user's machine
+only. Nothing measures confidence, the prior diff-reading baseline, or adoption
+beyond the founder (SM-3), and the log measures nothing until someone switches
+it on and uses driller for real.
 
 There is also a standing interpretation hazard: a trace shows structural
 evidence *within the indexed scope*. A best-effort, section-bounded index cannot

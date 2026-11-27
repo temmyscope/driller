@@ -84,8 +84,12 @@ npm test
 
 - **Typecheck: read its exit code.** The test runner loads TypeScript without
   type-checking, so a type error can pass every test.
-- **`npm test`** runs about 3,000 tests and refuses network access. Under heavy
-  load a few DOM tests can time out (`W-172`); rerun them on their own.
+- **`npm test`** runs about 3,200 tests and refuses network access. DOM tests
+  stretch their waits with the machine's load and on CI (`test/timeScale.ts`),
+  so a busy machine slows them rather than failing them.
+- **Node 22 runs in CI too.** Don't use `node:test`'s `mock.timers` in a DOM
+  test: on Node 22 it prints an experimental-feature warning, and a DOM test
+  fails on any console error. Stub `Date.now` instead.
 - **One file or a few:** `node ./scripts/find-tests.mjs <test files…>`.
 
 ### e2e journeys

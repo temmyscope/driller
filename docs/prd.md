@@ -66,9 +66,10 @@ Grouped by feature area. Each FR is the stable ID referenced by [arc42.md's Capa
 ### 4.2 Code Map (map-first browsing)
 - **FR3 — Map as Default Entry.** The Code Map is the only landing view — no file-tree-first or editor-first view exists. Raw source for any Node is reachable in exactly one click.
 - **FR4 — Node Traversal.** Follow call/dependency edges without leaving the map. Selecting an edge or "called by / calls" affordance re-centers the map; back/forward history is supported.
+- *[Added 2026-11-23, W-148, founder decision 2026-11-20]* **Map export.** The Code Map can be exported as a Markdown file the engineer commits beside the code: each file's Nodes with their summaries, and who calls whom. The same map always exports the same text, with no timestamp, so a committed copy diffs only real change. driller writes it only to a file the engineer chooses (AD-17).
 
 ### 4.3 AI-generated Node summaries
-- **FR5 — Per-Node Summary.** Every Node with resolvable source shows a plain-language AI summary generated from its actual source. Regeneration is triggered by the staleness mechanism (FR16).
+- **FR5 — Per-Node Summary.** Every Node with resolvable source shows a plain-language AI summary generated from its actual source. Regeneration is triggered by the staleness mechanism (FR16). *[Added 2026-11-23, W-039]* A Node whose summary could not be generated says so, and why, rather than reading as still pending; it is tried again on the next run, or on demand from Node Detail.
 - **FR6 — Summary Backend Configuration.** Configurable local/on-device model or bring-your-own-key cloud provider. v1 ships at least one of each. No code content is transmitted to any driller-operated server under either configuration. Switching backend regenerates summaries only, never the graph index.
 
 ### 4.4 Risk & complexity overlay
@@ -80,7 +81,7 @@ Grouped by feature area. Each FR is the stable ID referenced by [arc42.md's Capa
 - **FR10 — Path Trace Search.** Search a request/call path (REST, GraphQL, or gRPC entry point) and get a traceable, ordered path. Free-text or structured input; renders as a highlighted route on the map itself, not only a text list; an unfound path states that explicitly. *[Corrected 2026-10-21]* A Path Trace result is structural evidence **within the indexed scope**, never proof that no path exists: the Graph Service's index is best-effort, inherits its backend's language coverage gaps, and is bounded to the selected section. An empty result therefore says "no path found in indexed code" and says so in those words — UJ-1 has an engineer approve a change on the strength of one, so the wording cannot overstate what was searched.
 
 ### 4.6 PR Review Mode
-- **FR11 — Git-Scoped Review.** Scope the Code Map to a local git change — diff against a selected branch or commit. Local git only, no platform connection. Changed Nodes are visually distinguished from unchanged ones.
+- **FR11 — Git-Scoped Review.** Scope the Code Map to a local git change — diff against a selected branch or commit. Local git only, no platform connection. Changed Nodes are visually distinguished from unchanged ones. *[Added 2026-11-23, W-149, founder decision 2026-11-20]* PR Review Mode says whether the change on screen is still a size one review can cover, in changed Nodes and files, and once it is not, suggests opening the PR and putting further changes in the next one. Meant for a branch AI agents are still adding to. The thresholds (25 changed Nodes, 15 files) are stated defaults, not measured on this team.
 - **FR12 — Blast Radius on Change.** Highlights the computed Blast Radius (FR7) of changed Nodes; interactively expandable by hop depth (1-hop, 2-hop, ...).
 
 ### 4.7 Health Audit Mode
@@ -147,6 +148,8 @@ Full behavioral and visual design detail lives in [EXPERIENCE.md](EXPERIENCE.md)
 - **SM-1.** Daily dogfood usage — the founder opens driller as the actual entry point for reviewing AI-authored changes on real repos.
 - **SM-2.** Review speed and confidence — time to approve-or-reject an AI-authored change through driller is faster than, or no worse than, the prior diff-reading baseline, with no drop in confidence.
 - **SM-3.** Organic adoption — engineers beyond the founder open a driller project on their own repo without direct outreach.
+
+*[Added 2026-11-23, W-151, founder decision 2026-11-20]* **How these are measured:** by a local, opt-in usage log, not telemetry (AD-21). Once switched on in Settings, it records on the user's machine how often driller is opened (SM-1) and how long each stretch in PR Review Mode takes (the speed half of SM-2), and shows both to the user. Nothing is sent anywhere. SM-2's confidence half, the diff-reading baseline, and SM-3 have no instrument.
 
 **Secondary — genuinely optional confirmation signals, not part of the joint bar above:**
 
