@@ -69,7 +69,8 @@ before(async () => {
   indexModule = await startIndexTs(PROJECT);
   send({ type: 'graphService:scopeChanged', path: PROJECT, includedPaths: ['web'] });
   assert.equal((await requestMap()).type, 'graphService:codeMap');
-  // Local judgments wait for the summary run, so holding it holds both.
+  // Summaries and judgments share one queue that runs one generation at a
+  // time, so holding w1's summary holds both runs.
   await waitFor(() => (calls.summarize.has(HELD) ? true : undefined), 'the summary run to reach w1');
 });
 
@@ -88,7 +89,12 @@ describe('W-036: widening the scope while generation is running', () => {
     assert.equal(calls.summarize.has('s1'), false, 'the run going when the scope widened does not reach s1');
 
     release();
-    await waitFor(() => (getNodeRecord('s1')?.summary && getNodeRecord('s1')?.llmJudgment ? true : undefined), 's1 to be summarized and judged');
+    // W-046: the two runs take turns Node by Node, so s1's judgment can land
+    // before s3's summary — wait for every record asserted below, not s1's alone.
+    await waitFor(
+      () => (getNodeRecord('s1')?.summary && getNodeRecord('s1')?.llmJudgment && getNodeRecord('s3')?.summary ? true : undefined),
+      's1 to be summarized and judged, and s3 summarized',
+    );
     assert.equal(getNodeRecord('s1')?.summary?.text, 'summarize of s1');
     assert.equal(getNodeRecord('s3')?.summary?.text, 'summarize of s3');
     assert.equal(getNodeRecord('s1')?.llmJudgment?.text, 'judge of s1');
