@@ -34,7 +34,7 @@ Measured, not carried forward from an earlier record. Each row is dated.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | **3,233 tests across 815 suites, 0 failures**, 27 s, Node 25 (2026-11-27, main at `747e03f`). CI also runs the Node 22.x and `.nvmrc` (24) legs. |
+| `npm test` | **3,274 tests across 831 suites, 0 failures**, Node 25 (2026-11-27, main at `2b0cf59`). CI also runs the Node 22.x and `.nvmrc` (24) legs. |
 | `npm run lint` | Clean (2026-11-27). |
 | `npm run typecheck` | Clean across all five workspaces plus `e2e` (2026-11-27). |
 | `npm run e2e` | **Every journey passed** (2026-11-24): all 15 on the dev app, and the 13 that run on a packaged build against a copy outside the repository. `p1-5-6` and `p5-a` need the dev app. `[2026-11-27]` Four new journeys (`w148`, `w085`, `w026`, `w039`) passed on the dev app, and `w026` on a packaged build; the other three use dev-only hooks, so they need the dev app too. Run with no `codebase-memory-mcp` alive, which the preflight requires. |
@@ -54,7 +54,7 @@ Measured, not carried forward from an earlier record. Each row is dated.
 | **Collapsed community cards** | Shipped | `72f72af` (2026-10-21). One card per community with counts, cohesion as two real counts and "↗ N out"; a Grouped / All Nodes toggle, pooled islands, generated names. Known limit by design: a link edge draws only between two *collapsed* cards. Verified live 2026-10-25. |
 | **Local model download gating** | Shipped | `f3a9c69` (2026-10-18). Cloud never downloads the local model; e2e asserts no Hugging Face host is contacted. |
 | **Node 24 LTS / engines** | Shipped | `17836f3` (2026-10-18). `.nvmrc` 24; `engines.node` `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`; CI gates on 22.x and the `.nvmrc` 24 leg. |
-| **Verification suite** | Shipped | 3,233 unit and DOM tests across 815 suites, clean typecheck and lint (2026-11-27). DOM test waits stretch with machine load, within the runner's per-test limit (`W-172`). All 15 Electron e2e journeys passed on the dev app on 2026-11-24, and the 13 that can run on a packaged build passed there too. Running the leg still needs every `codebase-memory-mcp` stopped first (`W-086`, by decision). |
+| **Verification suite** | Shipped | 3,274 unit and DOM tests across 831 suites, clean typecheck and lint (2026-11-27). DOM test waits stretch with machine load, within the runner's per-test limit (`W-172`). All 15 Electron e2e journeys passed on the dev app on 2026-11-24, and the 13 that can run on a packaged build passed there too. Running the leg still needs every `codebase-memory-mcp` stopped first (`W-086`, by decision). |
 | **Section-switch latency** | Shipped, live unverified | `9406588` (2026-10-18) serves a same-generation request from the raw cache; the bench reports ~11 ms at 2k Nodes and ~59 ms at 10k. The ~5 s switch recorded on driller/app 2026-10-13 has not been re-measured live. |
 | **Cloud backend path** | Shipped, live unverified | Key handling (AD-4) and switch-failure messaging are in and tested. No recorded real paid cloud call or backend-switch run — `W-153`. Choosing Cloud now discloses that each function's source goes to Anthropic's API, before the switch and for as long as it is chosen (`W-049`, 2026-11-13). `[2026-11-27]` Cloud summary and judgment calls turn thinking off, so their small token cap cannot be spent thinking with no answer left (`W-176`; tested against a stand-in API, not a paid call). |
 | **PR-bot ingestion (CodeRabbit, Qodo)** | Shipped, live unverified | The FR9 path exists; no recorded installed-bot run. Its only P0, `W-001`, closed 2026-11-17: PR-Agent's review no longer goes into the repository. |
@@ -94,10 +94,13 @@ section says what it means for the build, not what to do about it.
   exists. Real speech output, focus under clustering and culling, and zoom have
   not been checked live; live-region text and fixture assertions do not
   establish that the spoken experience is understandable.
-- **AD-15 performance budgets are unprofiled** (`W-155`). One live datum
-  (2026-10-25): a *warm* re-index of driller/app reported 5,501 Nodes / 27,931
-  edges in 5 s with one file partially parsed. A single observation, not a
-  benchmark.
+- **AD-15 performance budgets: measured on macOS only, and the warm re-index
+  is over budget** (`W-155`). `npm run e2e -- --bench` on a packaged build
+  (2026-11-27, Apple silicon, driller/app at 481 files): start to landing
+  328 ms, cold index 6.12 s (budget 180 s), warm re-index after a one-file
+  edit 6.16 s (budget 5 s). The warm cost is codebase-memory-mcp's own (5.7 s
+  when run directly). Windows and Linux are still owed, and driller/app is
+  below AD-15's 1,000-file scale.
 - ~~**Node records are never pruned, and `diagnostic.log` has no rotation or
   size cap.**~~ **Closed** (`W-090`, 2026-11-18; `W-096`, 2026-11-21): records of
   Nodes the backend no longer has are pruned, and the log is size-capped with
