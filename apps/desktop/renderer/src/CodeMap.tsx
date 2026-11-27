@@ -855,6 +855,13 @@ export function edgeLabelsReadable(zoom: number): boolean {
 // every card collapses into cluster dots and the highlighted route vanishes).
 export const ROUTE_MIN_READABLE_ZOOM = 0.25;
 
+/**
+ * W-178: how long a live region is on the page, empty, before its first words
+ * go in. A screen reader has to have seen the region for the change to be
+ * announced; one paint is not always enough for VoiceOver.
+ */
+export const LIVE_REGION_SETTLE_MS = 150;
+
 // The map's zoom ceiling: passed to `<ReactFlow maxZoom>` below and used as
 // `routeViewport`'s cap, so a route fit can't disagree with the map. 2 is
 // `@xyflow/react`'s own default, i.e. what the map allowed before FIX-1.
@@ -5277,6 +5284,20 @@ export function CodeMap({
   onPendingFocusConsumed,
 }: CodeMapProps) {
   const [fetchState, setFetchState] = useState<FetchState>({ status: 'loading' });
+  // W-178: "Loading Code Map…" goes into its status region a moment after
+  // the load starts, never in the same paint as the region itself. CodeMap
+  // mounts already loading, and a screen reader announces only a change to a
+  // live region it already knew about, so a region born holding the words
+  // was never spoken.
+  const [loadingSpoken, setLoadingSpoken] = useState(false);
+  useEffect(() => {
+    if (fetchState.status !== 'loading') {
+      setLoadingSpoken(false);
+      return;
+    }
+    const timer = setTimeout(() => setLoadingSpoken(true), LIVE_REGION_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [fetchState.status]);
   // P2-3: report every `fetchState` change, not just count changes — a Retry
   // or reopen can land a map with the same totals, and loading → error must
   // retract the counts. `App.tsx` dedups identical reports.
@@ -10259,11 +10280,10 @@ export function CodeMap({
         </div>
       )}
 
-      {fetchState.status === 'loading' && (
-        <div className="code-map__notice" role="status">
-          Loading Code Map…
-        </div>
-      )}
+      {/* W-178: always on the page, so its words arriving are announced. */}
+      <div className={loadingSpoken ? 'code-map__notice' : 'visually-hidden'} role="status">
+        {loadingSpoken ? 'Loading Code Map…' : null}
+      </div>
 
       {fetchState.status === 'error' && (
         <div className="code-map__notice code-map__notice--error" role="alert">
