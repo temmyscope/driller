@@ -1235,7 +1235,10 @@ export function App() {
               </button>
 
               {notice?.kind === 'not-a-git-repo' && (
-                <ActionableNotice tone="warning" role="status">
+                // W-177: an alert, not a polite status. It appears as the
+                // folder picker closes, and VoiceOver's announcement of the
+                // window and button regaining focus talked over a status.
+                <ActionableNotice tone="warning" role="alert">
                   <code>{notice.path}</code> is not a git repository. Choose another folder.
                 </ActionableNotice>
               )}
