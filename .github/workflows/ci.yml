@@ -81,10 +81,29 @@ jobs:
           npm --version
           time npm ci
 
+      # `npm run lint` also runs actionlint on these workflows. It is a Go
+      # binary, not an npm package: install a pinned release, checked against
+      # the SHA-256 in its release's checksums file (2026-11-27).
+      - name: Install actionlint (lint gate)
+        if: matrix.gate == 'lint'
+        shell: bash
+        env:
+          ACTIONLINT_VERSION: '1.7.12'
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
+
       - name: npm run ${{ matrix.gate }}
         shell: bash # -eo pipefail: the gate's exit code survives the tee
         env:
           GATE: ${{ matrix.gate }}
+          # The lint gate fails, rather than skips, when actionlint is missing.
+          DRILLER_REQUIRE_ACTIONLINT: ${{ matrix.gate == 'lint' && '1' || '' }}
         run: npm run "$GATE" 2>&1 | tee "$RUNNER_TEMP/npm-$GATE-output.txt"
 
       - name: Upload the npm test output

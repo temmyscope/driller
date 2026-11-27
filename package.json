@@ -17,7 +17,7 @@
     "test": "node ./scripts/find-tests.mjs",
     "e2e": "node --import ./scripts/register-ts-test-loader.mjs e2e/run.ts",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p e2e/tsconfig.json",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint . --max-warnings=0 && node ./scripts/lint-workflows.mjs",
     "lint:fix": "eslint . --fix",
     "test:card-sizes": "DRILLER_DOM_CARD_SIZE=260x130 node ./scripts/find-tests.mjs apps/desktop/renderer/src/CodeMap.drill.dom.test.tsx apps/desktop/renderer/src/CodeMap.revealHistory.dom.test.tsx apps/desktop/renderer/src/CodeMap.focusRescue.dom.test.tsx apps/desktop/renderer/src/CodeMap.entryPins.dom.test.tsx && DRILLER_DOM_CARD_SIZE=320x160 node ./scripts/find-tests.mjs apps/desktop/renderer/src/CodeMap.drill.dom.test.tsx apps/desktop/renderer/src/CodeMap.revealHistory.dom.test.tsx apps/desktop/renderer/src/CodeMap.focusRescue.dom.test.tsx apps/desktop/renderer/src/CodeMap.entryPins.dom.test.tsx"
   },

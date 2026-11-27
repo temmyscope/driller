@@ -1,0 +1,11 @@
+# A job's env cannot use the `runner` context (it exists only in steps):
+# GitHub rejects the whole file. ci.yml shipped this on 2026-11-27.
+name: bad
+on: push
+jobs:
+  job:
+    runs-on: ubuntu-latest
+    env:
+      E2E_APP: ${{ runner.temp }}/app
+    steps:
+      - run: echo "$E2E_APP"

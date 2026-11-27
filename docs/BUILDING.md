@@ -85,6 +85,12 @@ npm test
 
 - **Typecheck: read its exit code.** The test runner loads TypeScript without
   type-checking, so a type error can pass every test.
+- **`npm run lint` also checks the GitHub workflows** with
+  [actionlint](https://github.com/rhysd/actionlint), so a workflow GitHub
+  would reject fails before you push it. It is a separate binary
+  (`brew install actionlint` on macOS); without it the lint skips that check
+  and says so. CI's lint gate installs a pinned release and fails if it is
+  missing.
 - **`npm test`** runs about 3,200 tests and refuses network access. DOM tests
   stretch their waits with the machine's load and on CI (`test/timeScale.ts`),
   so a busy machine slows them rather than failing them.
@@ -280,6 +286,7 @@ again. If a draft for the tag already exists, the workflow uploads into it.
 | The target's native pieces | `apps/desktop/packaging/target-natives.ts` |
 | Windows signing settings | `apps/desktop/packaging/windows-signing.ts` |
 | CI checks and the manual e2e job | `.github/workflows/ci.yml` |
+| Workflow check (`npm run lint`'s actionlint step) | `scripts/lint-workflows.mjs` |
 | Release workflow | `.github/workflows/release.yml` |
 | Release tag check | `scripts/check-release-tag.mjs` |
 | Node version | `.nvmrc` |
