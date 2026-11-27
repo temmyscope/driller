@@ -175,8 +175,6 @@ jobs:
     env:
       # node-llama-cpp's postinstall exits at once; the benchmark selects Cloud with no key.
       NODE_LLAMA_CPP_SKIP_DOWNLOAD: 'true'
-      # A packaged build must live outside the repository (W-168).
-      E2E_APP: ${{ runner.temp }}/driller-app/${{ matrix.executable }}
     steps:
       - name: Check out (full history, as a developer's clone has)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -217,6 +215,9 @@ jobs:
         shell: bash # -eo pipefail: the run's exit code survives the tee
         env:
           SAMPLES: ${{ inputs.samples }}
+          # A packaged build must live outside the repository (W-168). Set
+          # here, not in the job's env: the `runner` context exists only in steps.
+          E2E_APP: ${{ runner.temp }}/driller-app/${{ matrix.executable }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24'); else run=(); fi
           "${run[@]}" npm run e2e -- --bench --samples "$SAMPLES" 2>&1 | tee "$RUNNER_TEMP/npm-bench-output.txt"
