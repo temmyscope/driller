@@ -10383,6 +10383,12 @@ export function CodeMap({
             // installed `@xyflow/react` (12.11.6); this phase's own code only
             // needed to build the clustering half (`computeLOD`) alongside it.
             onlyRenderVisibleElements
+            // W-179: React Flow's wrapper around each card is not a Tab stop.
+            // It has no name of its own (VoiceOver called it "application"
+            // or "group"), and every card type already has its own focusable
+            // control that is named, so the wrapper doubled a keyboard
+            // user's Tabs. The call edges stay focusable: each is named.
+            nodesFocusable={false}
             // FIX-3: no `fitView` — the first view comes from `initialViewport`
             // (the effect after `measuredViewportSize`), which never opens
             // below `ROUTE_MIN_READABLE_ZOOM`.
