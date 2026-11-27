@@ -397,9 +397,8 @@ async function main(): Promise<number> {
   }
 
   // --- Preflight: refuse before creating or spawning anything. -------------
-  const processesBefore = process.platform === 'win32' ? [] : listProcesses();
+  const processesBefore = listProcesses();
   const decision = decidePreflight({
-    platform: process.platform,
     portFree: await isPortFree(MCP_SERVER_PORT),
     cbmProcesses: findCbmProcesses(processesBefore),
   });
