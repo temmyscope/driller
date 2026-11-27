@@ -189,7 +189,7 @@ describe('formatBenchTable', () => {
     assert.match(table, /^\| Metric \| Budget \| n \| Median \| Worst \| Verdict \|$/m);
     assert.match(table, /^\| Initial full index \(cold\) \| ≤ 180 s \| 3 \| 9\.1 s \| 9\.3 s \| within \|$/m);
     assert.match(table, /^\| Re-index after a one-file edit \(warm\) \| ≤ 5 s \| 2 \| 4\.05 s \| 6\.2 s \| over \|$/m);
-    assert.match(table, /^\| Packaged start → landing shown \| none set \| 3 \| 1\.5 s \| 2\.1 s \| no budget \|$/m);
+    assert.match(table, /^\| App start → landing shown \| none set \| 3 \| 1\.5 s \| 2\.1 s \| no budget \|$/m);
   });
 
   it('names the platform, the build and the repository’s scale, which AD-15’s budgets depend on', () => {

@@ -132,7 +132,7 @@ export interface BenchMetric {
 
 /** What the benchmark measures, in report order. Budgets: arc42 §10 (AD-15, FR1). */
 export const BENCH_METRICS: readonly BenchMetric[] = [
-  { id: 'startup', label: 'Packaged start → landing shown' },
+  { id: 'startup', label: 'App start → landing shown' },
   { id: 'progressVisible', label: 'Open → "Indexing…" status', budgetMs: 5_000 },
   { id: 'coldIndex', label: 'Initial full index (cold)', budgetMs: 180_000 },
   { id: 'warmIndex', label: 'Re-index after a one-file edit (warm)', budgetMs: 5_000 },
