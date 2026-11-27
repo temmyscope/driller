@@ -21,7 +21,18 @@ on:
   pull_request:
   # P4-8i: the macOS `e2e` job runs only on a manual trigger (founder
   # decision 2026-10-06). A dispatch also runs the gates.
+  # W-155: with `bench` ticked, the dispatch also runs the benchmark on
+  # Windows and Linux (`gh workflow run ci.yml --ref <branch> -f bench=true`).
   workflow_dispatch:
+    inputs:
+      bench:
+        description: 'Also run the W-155 benchmark (AD-15 budgets) on a packaged build, on Windows and Linux'
+        type: boolean
+        default: false
+      samples:
+        description: 'Benchmark samples (app launches) per platform'
+        type: string
+        default: '3'
 
 permissions:
   contents: read
@@ -136,3 +147,87 @@ jobs:
             ${{ runner.temp }}/npm-e2e-output.txt
           retention-days: 7
           if-no-files-found: ignore
+
+  # W-155: `npm run e2e -- --bench` against a packaged build, on the two
+  # platforms the release pipeline builds (macOS is benchmarked locally, as
+  # it is packaged locally). Each sample clones this checkout (driller/app),
+  # starts the packaged app on a fresh userData, and times the landing, a
+  # cold index, the Code Map fetch and two warm re-indexes. The results
+  # (results.json, summary.md) are uploaded whatever the outcome; a budget
+  # overshoot is a finding in summary.md, not a failed job.
+  bench:
+    name: bench (${{ matrix.name }}, manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.bench
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            platform: win32
+            executable: driller.exe
+          - name: Linux x64
+            os: ubuntu-latest
+            platform: linux
+            executable: driller
+    env:
+      # node-llama-cpp's postinstall exits at once; the benchmark selects Cloud with no key.
+      NODE_LLAMA_CPP_SKIP_DOWNLOAD: 'true'
+      # A packaged build must live outside the repository (W-168).
+      E2E_APP: ${{ runner.temp }}/driller-app/${{ matrix.executable }}
+    steps:
+      - name: Check out (full history, as a developer's clone has)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node 24 (.nvmrc)
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install (npm ci; installs the CBM runtime)
+        run: npm ci
+
+      - name: Package (npm run package)
+        run: npm run package
+
+      - name: Copy the packaged app outside the repository
+        shell: bash
+        env:
+          PACKAGED: apps/desktop/out/driller-${{ matrix.platform }}-x64
+        run: |
+          node -e "require('node:fs').cpSync(process.argv[1], require('node:path').join(process.env.RUNNER_TEMP, 'driller-app'), { recursive: true, verbatimSymlinks: true })" "$PACKAGED"
+          ls "$RUNNER_TEMP/driller-app"
+
+      # Ubuntu 24.04 confines unprivileged user namespaces, which Chromium's
+      # sandbox needs; and Electron needs a display.
+      - name: Let Electron's sandbox and window start (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update && sudo apt-get install --yes xvfb
+
+      - name: npm run e2e -- --bench
+        shell: bash # -eo pipefail: the run's exit code survives the tee
+        env:
+          SAMPLES: ${{ inputs.samples }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24'); else run=(); fi
+          "${run[@]}" npm run e2e -- --bench --samples "$SAMPLES" 2>&1 | tee "$RUNNER_TEMP/npm-bench-output.txt"
+
+      - name: Upload the benchmark results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bench-${{ matrix.platform }}
+          path: |
+            e2e-artifacts/
+            ${{ runner.temp }}/npm-bench-output.txt
+          retention-days: 30
+          if-no-files-found: warn
