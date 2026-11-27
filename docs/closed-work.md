@@ -152,6 +152,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-11-27
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-176` | Cloud summaries and judgments called `claude-sonnet-5` with `max_tokens` 256 and no `thinking` setting. Sonnet 5 runs adaptive thinking when `thinking` is left out, and thinking counts against `max_tokens`, so a call could spend its cap thinking and return no text: the Node then showed "No summary". Found reading the code after the 2026-11-24 live pass; no paid call had shown it (`W-153`). | ✅ | Both cloud requests now send `thinking: {type: 'disabled'}` (`CLOUD_THINKING` in `cloud-summary-generator.ts`, shared by the judge in `judgment-generator.ts`), which Sonnet 5 accepts, so the 256-token cap bounds only the one-sentence answer. Fixed without waiting for a paid call: the Claude API's own migration notes for Sonnet 5 describe exactly this truncation and name this fix. Chosen over raising `max_tokens` or adaptive thinking at low effort as the conservative default: same cost and length bound as before, and no thinking a one-sentence summary does not need. `cloud-thinking-budget.test.ts` (a stand-in API that thinks unless told not to, spending the cap: the summary and the judgment both come back as the answer). Still owed live with a real key: `W-153`. Moving the model to `claude-sonnet-5-5` would need `{type: 'between_tools'}` instead, since it rejects `disabled`; noted at `CLOUD_THINKING`. |
+
 ## Closed 2026-11-26
 
 | Was | What it was | | Closed by |

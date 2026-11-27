@@ -52,7 +52,7 @@ import type {
 } from 'node-llama-cpp';
 import Anthropic from '@anthropic-ai/sdk';
 import type { LocalModelReady } from './model-manager';
-import { createCloudRunAuth, type CloudRunAuth } from './cloud-summary-generator';
+import { CLOUD_THINKING, createCloudRunAuth, type CloudRunAuth } from './cloud-summary-generator';
 import { getNodeRecord, mergeNodeRecord } from './node-record-store';
 import {
   ensureModelContext,
@@ -282,6 +282,8 @@ async function callCloudForJudgment(
         {
           model: CLOUD_JUDGMENT_MODEL,
           max_tokens: CLOUD_JUDGMENT_MAX_TOKENS,
+          // W-176: thinking off, as for a summary — see `CLOUD_THINKING`.
+          thinking: CLOUD_THINKING,
           system: buildCloudJudgmentSystemPrompt(node),
           messages: [{ role: 'user', content: source }],
         },

@@ -66,6 +66,18 @@ export const CLOUD_SUMMARY_MODEL = 'claude-sonnet-5';
 // one-sentence summary.
 const CLOUD_SUMMARY_MAX_TOKENS = 256;
 
+/**
+ * W-176: thinking off, sent explicitly. `claude-sonnet-5` runs adaptive
+ * thinking on any request that leaves `thinking` out, and thinking counts
+ * against `max_tokens`, so a 256-token cap could be spent thinking and come
+ * back with no text ("No summary"). A one-sentence summary needs no
+ * thinking, and with it off the cap stays a bound on the answer's length.
+ * Shared with the cloud judge. If the model is ever moved to
+ * `claude-sonnet-5-5`, this must change: that model rejects `disabled` (400)
+ * and turns thinking off with `{type: 'between_tools'}` instead.
+ */
+export const CLOUD_THINKING: Anthropic.ThinkingConfigParam = { type: 'disabled' };
+
 // Raised above the SDK's own default (2) for unattended batch runs (Always,
 // AD-8) — this generation run may need to summarize hundreds of Nodes
 // serially (the job pool's concurrency stays at 1, unchanged per this
@@ -158,6 +170,7 @@ async function callCloud(
         {
           model: CLOUD_SUMMARY_MODEL,
           max_tokens: CLOUD_SUMMARY_MAX_TOKENS,
+          thinking: CLOUD_THINKING,
           system: buildCloudSystemPrompt(node),
           messages: [{ role: 'user', content: source }],
         },
