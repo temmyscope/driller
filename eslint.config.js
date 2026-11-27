@@ -11,6 +11,9 @@ export default tseslint.config(
       '**/out/**',
       '**/dist/**',
       '**/*.d.ts',
+      // Claude Code side sessions' git worktrees (gitignored): other checkouts
+      // of this repo, which ESLint would otherwise lint as part of this one.
+      '.claude/**',
     ],
   },
   js.configs.recommended,
