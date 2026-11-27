@@ -83,22 +83,23 @@ async function openAndMeasure(ctx: JourneyContext): Promise<OpenMeasurement> {
     .then(() => Date.now());
   mapShown.catch(() => {});
   const deadline = openedAt + BENCH_INDEX_LIMIT_MS;
-  for (;;) {
-    const record = {
-      openedAt,
-      projectPath: ctx.projectPath,
-      statuses: await readStatuses(page),
-      codeMapCalls: (await ctx.ipc.calls()).filter((call) => call.method === 'getCodeMap'),
-    };
+  let measured: OpenMeasurement | undefined;
+  while (measured === undefined) {
     try {
-      measureOpen(record); // throws until the index and its fetch are both in
-      return measureOpen({ ...record, mapShownAt: await mapShown });
+      // Throws until the index and its Code Map fetch are both in the records.
+      measured = measureOpen({
+        openedAt,
+        projectPath: ctx.projectPath,
+        statuses: await readStatuses(page),
+        codeMapCalls: (await ctx.ipc.calls()).filter((call) => call.method === 'getCodeMap'),
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message.startsWith('the index failed') || Date.now() > deadline) throw error;
+      await realSleep(200);
     }
-    await realSleep(200);
   }
+  return { ...measured, openToMapMs: (await mapShown) - openedAt };
 }
 
 export interface BenchRun {
