@@ -764,7 +764,7 @@ describe('graphService:scopeChanged through index.ts', () => {
       const { deriveLiveNode } = await import('./live-node');
       // P4-4 phase 2b: bumped again for the optional `section`; P4-7c: and
       // again for `list_entry_candidates`; P4-7g/P4-7h: pins, then relations; W-167: the closed-project notice; W-147: to; W-039: summaryFailure; W-045: the percentile cut; W-069: gap-file pages; W-071: structuredContent.
-      assert.equal(MCP_SERVER_VERSION, '1.20.0');
+      assert.equal(MCP_SERVER_VERSION, '1.21.0');
       let handler: ((args: { nodeId: string }) => Promise<{ content: { text: string }[] }>) | undefined;
       let description = '';
       registerLookupNodeTool(

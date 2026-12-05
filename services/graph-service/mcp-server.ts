@@ -486,7 +486,8 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
 // W-045 (1.18.0): a percentile tie that would overflow the top 10% is left out of `severe` (a severity value, not a shape).
 // W-069 (1.19.0): get_coverage_summary pages its gap files (an optional offset; gapPathsTotal, nextOffset), additive.
 // W-071 (1.20.0): every tool reply also carries its result as structuredContent, additive.
-export const MCP_SERVER_VERSION = '1.20.0';
+// W-180 (1.21.0): a cloud call's `summaryFailure` reason is a sentence, not the SDK's raw response body (a value, not a shape).
+export const MCP_SERVER_VERSION = '1.21.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,

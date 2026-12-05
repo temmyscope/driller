@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
+import Anthropic from '@anthropic-ai/sdk';
 import type { CodeMapNode, SummaryProgressUpdate } from '@driller/ipc-contracts';
 
 import { annotateNodesWithSummaryState, generateSummaries, type SummarizeFn } from './summary-generator';
@@ -65,6 +66,20 @@ describe('W-039: a summary that could not be generated says so', () => {
     assert.deepEqual(reported, [{ id: node.id, failure: 'The model call failed: llama context exhausted' }]);
     assert.equal(shown(node).summaryStatus, 'pending', 'still pending: a later run tries it again');
     assert.equal(shown(node).summaryFailure, 'The model call failed: llama context exhausted');
+  });
+
+  it('W-180: a cloud call Anthropic refuses is shown as a sentence, not the raw response body', async () => {
+    const { root, node } = projectWithOneFunction();
+    const credit = 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.';
+    const reported = await runWith(root, node, async () => {
+      throw new Anthropic.BadRequestError(
+        400,
+        { type: 'error', error: { type: 'invalid_request_error', message: credit }, request_id: 'req_011ChimA1gX5VbwwGdfmU3V8' },
+        undefined,
+        new Headers(),
+      );
+    });
+    assert.deepEqual(reported, [{ id: node.id, failure: `The model call failed: Anthropic refused the request. ${credit}` }]);
   });
 
   it('a model that returns nothing usable', async () => {

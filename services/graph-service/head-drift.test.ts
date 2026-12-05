@@ -385,7 +385,7 @@ describe('P5-a: HEAD drift through index.ts', { skip: !GIT_AVAILABLE && 'git is 
     assert.deepEqual(JSON.parse(reply.content[0]!.text), driftError(indexed, current));
     await handler({ projectPath: PROJECT, baseRef: 'main' });
     assert.equal(headChangedSince(from).length, 1);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.20.0', 'P5-a itself changed no result shape; 1.20.0 is every tool reply carrying structuredContent (W-071)');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.21.0', 'P5-a itself changed no result shape; 1.21.0 is a cloud call’s summaryFailure reason as a sentence (W-180)');
     await settle();
   });
 });

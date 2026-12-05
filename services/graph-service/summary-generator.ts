@@ -88,6 +88,7 @@ import type {
   SummaryProgressUpdate,
   SummaryStatus,
 } from '@driller/ipc-contracts';
+import { describeModelCallError } from './model-call-error';
 import type { LocalModelReady } from './model-manager';
 // p-queue is ESM-only but (unlike node-llama-cpp) carries no top-level await
 // in its own dependency graph and is never in vite.graph-service.config.ts's
@@ -1019,7 +1020,8 @@ export async function generateSummaries(options: GenerateSummariesOptions): Prom
           // is as bad a result as an empty one — counted, so a machine that
           // keeps crashing is told so, not left out of the rate.
           recordOutcome(true);
-          recordFailure(node, `The model call failed: ${error instanceof Error ? error.message : String(error)}`);
+          // W-180: a sentence, not the SDK's raw response body; the log line above keeps the full error.
+          recordFailure(node, `The model call failed: ${describeModelCallError(error)}`);
           return;
         }
         if (isSuperseded()) {
