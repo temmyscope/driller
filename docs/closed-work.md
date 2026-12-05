@@ -153,6 +153,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-12-05
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-162` | Owed in-app check (P2-6): save, remove and re-save a key; the ciphertext gone from `driller-backend-settings.json`; the paused-cloud notice. *(was p2-6b)* | ✅ | Run live 2026-12-05 with the founder's own key, on the dev app with a temp userData and the 7-Node fixture. With Cloud chosen and no key, Settings said summaries are paused and every card said Cloud has no working API key. Saved: the file held only `activeBackend` and `cloudKeyCiphertextBase64` (156 characters), no plaintext key anywhere in userData, and Settings showed "Key saved". Removed: "Key removed.", the paused warning back, and the file down to `{"activeBackend": "cloud"}`. Re-saved: the ciphertext back, still no plaintext. |
+
 ## Closed 2026-11-27
 
 | Was | What it was | | Closed by |
