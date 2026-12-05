@@ -135,11 +135,11 @@ Decided against, not deferred, each with what would re-open it.
   too-large-to-index project fails whole, with an honest timeout, error and
   Retry, not a partial map. arc42 §11 retains all-or-nothing structural
   indexing, and PRD UJ-2 no longer promises progressive indexing (`W-134`,
-  closed). The capability stays on the backlog (`W-150`), blocked upstream:
-  `[2026-11-27]` codebase-memory-mcp 0.10.8 still returns no partial or
-  streamed index. Its `fast` index mode would allow a nearer option — a quicker
-  first map, then a full index in the background — which needs a founder
-  decision and a timing first.
+  closed). `[2026-12-05]` Dropped (`W-150`): codebase-memory-mcp 0.10.8 returns
+  no partial or streamed index, and its quicker `fast` mode, timed on
+  driller/app, gives a first map only 0.4 s sooner with less than half the
+  Nodes. Re-opens if the backend gains a partial index, or for a repository
+  where a full index takes minutes.
 - **An IPC channel for `lookup_node` and `get_coverage_summary`.** `[2026-11-23]`
   Dropped (`W-073`): the renderer would never call it. The human UI gets the
   same facts from the map fetch and the `indexed` status, and parity rests on
