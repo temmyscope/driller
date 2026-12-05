@@ -97,7 +97,7 @@ Grouped by feature area. Each FR is the stable ID referenced by [arc42.md's Capa
 
 ## 5. Non-Functional Requirements
 
-- **NFR1 — Performance.** Handle a repo of ~1,000–1,300 files / ~250,000–320,000 total LOC acceptably at launch. Initial full index under 3 minutes, incremental re-index under 5 seconds, indexing progress visible within 5 seconds of folder selection. (Architecture-provisional — see AD-15 in [arc42.md §9](arc42.md#9-architecture-decisions).)
+- **NFR1 — Performance.** Handle a repo of ~1,000–1,300 files / ~250,000–320,000 total LOC acceptably at launch. Initial full index under 3 minutes, incremental re-index under 5 seconds, indexing progress visible within 5 seconds of folder selection. (Architecture-provisional — see AD-15 in [arc42.md §9](arc42.md#9-architecture-decisions).) `[2026-12-05]` **Revised (founder):** incremental re-index under 7 seconds. Measured on driller/app (481 files), the backend takes 5.7–6.2 s per re-index whatever changed (`W-155`).
 - **NFR2 — Reliability.** The Graph Service degrades gracefully when its backend is unavailable: a clear degraded-state message, never a crash or a silently stale/wrong map.
 - **NFR3 — Security.** Local git and filesystem access is read-only except for driller's own local cache/index storage; no code-content telemetry to driller-operated infrastructure by default; every `BrowserWindow` uses `contextIsolation` and disables `nodeIntegration`.
 - **NFR4 — Observability / Trust.** Coverage gaps and staleness are the only two "something might be wrong here" states surfaced to the user; every other degraded state must be visible in the UI and the agent-facing surface alike — none may fail silently.

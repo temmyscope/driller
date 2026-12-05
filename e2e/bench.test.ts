@@ -147,19 +147,19 @@ describe('judge', () => {
   const metric = (id: string) => BENCH_METRICS.find((m) => m.id === id)!;
 
   it('holds a budget to the worst sample, not the median', () => {
-    assert.equal(judge(metric('warmIndex'), summarize([1_200, 1_300, 6_100])!), 'over');
-    assert.equal(judge(metric('warmIndex'), summarize([1_200, 1_300, 5_000])!), 'within');
+    assert.equal(judge(metric('warmIndex'), summarize([1_200, 1_300, 7_100])!), 'over');
+    assert.equal(judge(metric('warmIndex'), summarize([1_200, 1_300, 7_000])!), 'within');
   });
 
   it('says so when AD-15 sets no budget for the metric', () => {
     assert.equal(judge(metric('startup'), summarize([2_000])!), 'no budget');
   });
 
-  it('carries AD-15’s budgets: progress 5 s, initial index 3 min, incremental re-index 5 s', () => {
+  it('carries AD-15’s budgets: progress 5 s, initial index 3 min, incremental re-index 7 s (revised 2026-12-05)', () => {
     const budgets = Object.fromEntries(BENCH_METRICS.map((m) => [m.id, m.budgetMs]));
     assert.equal(budgets.progressVisible, 5_000);
     assert.equal(budgets.coldIndex, 180_000);
-    assert.equal(budgets.warmIndex, 5_000);
+    assert.equal(budgets.warmIndex, 7_000);
     assert.equal(budgets.startup, undefined);
     assert.equal(budgets.mapFetch, undefined);
   });
@@ -177,7 +177,7 @@ describe('formatBenchTable', () => {
       startup: [2_100, 1_400, 1_500],
       progressVisible: [110, 95, 130],
       coldIndex: [9_300, 8_800, 9_100],
-      warmIndex: [1_900, 6_200],
+      warmIndex: [1_900, 7_200],
       mapFetch: [700, 650],
       openToMap: [10_900],
     },
@@ -188,7 +188,7 @@ describe('formatBenchTable', () => {
     const table = formatBenchTable(results);
     assert.match(table, /^\| Metric \| Budget \| n \| Median \| Worst \| Verdict \|$/m);
     assert.match(table, /^\| Initial full index \(cold\) \| ≤ 180 s \| 3 \| 9\.1 s \| 9\.3 s \| within \|$/m);
-    assert.match(table, /^\| Re-index after a one-file edit \(warm\) \| ≤ 5 s \| 2 \| 4\.05 s \| 6\.2 s \| over \|$/m);
+    assert.match(table, /^\| Re-index after a one-file edit \(warm\) \| ≤ 7 s \| 2 \| 4\.55 s \| 7\.2 s \| over \|$/m);
     assert.match(table, /^\| App start → landing shown \| none set \| 3 \| 1\.5 s \| 2\.1 s \| no budget \|$/m);
   });
 
@@ -200,7 +200,7 @@ describe('formatBenchTable', () => {
 
   it('marks a metric no sample reached, rather than leaving it out', () => {
     const table = formatBenchTable({ ...results, samples: { ...results.samples, warmIndex: [] } });
-    assert.match(table, /^\| Re-index after a one-file edit \(warm\) \| ≤ 5 s \| 0 \| - \| - \| not measured \|$/m);
+    assert.match(table, /^\| Re-index after a one-file edit \(warm\) \| ≤ 7 s \| 0 \| - \| - \| not measured \|$/m);
   });
 });
 

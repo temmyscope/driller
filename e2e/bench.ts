@@ -135,7 +135,9 @@ export const BENCH_METRICS: readonly BenchMetric[] = [
   { id: 'startup', label: 'App start → landing shown' },
   { id: 'progressVisible', label: 'Open → "Indexing…" status', budgetMs: 5_000 },
   { id: 'coldIndex', label: 'Initial full index (cold)', budgetMs: 180_000 },
-  { id: 'warmIndex', label: 'Re-index after a one-file edit (warm)', budgetMs: 5_000 },
+  // 7 s, not AD-15's first 5 s (founder decision 2026-12-05): codebase-memory-mcp
+  // spends ~5.5 s per index call whatever changed (W-155, W-150).
+  { id: 'warmIndex', label: 'Re-index after a one-file edit (warm)', budgetMs: 7_000 },
   { id: 'mapFetch', label: 'Code Map fetch (getCodeMap round trip)' },
   { id: 'openToMap', label: 'Open → first map card (cold)' },
 ];

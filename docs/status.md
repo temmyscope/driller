@@ -94,12 +94,11 @@ section says what it means for the build, not what to do about it.
   exists. Real speech output, focus under clustering and culling, and zoom have
   not been checked live; live-region text and fixture assertions do not
   establish that the spoken experience is understandable.
-- **AD-15 performance budgets: measured on macOS only, and the warm re-index
-  is over budget** (`W-155`). `npm run e2e -- --bench` on a packaged build
+- **AD-15 performance budgets: measured on macOS only** (`W-155`). `npm run e2e -- --bench` on a packaged build
   (2026-11-27, Apple silicon, driller/app at 481 files): start to landing
   328 ms, cold index 6.12 s (budget 180 s), warm re-index after a one-file
-  edit 6.16 s (budget 5 s). The warm cost is codebase-memory-mcp's own (5.7 s
-  when run directly). Windows and Linux are still owed, and driller/app is
+  edit 6.16 s. The warm cost is codebase-memory-mcp's own (5.7 s when run
+  directly), so its budget was raised from 5 s to 7 s (founder, 2026-12-05). Windows and Linux are still owed, and driller/app is
   below AD-15's 1,000-file scale.
 - ~~**Node records are never pruned, and `diagnostic.log` has no rotation or
   size cap.**~~ **Closed** (`W-090`, 2026-11-18; `W-096`, 2026-11-21): records of
