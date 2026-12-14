@@ -112,6 +112,12 @@ npm run e2e -- --report
 - **Stop every codebase-memory-mcp first.** The preflight refuses while one is
   running, because the app starts its own. Close the tools that use it, then
   run `codebase-memory-mcp daemon stop`.
+- **"CBM daemon could not start within 30000 ms" with none running.** A
+  stopped codebase-memory-mcp can leave its lock files behind in
+  `/private/tmp/cbm-daemon-<uid>/` (seen three times in December 2026), and
+  every new copy, the app's included, then refuses to start. With no
+  codebase-memory-mcp running, delete that folder; it is recreated on the
+  next start.
 - **One journey:** `npm run e2e -- --only <journey id>`. The option can be
   repeated.
 - **Against a packaged build:** copy it outside the repository first, then

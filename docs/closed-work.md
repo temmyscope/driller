@@ -153,6 +153,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-12-14
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-153` | A real paid cloud summary call, and a real backend switch with a stored key; the Cloud backend was live-unverified. *(was CLOUD-LIVE)* | ✅ | Run live 2026-12-14 on the dev app (temp userData) and the 7-Node fixture, with the founder's own key: Local switched to Cloud through the disclosure, the key saved (ciphertext only), the project opened, and all 7 Nodes got a cloud summary and an AI judgment in 18 s, with no failure logged; each record holds `summary` and `llmJudgment`. A Cloud-to-Local switch was not run (it starts the 1 GB local model download). Two earlier attempts (2026-12-05, 2026-12-12) reached Anthropic and were refused for lack of API credit: credit bought for Claude plans does not fund API keys, which draw on the Console organization's own credit. |
+
 ## Closed 2026-12-05
 
 | Was | What it was | | Closed by |
