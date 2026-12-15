@@ -21,8 +21,9 @@
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+
+import { isolatedGitEnv } from './fixtureProject';
 
 /** One Graph Service status message as the page recorded it (`at`: page wall clock, ms). */
 export interface RecordedStatus {
@@ -214,7 +215,7 @@ function gitOut(cwd: string, args: string[]): string {
     cwd,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' },
+    env: isolatedGitEnv(),
   });
   if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed in ${cwd}: ${result.error?.message ?? result.stderr.trim()}`);
   return result.stdout;

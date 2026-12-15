@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,7 @@ import {
   createCommunitiesFixture,
   createFixtureProject,
   createLongModuleFixture,
+  isolatedGitEnv,
   LONG_MODULE_DIR,
   LONG_MODULE_LENGTH,
   readRecentProjects,
@@ -52,6 +54,26 @@ describe('createFixtureProject', () => {
     assert.equal(status.stdout, '', 'every file committed');
     // The checked-in fixture itself is untouched (no nested .git).
     assert.equal(existsSync(path.join(SOURCE, '.git')), false);
+  });
+});
+
+describe("isolatedGitEnv: git that ignores the developer's own config, on every platform", () => {
+  // W-155's first Windows run: every sample failed before the app started,
+  // "unable to access '\\.\nul'". The global config was os.devNull, which Git
+  // for Windows cannot open as a file.
+  it('points git at an empty global config that is a real file, not the null device', () => {
+    const env = isolatedGitEnv();
+    const config = env.GIT_CONFIG_GLOBAL;
+    assert.ok(config !== undefined && config !== os.devNull, 'not the null device, which Git for Windows cannot open');
+    assert.ok(statSync(config).isFile(), `${config} is a file`);
+    assert.equal(readFileSync(config, 'utf8'), '', 'and it is empty');
+    assert.equal(env.GIT_CONFIG_NOSYSTEM, '1', 'the system config is skipped too');
+  });
+
+  it('lets git read that global config and find nothing in it', () => {
+    const result = spawnSync('git', ['config', '--global', '--list'], { encoding: 'utf8', env: isolatedGitEnv() });
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, '', "none of the developer's settings leak in");
   });
 });
 

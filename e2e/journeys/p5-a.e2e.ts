@@ -27,9 +27,8 @@
  * since the Graph Service caches the Nodes a diff reads only when it lands.
  */
 import { spawnSync } from 'node:child_process';
-import os from 'node:os';
 
-import { createSevenTypesFixture, git, SCRATCH_BASE_REF, SEVEN_TYPES_BRANCH, SEVEN_TYPE_NAMES } from '../fixtureProject';
+import { createSevenTypesFixture, git, isolatedGitEnv, SCRATCH_BASE_REF, SEVEN_TYPES_BRANCH, SEVEN_TYPE_NAMES } from '../fixtureProject';
 import type { Journey, JourneyContext } from '../journey';
 import { computeDiffScope, getCodeMapCalls, landingStep, mapShowsStep, metricsTable, openProjectStep, switchMode, until, waitForMapRefetch } from './common';
 
@@ -41,7 +40,7 @@ function headOf(dir: string): string {
     cwd: dir,
     encoding: 'utf8',
     timeout: 30_000,
-    env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' },
+    env: isolatedGitEnv(),
   });
   if (result.status !== 0) throw new Error(`git rev-parse HEAD failed in ${dir}: ${result.stderr.trim()}`);
   return result.stdout.trim();

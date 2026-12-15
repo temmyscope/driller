@@ -16,10 +16,23 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { E2E_HOOK_ANSWERS_FILE, type E2eHookKind } from '../apps/desktop/main/e2e-hooks';
 import { makeTempDir, TEMP_PREFIXES } from './harness';
 import type { UserDataSeed } from './journey';
+
+/**
+ * An empty file for git's global config. Not os.devNull: Git for Windows
+ * cannot open `\\.\nul` as a config file, and W-155's first Windows run
+ * failed every sample on it.
+ */
+const EMPTY_GIT_CONFIG = fileURLToPath(new URL('./empty.gitconfig', import.meta.url));
+
+/** The environment for a git that ignores the developer's global and system config. */
+export function isolatedGitEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, GIT_CONFIG_GLOBAL: EMPTY_GIT_CONFIG, GIT_CONFIG_NOSYSTEM: '1' };
+}
 
 /** Git that ignores the developer's global/system config and identity. */
 export function git(cwd: string, args: string[]): void {
@@ -30,7 +43,7 @@ export function git(cwd: string, args: string[]): void {
       cwd,
       encoding: 'utf8',
       timeout: 30_000,
-      env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' },
+      env: isolatedGitEnv(),
     },
   );
   if (result.status !== 0) {
