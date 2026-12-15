@@ -94,12 +94,15 @@ section says what it means for the build, not what to do about it.
   exists. Real speech output, focus under clustering and culling, and zoom have
   not been checked live; live-region text and fixture assertions do not
   establish that the spoken experience is understandable.
-- **AD-15 performance budgets: measured on macOS only** (`W-155`). `npm run e2e -- --bench` on a packaged build
-  (2026-11-27, Apple silicon, driller/app at 481 files): start to landing
-  328 ms, cold index 6.12 s (budget 180 s), warm re-index after a one-file
-  edit 6.16 s. The warm cost is codebase-memory-mcp's own (5.7 s when run
-  directly), so its budget was raised from 5 s to 7 s (founder, 2026-12-05). Windows and Linux are still owed, and driller/app is
-  below AD-15's 1,000-file scale.
+- **AD-15 performance budgets: measured on all three platforms** (`W-155`,
+  closed 2026-12-15). `npm run e2e -- --bench` on packaged builds of
+  driller/app (~485 files): cold index 6.12 s on macOS, 6.72 s on Linux,
+  9.53 s on Windows (budget 180 s); warm re-index after a one-file edit
+  6.16 s, 6.88 s and 9.77 s (worst 9.87 s). The warm cost is
+  codebase-memory-mcp's own index call, so its budget was raised from 5 s to
+  7 s (2026-12-05) and then to 10 s (2026-12-15, founder). driller/app is
+  still below AD-15's 1,000-file scale, so the 3-minute budget is untested
+  at that size.
 - ~~**Node records are never pruned, and `diagnostic.log` has no rotation or
   size cap.**~~ **Closed** (`W-090`, 2026-11-18; `W-096`, 2026-11-21): records of
   Nodes the backend no longer has are pruned, and the log is size-capped with

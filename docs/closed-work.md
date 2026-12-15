@@ -153,6 +153,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-12-15
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-155` | AD-15 performance budgets, and packaged-build startup on the intended platforms, with only one warm re-index ever observed. *(was G-P4-b)* | ✅ | `npm run e2e -- --bench` (`e2e/journeys/bench.e2e.ts`, `e2e/bench.ts`) run on packaged builds of all three platforms, 3 samples each, on driller/app (481–487 files, ~163k lines, ~7,240 Nodes). **macOS** (Apple silicon, 2026-11-27): cold index 6.12 s, warm re-index 6.16 s. **Linux x64** (CI, 2026-12-15): cold 6.72 s, warm 6.88 s median / 7.02 s worst. **Windows x64** (CI, 2026-12-15): cold 9.53 s (16.1 s first sample), warm 9.77 s median / 9.87 s worst. Open → "Indexing…" stayed under 210 ms everywhere but one 2.9 s Linux sample (budget 5 s). The warm re-index is codebase-memory-mcp's single `index_repository` call, a near-fixed cost whatever changed, so the founder raised its budget from 5 s to 7 s (2026-12-05) and then to 10 s (2026-12-15), and every platform is within it. The first Windows run measured nothing: the harness pointed git's global config at `os.devNull`, which Git for Windows cannot open (fixed in fd23ada). Caveat kept: driller/app is below AD-15's 1,000–1,300-file target, so the 3-minute cold budget is untested at scale (point `BENCH_REPO` at a larger repository). |
+
 ## Closed 2026-12-14
 
 | Was | What it was | | Closed by |
