@@ -153,6 +153,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-12-23
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-181` | An agent skill for skill marketplaces (prompted by a listing invitation from Agensi, 2026-12-22): a coding agent reviews its own committed change through driller instead of the human reading the diff. Recommended (not yet decided by the founder): list it free, use none of the marketplace's paid tools (they would send code off the machine, against AD-16), and keep paid features in the enterprise fork. | ✅ | `skills/driller-review/SKILL.md` (923fb92): setup (`claude mcp add --transport http driller http://127.0.0.1:39217/mcp`), commit first (the diff scope is committed work only), then `compute_diff_scope`, `get_coverage_summary`, `expand_blast_radius`, `lookup_node` (severe signals only, `testedBy`), optionally `list_entry_candidates` and `trace_path`, and a short brief naming functions, never pasting code. `driller-review-skill.test.ts` holds its tool names to the real registrations and its URL to `MCP_SERVER_PORT`. The `skill` e2e journey ran its calls live on 2026-12-23 against the dev app: handleRequest the one changed function, serviceA and serviceB at distance 1, repository at 2, the route found. Not yet tried by a real agent end to end, nor listed. |
+
 ## Closed 2026-12-15
 
 | Was | What it was | | Closed by |
