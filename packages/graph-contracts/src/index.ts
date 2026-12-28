@@ -104,6 +104,8 @@ export interface PathTraceEdge {
 export interface PathTraceCandidate {
   id: string;
   name: string;
+  /** W-184: a method's type, so the chooser can name it `Type.method`. */
+  memberOf?: NodeMemberOf;
 }
 
 /**
