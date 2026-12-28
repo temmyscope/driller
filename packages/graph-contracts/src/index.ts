@@ -108,6 +108,16 @@ export interface PathTraceCandidate {
   memberOf?: NodeMemberOf;
 }
 
+/** W-184: a Node as a trace names it — its id and name, and its type when it is a method. */
+function asTraceCandidate(node: PathTraceNode): PathTraceCandidate {
+  return { id: node.id, name: node.name, ...memberOfName(node) };
+}
+
+/** W-184: `{memberOf: {id, name}}` for a method, `{}` otherwise — the type a list needs to name it. */
+function memberOfName(node: { memberOf?: NodeMemberOf }): { memberOf?: NodeMemberOf } {
+  return node.memberOf === undefined ? {} : { memberOf: { id: node.memberOf.id, name: node.memberOf.name } };
+}
+
 /**
  * W-095: the most Nodes one Path Trace returns. A trace on a large, densely
  * called map could otherwise reach tens of thousands, each serialized across
@@ -255,7 +265,7 @@ export function traceCallPath(
   if (resolution.kind === 'ambiguous') {
     return {
       status: 'ambiguous',
-      candidates: resolution.candidates.map((node) => ({ id: node.id, name: node.name })),
+      candidates: resolution.candidates.map(asTraceCandidate),
       ...role('from'),
     };
   }
@@ -387,7 +397,7 @@ function traceCallRoute(nodes: PathTraceNode[], edges: PathTraceEdge[], entry: P
   if (resolution.kind === 'ambiguous') {
     return {
       status: 'ambiguous',
-      candidates: resolution.candidates.map((node) => ({ id: node.id, name: node.name })),
+      candidates: resolution.candidates.map(asTraceCandidate),
       role: 'to',
     };
   }
@@ -397,8 +407,8 @@ function traceCallRoute(nodes: PathTraceNode[], edges: PathTraceEdge[], entry: P
   if (!fromEntry.has(to.id)) {
     return {
       status: 'no-route',
-      from: { id: entry.id, name: entry.name },
-      to: { id: to.id, name: to.name },
+      from: asTraceCandidate(entry),
+      to: asTraceCandidate(to),
       reverse: reachableFrom(to.id, forward, entry.id).has(entry.id),
     };
   }
@@ -839,7 +849,10 @@ export const ENTRY_CANDIDATE_LOADED_BY_MAX = 3;
 export const ENTRY_PINS_MAX = 50;
 
 /** The structural Node shape `listEntryCandidates` reads — any `CodeMapNode` fits. */
-export type EntryCandidateInputNode = Pick<CodeMapNode, 'id' | 'name' | 'file' | 'startLine' | 'endLine' | 'calledAtLoadBy'>;
+export type EntryCandidateInputNode = Pick<
+  CodeMapNode,
+  'id' | 'name' | 'memberOf' | 'file' | 'startLine' | 'endLine' | 'calledAtLoadBy'
+>;
 
 /**
  * P4-7: one candidate entry point. `reach` is the number of distinct Nodes
@@ -859,6 +872,8 @@ export type EntryCandidateInputNode = Pick<CodeMapNode, 'id' | 'name' | 'file' |
 export interface EntryCandidate {
   id: string;
   name: string;
+  /** W-184: a method's type, so a list can name it `Type.method`. */
+  memberOf?: NodeMemberOf;
   file: string;
   startLine: number;
   endLine: number;
@@ -1312,6 +1327,7 @@ export function listEntryCandidatesWithWork(
       pinned.push({
         id,
         name: node.name,
+        ...memberOfName(node),
         file: node.file,
         startLine: node.startLine,
         endLine: node.endLine,
@@ -1371,6 +1387,7 @@ export function listEntryCandidatesWithWork(
     const candidate: EntryCandidate = {
       id: node.id,
       name: node.name,
+      ...memberOfName(node),
       file: node.file,
       startLine: node.startLine,
       endLine: node.endLine,

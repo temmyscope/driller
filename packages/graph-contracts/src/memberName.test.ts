@@ -9,7 +9,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { nodeDisplayName, type PathTraceEdge, type PathTraceNode, traceCallPath } from './index';
+import {
+  type EntryCandidateInputNode,
+  listEntryCandidates,
+  nodeDisplayName,
+  type PathTraceEdge,
+  type PathTraceNode,
+  traceCallPath,
+} from './index';
 
 const P = 'Users-dev-feed.internal';
 
@@ -51,12 +58,24 @@ describe('W-184: Path Trace finds a method by its composed name', () => {
     assert.deepEqual(result.status === 'found' ? result.path : [], [circleCreate.id]);
   });
 
-  it('still offers every method of that name when only the bare name is typed', () => {
+  it('still offers every method of that name when only the bare name is typed, each named by its type', () => {
     const result = traceCallPath(nodes, edges, 'Create');
     assert.equal(result.status, 'ambiguous');
     assert.deepEqual(
-      result.status === 'ambiguous' ? result.candidates.map((node) => node.id) : [],
-      [circleCreate.id, postCreate.id],
+      result.status === 'ambiguous' ? result.candidates.map((node) => [node.id, nodeDisplayName(node)]) : [],
+      [
+        [circleCreate.id, 'CircleRepository.Create'],
+        [postCreate.id, 'PostRepository.Create'],
+      ],
+    );
+  });
+
+  it('names both ends of a trace with no route by their types', () => {
+    const result = traceCallPath(nodes, edges, 'CircleRepository.Create', 'PostRepository.Create');
+    assert.equal(result.status, 'no-route');
+    assert.deepEqual(
+      result.status === 'no-route' ? [nodeDisplayName(result.from), nodeDisplayName(result.to)] : [],
+      ['CircleRepository.Create', 'PostRepository.Create'],
     );
   });
 
@@ -70,5 +89,32 @@ describe('W-184: Path Trace finds a method by its composed name', () => {
     const result = traceCallPath(nodes, edges, 'createCircle', 'CircleRepository.Create');
     assert.equal(result.status, 'found');
     assert.deepEqual(result.status === 'found' ? result.path : [], [handler.id, circleCreate.id]);
+  });
+});
+
+describe('W-184: an entry candidate that is a method carries its type', () => {
+  const at = (node: PathTraceNode, line: number): EntryCandidateInputNode & PathTraceNode => ({
+    ...node,
+    file: 'feed.go',
+    startLine: line,
+    endLine: line + 5,
+  });
+  // `CircleRepository.Create` calls three helpers and nothing calls it.
+  const helpers = ['insert', 'index', 'notify'].map((name, i) => at({ id: `${P}.usecase.repo.circle.${name}`, name }, 40 + i * 10));
+  const graph = [at(circleCreate, 10), at(postCreate, 20), ...helpers];
+  const edges = helpers.map((helper) => calls(circleCreate, helper));
+  const shownNames = (result: ReturnType<typeof listEntryCandidates>, kind: 'no-callers' | 'pinned') =>
+    result.status === 'found'
+      ? result.candidates.filter((candidate) => candidate.reason.kind === kind).map((candidate) => nodeDisplayName(candidate))
+      : [];
+
+  it('when it is suggested for having no callers', () => {
+    assert.deepEqual(shownNames(listEntryCandidates(graph, edges), 'no-callers'), ['CircleRepository.Create']);
+  });
+
+  it('when it is pinned', () => {
+    assert.deepEqual(shownNames(listEntryCandidates(graph, edges, { pinnedIds: [postCreate.id] }), 'pinned'), [
+      'PostRepository.Create',
+    ]);
   });
 });

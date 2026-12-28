@@ -15,7 +15,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-import type { FoldedType, PathTraceResult } from '@driller/ipc-contracts';
+import { type FoldedType, type PathTraceResult, traceCallPath } from '@driller/ipc-contracts';
 
 import { CodeMap, type CodeMapProps } from './CodeMap';
 import { groupNodesIntoHealthClusters, HealthAuditClusterRow, healthRowLocations } from './healthAudit';
@@ -65,29 +65,17 @@ function methodMap(): CodeMapOk {
   };
 }
 
-const found = (path: string[]): PathTraceResult => ({
-  status: 'found',
-  path,
-  parents: Object.assign(
-    Object.create(null) as Record<string, string | null>,
-    Object.fromEntries(path.map((id, index) => [id, index === 0 ? null : path[index - 1]!])),
-  ),
-  depths: Object.assign(Object.create(null) as Record<string, number>, Object.fromEntries(path.map((id, index) => [id, index]))),
-});
-
 function mount(): void {
   const map = methodMap();
-  const byId = new Map(map.nodes.map((node) => [node.id, node]));
   createFakeDrillerApi({
     getCodeMap: async () => methodMap(),
     getShowFoldedKinds: async () => false,
     getEntryPins: async () => [],
     listEntryCandidates: async () => pathTraceBasicListing(),
     logDiagnosticEvent: async () => undefined,
-    tracePath: async (query: string): Promise<PathTraceResult> =>
-      query === 'helper'
-        ? { status: 'ambiguous', candidates: [byId.get(N.helperA.id)!, byId.get(N.helperB.id)!] }
-        : found([N.handleRequest.id, N.serviceA.id]),
+    // The Graph Service's own trace, over the same Nodes.
+    tracePath: async (query: string, _section?: string, target?: string): Promise<PathTraceResult> =>
+      traceCallPath(map.nodes, map.edges, query, target),
   }).install();
   const noop = () => {};
   const props: CodeMapProps = {
@@ -163,9 +151,9 @@ describe('W-184: a method is named by its type', () => {
     assert.notEqual(dialog.querySelector('.code-map__node-detail-module')?.textContent, 'utilA.ts', 'no file needed to tell them apart');
   });
 
-  it('in a Path Trace step list', BUDGET, async () => {
+  it('in a Path Trace step list, and a trace can name it so', BUDGET, async () => {
     mount();
-    await trace('record');
+    await trace('handleRequest -> Ledger.record');
     await waitFor(() => {
       const rows = [...document.querySelectorAll('.code-map__path-trace-stack-row-name')].map((row) => row.textContent);
       assert.deepEqual(rows, ['handleRequest', 'Ledger.record']);
