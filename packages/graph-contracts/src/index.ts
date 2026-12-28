@@ -2345,6 +2345,7 @@ export interface CodeMapNode {
  */
 export interface CrossSectionCall {
   id: string;
+  /** The callee's name as shown: `nodeDisplayName` (W-184: `Type.method` for a method). */
   name: string;
   section: string;
 }
@@ -2394,6 +2395,7 @@ export interface SectionChangeCount {
  */
 export interface SimilarImplementation {
   id: string;
+  /** Its name as shown: `nodeDisplayName` (W-184: `Type.method` for a method). */
   name: string;
   /** POSIX-relative path of its file — never the Node's own file. */
   file: string;

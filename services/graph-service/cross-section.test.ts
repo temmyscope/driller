@@ -180,6 +180,15 @@ describe('P4-4 phase 3a: attachCrossSectionCalls (pure)', () => {
     assert.equal(a2, sectionNodes[1], 'a Node with none is the same object');
     assert.ok(!('crossSectionCalls' in a2!) && !('crossSectionCallsTotal' in a2!), 'absent, never []');
   });
+
+  it('W-184: names a callee that is a method by its type', () => {
+    const whole = [
+      node('api.handler', 'api/handler.ts', 'handler'),
+      { ...node('web.Cart.total', 'web/cart.ts', 'total'), memberOf: { id: 'web.Cart', name: 'Cart' } },
+    ];
+    const [handler] = attachCrossSectionCalls(ROOT, [whole[0]!], whole, [edge('api.handler', 'web.Cart.total')], 'api', scope);
+    assert.deepEqual(handler?.crossSectionCalls, [{ id: 'web.Cart.total', name: 'Cart.total', section: 'web' }]);
+  });
 });
 
 describe('P4-4 phase 3a: countChangedInOtherSections (pure, founder decision 2026-10-03)', () => {
