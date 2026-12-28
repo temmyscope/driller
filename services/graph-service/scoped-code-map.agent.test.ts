@@ -155,17 +155,18 @@ const call = async (name: string, args: Record<string, unknown>): Promise<Record
   JSON.parse(await callText(name, args)) as Record<string, unknown>;
 
 /** The 1.6.0 `lookup_node` handler body, verbatim, over the same live getters. */
+// W-184 (1.22.0): the reply's Node also carries `displayName`, additively.
 function lookupAsOf160(nodeId: string): string {
   assert.ok(mcp);
   const captured = getters();
   return JSON.stringify(
-    mcp.lookupNode(
+    mcp.toAgentNodeLookupResult(mcp.lookupNode(
       nodeId,
       captured.getNodes() as CodeMapNode[] | undefined,
       captured.derive as (node: CodeMapNode) => CodeMapNode,
       (captured.getFolded() as never) ?? [],
       (captured.getFoldedTypes() as never) ?? [],
-    ),
+    )),
   );
 }
 
@@ -252,9 +253,9 @@ describe('P4-4 phase 2b: MCP without section is unchanged', () => {
     }
   });
 
-  it('the version is 1.21.0 (a summaryFailure reason is a sentence, W-180), and the descriptions state the section rules', () => {
+  it('the version is 1.22.0 (methods carry memberOf and displayName, W-184), and the descriptions state the section rules', () => {
     assert.ok(mcp);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.21.0');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.22.0');
     const tools = registerTools();
     for (const name of ['lookup_node', 'trace_path', 'expand_blast_radius', 'compute_diff_scope']) {
       const description = tools.get(name)?.config.description ?? '';
@@ -288,7 +289,8 @@ describe('P4-4 phase 2b: lookup_node with a section', () => {
     for (const node of replyNodes) {
       const viaTool = await call('lookup_node', { nodeId: node.id, section: 'api' });
       assert.equal(viaTool.status, 'ok', node.id);
-      assert.deepEqual(viaTool.node, JSON.parse(JSON.stringify(derive(node))), node.id);
+      // W-184 (1.22.0): plus its `displayName` (these fixture Nodes are no methods: their name).
+      assert.deepEqual(viaTool.node, JSON.parse(JSON.stringify({ ...derive(node), displayName: node.name })), node.id);
     }
     // s2's hotspot is severe within api, moderate across web + api.
     const inApi = (await call('lookup_node', { nodeId: 's2', section: 'api' })).node as CodeMapNode;
