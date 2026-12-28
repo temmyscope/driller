@@ -40,7 +40,7 @@ async function rpc(method: string, params: Record<string, unknown>): Promise<Rec
 }
 
 /** A tool call's answer, the JSON driller puts in its first text content. */
-async function callTool(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function callTool(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   const result = await rpc('tools/call', { name, arguments: args });
   const first = (result.content as { type: string; text: string }[] | undefined)?.[0];
   if (first?.type !== 'text') throw new Error(`${name}: no text content`);
