@@ -60,6 +60,8 @@ const TEST_PATTERNS = [
   // The e2e harness's own unit tests (P4-8h). Not recursive, and never
   // `*.e2e.ts`: the journeys themselves run only under `npm run e2e`.
   'e2e/*.test.ts',
+  // W-182: the architecture tests (arc42 §9's decisions, checked on the source).
+  'architecture/*.test.ts',
 ];
 
 const PER_TEST_TIMEOUT_MS = 20_000;

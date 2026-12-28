@@ -34,6 +34,8 @@ export default tseslint.config(
       'scripts/**/*.mjs',
       // The `npm run e2e` harness (P4-8h): Node drives the app over CDP.
       'e2e/**/*.ts',
+      // The architecture tests (W-182): Node reads the repo's source.
+      'architecture/**/*.ts',
       '*.config.js',
       'eslint.config.js',
     ],
