@@ -153,6 +153,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-12-28
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-182` | Architecture tests for the decisions in arc42 §9 that had no structural test (founder decision 2026-12-28: they belong in open-source driller, and fork-only rules are added in the fork afterwards). | ✅ | `architecture/architecture.test.ts` with its helpers in `rules.ts` (f115ece), on the TypeScript compiler API like `contractHome.test.ts`, no new dependency. AD-1/AD-11 layering (renderer, `packages/`, `services/`); AD-11 (every `BrowserWindow` built from `mainWindowOptions`); AD-12/AD-17 (four files may start a process: `subprocess-runner.ts`, `mcp-client.ts`, `cbm-attach.ts`, and the build-time `packaging/target-natives.ts`); AD-17 (seven files in the Graph Service and main may write: the Node record store, the model checksum cleanup, Qodo's temp folder, the test-only `scoped-code-map-harness.ts`, W-148's export, the usage log and the diagnostic log, none into the project on driller's own initiative); AD-4/AD-21 (no `keytar` or telemetry SDK in any `package.json`). Each rule was shown failing on a violation planted in real files, with the AD, the file:line and what to do instead. Nothing in the code broke a rule. |
+
 ## Closed 2026-12-23
 
 | Was | What it was | | Closed by |

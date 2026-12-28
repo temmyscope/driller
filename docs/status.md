@@ -34,9 +34,9 @@ Measured, not carried forward from an earlier record. Each row is dated.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | **3,274 tests across 831 suites, 0 failures**, Node 25 (2026-11-27, main at `2b0cf59`). CI also runs the Node 22.x and `.nvmrc` (24) legs. |
-| `npm run lint` | Clean (2026-11-27). |
-| `npm run typecheck` | Clean across all five workspaces plus `e2e` (2026-11-27). |
+| `npm test` | **3,311 tests across 841 suites, 0 failures**, Node 25 (2026-12-28, main at `f115ece`). CI also runs the Node 22.x and `.nvmrc` (24) legs. |
+| `npm run lint` | Clean (2026-12-28). |
+| `npm run typecheck` | Clean across all five workspaces plus `e2e` and `architecture` (2026-12-28). |
 | `npm run e2e` | **Every journey passed** (2026-11-24): all 15 on the dev app, and the 13 that run on a packaged build against a copy outside the repository. `p1-5-6` and `p5-a` need the dev app. `[2026-11-27]` Four new journeys (`w148`, `w085`, `w026`, `w039`) passed on the dev app, and `w026` on a packaged build; the other three use dev-only hooks, so they need the dev app too. Run with no `codebase-memory-mcp` alive, which the preflight requires. |
 
 ## Capabilities
