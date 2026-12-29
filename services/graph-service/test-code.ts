@@ -66,8 +66,9 @@ const TEST_FILE_NAME_RULES: readonly RegExp[] = [
  * absolute or climbs above its own start, i.e. when it is not a clean
  * project-relative path: then its directory segments may be ancestors of
  * the project root (`/home/u/tests/myproj/src/a.ts`) and must not count.
+ * W-185: `vendor-code.ts`'s `isVendorPath` uses the same rule.
  */
-function projectSegments(file: string): { segments: string[]; inside: boolean } {
+export function projectSegments(file: string): { segments: string[]; inside: boolean } {
   const absolute = /^([\\/]|[A-Za-z]:)/.test(file);
   const segments: string[] = [];
   let inside = !absolute;

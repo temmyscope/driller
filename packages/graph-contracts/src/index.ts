@@ -2285,6 +2285,28 @@ export interface CodeMapNode {
   crossSectionCalls?: CrossSectionCall[];
   /** P4-4 phase 3a: how many cross-section callees exist before the cap. Present exactly when `crossSectionCalls` is; never below its length. */
   crossSectionCallsTotal?: number;
+  /**
+   * W-185: this Node is vendored code (`third_party/`, `extern/`, a
+   * `*.min.js` bundle, ...) that project code calls directly. It is on the
+   * map only as the edge of the project: the calls into it are real, but
+   * nothing it calls is shown, so it has no outgoing edge, no summary
+   * (`summaryStatus: 'third-party'`) and no risk signals. Absent on project
+   * code.
+   */
+  thirdParty?: true;
+  /**
+   * W-185: the third-party Nodes this Node calls through a real `CALLS`
+   * edge, one entry per callee, sorted by name, then file, then id. Each is
+   * a Code Map Node with `thirdParty: true`. Absent when there is none.
+   */
+  thirdPartyCalls?: ThirdPartyCall[];
+}
+
+/** W-185: one third-party callee of a project Node (`CodeMapNode.thirdPartyCalls`). */
+export interface ThirdPartyCall {
+  id: string;
+  name: string;
+  file: string;
 }
 
 /**
