@@ -65,6 +65,7 @@ import type {
   SectionNodeCount,
   CoChangingFile,
   SimilarImplementation,
+  ThirdPartyCall,
   TopLevelChangedFile,
   UnknownSectionResult,
 } from '@driller/ipc-contracts';
@@ -358,6 +359,57 @@ export function sanitizeNodeTestCoverageAvailable(node: CodeMapNode): { node: Co
   };
 }
 
+/** W-185: a well-formed `ThirdPartyCall`: non-empty string `id`, `name` and `file`. */
+export function isThirdPartyCall(value: unknown): value is ThirdPartyCall {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    value.id.length > 0 &&
+    isString(value.name) &&
+    value.name.length > 0 &&
+    isString(value.file) &&
+    value.file.length > 0
+  );
+}
+
+/**
+ * W-185: a Node with its `thirdParty` flag and `thirdPartyCalls` validated.
+ * The flag is `true` or absent, like `testCoverageAvailable`: any other
+ * present value is removed and counted. `thirdPartyCalls` is validated per
+ * element, a repeated id keeping its first entry; with none left the field
+ * is removed. A third-party Node calls nothing on the map, so its
+ * `thirdPartyCalls` is removed and counted as 1 whatever it holds. Returns
+ * the same Node when there is nothing to remove.
+ */
+export function sanitizeNodeThirdParty(node: CodeMapNode): { node: CodeMapNode; dropped: number } {
+  const hasFlag = 'thirdParty' in node;
+  const hasCalls = 'thirdPartyCalls' in node;
+  if (!hasFlag && !hasCalls) {
+    return { node, dropped: 0 };
+  }
+  const rawFlag: unknown = node.thirdParty;
+  const keepFlag = rawFlag === true;
+  const { thirdParty: _flag, thirdPartyCalls: rawCalls, ...rest } = node;
+  let dropped = hasFlag && !keepFlag && rawFlag !== undefined ? 1 : 0;
+  let calls: ThirdPartyCall[] = [];
+  if (keepFlag) {
+    dropped += rawCalls === undefined ? 0 : 1;
+  } else if (rawCalls !== undefined) {
+    const valid = keepValid(rawCalls, isThirdPartyCall);
+    const seen = new Set<string>();
+    calls = valid.kept.filter((entry) => !seen.has(entry.id) && seen.add(entry.id) !== undefined);
+    dropped += valid.dropped + (valid.kept.length - calls.length);
+  }
+  const flagChanged = hasFlag && !keepFlag;
+  if (dropped === 0 && !flagChanged) {
+    return { node, dropped: 0 };
+  }
+  return {
+    node: { ...rest, ...(keepFlag ? { thirdParty: true as const } : {}), ...(calls.length > 0 ? { thirdPartyCalls: calls } : {}) },
+    dropped,
+  };
+}
+
 /** A count field: a non-negative integer. */
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
@@ -583,6 +635,8 @@ export function toOkCodeMapResult(message: CodeMapReply): {
    * reply, which never carries one.
    */
   droppedCrossSection: number;
+  /** W-185: how many `thirdParty` flags and `thirdPartyCalls` elements, across all Nodes, were malformed and dropped. */
+  droppedThirdParty: number;
 } {
   const replaced: ReplacedCodeMapField[] = [];
   const rawHidden: unknown = message.hiddenByScope;
@@ -643,6 +697,7 @@ export function toOkCodeMapResult(message: CodeMapReply): {
   let droppedSimilarTo = 0;
   let droppedCoChangesWith = 0;
   let droppedTestCoverageAvailable = 0;
+  let droppedThirdParty = 0;
   const nodes = Array.isArray(message.nodes)
     ? message.nodes.map((node) => {
         if (!isRecord(node)) {
@@ -656,7 +711,9 @@ export function toOkCodeMapResult(message: CodeMapReply): {
         droppedTestCoverageAvailable += flagged.dropped;
         const crossChecked = sanitizeNodeCrossSectionCalls(flagged.node, section);
         droppedCrossSection += crossChecked.dropped;
-        return crossChecked.node;
+        const thirdParty = sanitizeNodeThirdParty(crossChecked.node);
+        droppedThirdParty += thirdParty.dropped;
+        return thirdParty.node;
       })
     : message.nodes;
   return {
@@ -680,5 +737,6 @@ export function toOkCodeMapResult(message: CodeMapReply): {
     droppedTestCoverageAvailable,
     droppedSections,
     droppedCrossSection,
+    droppedThirdParty,
   };
 }
