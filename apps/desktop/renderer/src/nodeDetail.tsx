@@ -39,6 +39,7 @@ import type {
   TestedBy,
   TestedByFile,
   TestedByTest,
+  ThirdPartyCall,
   TypeUse,
   UnknownSectionResult,
 } from '@driller/ipc-contracts';
@@ -77,6 +78,7 @@ export const NODE_DETAIL_SECTION_HEADING_IDS = {
   similar: 'code-map-node-detail-similar-heading',
   coChange: 'code-map-node-detail-co-change-heading',
   crossSectionCalls: 'code-map-node-detail-cross-section-calls-heading',
+  thirdPartyCalls: 'code-map-node-detail-third-party-calls-heading',
   entryPin: 'code-map-node-detail-entry-pin-heading',
   sharedReach: 'code-map-node-detail-shared-reach-heading',
   staleness: 'code-map-node-detail-staleness-heading',
@@ -1429,11 +1431,91 @@ export function NodeSimilarImplementations({
   );
 }
 
+/** W-185: how many "Calls into third-party code" entries Node detail names before "+N more". */
+export const NODE_DETAIL_THIRD_PARTY_ROWS = 5;
+
+/** W-185: Node detail's copy for a third-party Node, in place of a summary. */
+export const THIRD_PARTY_SUMMARY_TEXT =
+  'Third-party implementation — not summarized. driller shows the calls into vendored code, not what it calls.';
+
+function ThirdPartyCallEntry({
+  call,
+  resolveMapNode,
+  onNavigateToNode,
+}: {
+  call: ThirdPartyCall;
+  resolveMapNode: (id: string) => Pick<CodeMapNode, 'name'> | undefined;
+  onNavigateToNode: (id: string) => void;
+}) {
+  if (resolveMapNode(call.id) === undefined) {
+    return (
+      <>
+        <code className="code-map__node-detail-file-top-level-id" title={NOT_ON_CURRENT_MAP}>
+          {call.name}
+          <span className="visually-hidden"> ({NOT_ON_CURRENT_MAP})</span>
+        </code>{' '}
+        · <code>{call.file}</code>
+      </>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="code-map__link-button"
+        onClick={() => onNavigateToNode(call.id)}
+        aria-label={`Go to ${call.name} (third party, ${call.file})`}
+      >
+        <code>{call.name}</code>
+      </button>{' '}
+      · <code>{call.file}</code>
+    </>
+  );
+}
+
+/**
+ * W-185: Node detail's "Calls into third-party code" — the vendored
+ * functions this Node calls (`thirdPartyCalls`), each "parse ·
+ * third_party/md/parse.ts" with the name navigating to its card, then a
+ * native `<details>` "+N more" past `NODE_DETAIL_THIRD_PARTY_ROWS`. A callee
+ * the rendered map lacks is named, never a link. Hookless, like
+ * `NodeDetailBody`.
+ */
+export function NodeThirdPartyCalls({
+  calls,
+  resolveMapNode = RESOLVE_NO_MAP_NODE,
+  onNavigateToNode = NAVIGATE_NOWHERE,
+}: {
+  calls: readonly ThirdPartyCall[];
+  resolveMapNode?: (id: string) => Pick<CodeMapNode, 'name'> | undefined;
+  onNavigateToNode?: (id: string) => void;
+}) {
+  const rows = (list: readonly ThirdPartyCall[]) =>
+    list.map((call) => (
+      <li key={call.id}>
+        <ThirdPartyCallEntry call={call} resolveMapNode={resolveMapNode} onNavigateToNode={onNavigateToNode} />
+      </li>
+    ));
+  const rest = calls.slice(NODE_DETAIL_THIRD_PARTY_ROWS);
+  return (
+    <>
+      <ul className="code-map__node-detail-third-party">{rows(calls.slice(0, NODE_DETAIL_THIRD_PARTY_ROWS))}</ul>
+      {rest.length > 0 && (
+        <details className="code-map__more">
+          <summary>+{rest.length} more</summary>
+          <ul className="code-map__node-detail-third-party code-map__more-list">{rows(rest)}</ul>
+        </details>
+      )}
+    </>
+  );
+}
+
 /**
  * P2-12: Node Detail's scrolling body — the mockup's labelled, divided
  * sections in the order Summary → Risk Overlay → Tested by → (Uses) →
  * (File top-level) → (Similar implementations, P4-2 phase 4) → (Calls into
- * other sections, P4-4 phase 3b: section maps only) → Staleness → Location;
+ * other sections, P4-4 phase 3b: section maps only) → (Calls into
+ * third-party code, W-185) → Staleness → Location;
  * the parenthesized ones only when they have content.
  * Presentation only: every state, action and handler is the one the panel
  * already had, passed in. Hookless so `CodeMap.nodeDetail.test.ts` can render
@@ -1476,6 +1558,11 @@ export function NodeDetailBody({
     };
   } else if (node.summaryStatus === 'ready') {
     staleness = { className: 'code-map__node-detail-staleness', content: 'Not stale.' };
+  } else if (node.summaryStatus === 'third-party') {
+    staleness = {
+      className: 'code-map__node-detail-staleness code-map__node-detail-staleness--none',
+      content: 'Not summarized — third-party code.',
+    };
   } else if (node.summaryStatus === 'coverage-gap' && node.summary !== undefined) {
     // W-033: a summary kept through a coverage gap is never checked for staleness.
     staleness = {
@@ -1514,6 +1601,10 @@ export function NodeDetailBody({
             <span aria-hidden="true">⚠</span>{' '}
             {node.summary !== undefined ? 'Coverage gap — this file is only partly indexed' : 'Coverage gap — no summary'}
           </p>
+        )}
+        {/* W-185: vendored code at the edge of the map is never summarized. */}
+        {node.summaryStatus === 'third-party' && (
+          <p className="code-map__node-summary code-map__node-summary--third-party">{THIRD_PARTY_SUMMARY_TEXT}</p>
         )}
         {node.summaryStatus === 'pending' && cloudSelectedNoKey && (
           <p className="code-map__node-summary code-map__node-summary--notice" role="status">
@@ -1640,6 +1731,20 @@ export function NodeDetailBody({
             node={node}
             graphServiceAvailable={graphServiceAvailable}
             onSwitchSection={onSwitchSection}
+          />
+        </section>
+      )}
+      {/* W-185: the vendored functions this Node calls, each one click from
+          its third-party card. Only when there are any. */}
+      {(node.thirdPartyCalls?.length ?? 0) > 0 && (
+        <section className="code-map__node-detail-section" aria-labelledby={ids.thirdPartyCalls}>
+          <h3 id={ids.thirdPartyCalls} className="code-map__node-detail-label">
+            Calls into third-party code ({node.thirdPartyCalls!.length})
+          </h3>
+          <NodeThirdPartyCalls
+            calls={node.thirdPartyCalls!}
+            resolveMapNode={resolveMapNode}
+            onNavigateToNode={onNavigateToNode}
           />
         </section>
       )}
