@@ -1979,8 +1979,12 @@ export type CodeMapNodeKind = 'Function' | 'Interface' | 'Type' | 'Module';
  *    gap set (FR5) — ineligible for generation entirely; renders a real,
  *    distinct coverage-gap indicator (icon+text, never color-only), never a
  *    summary.
+ *  - 'third-party' (W-185): this Node is vendored code at the edge of the
+ *    project (`CodeMapNode.thirdParty`) — never summarized, so neither
+ *    generation nor regeneration sends it to a model; renders "Third-party
+ *    implementation" instead of a summary.
  */
-export type SummaryStatus = 'pending' | 'ready' | 'coverage-gap';
+export type SummaryStatus = 'pending' | 'ready' | 'coverage-gap' | 'third-party';
 
 // ---------------------------------------------------------------------------
 // Story 2.1 (Phase 1): deterministic risk signals (FR7, AD-9 corrected).

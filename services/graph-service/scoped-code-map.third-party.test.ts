@@ -6,7 +6,10 @@
  * section is picked.
  */
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
 
 import type { CodeMapEdge } from '@driller/graph-contracts';
 
@@ -15,6 +18,7 @@ import { joinHotspotChangeCounts } from './mcp-client';
 import type { NodeRecord } from './node-record-store';
 import { fetchProductionCodeMap } from './production-code-map';
 import { buildScopedCodeMap, keepFileForScope, keepFileForSection, type RawCodeMap } from './scoped-code-map';
+import { generateSummaries } from './summary-generator';
 
 const ROOT = '/home/u/shop';
 const noRecords = (): NodeRecord | undefined => undefined;
@@ -41,11 +45,20 @@ const EDGES: CodeMapEdge[] = [
   { source: 'md.parse', target: 'md.lex', kind: 'CALLS' },
 ];
 
-async function raw(): Promise<RawCodeMap> {
+/** Change counts per file: the vendor file changes most (it is re-vendored often). */
+const HOTSPOT_ROWS = [
+  { file: `${ROOT}/web/render.ts`, changeCount: 12 },
+  { file: `${ROOT}/web/format.ts`, changeCount: 2 },
+  { file: `${ROOT}/api/handle.ts`, changeCount: 3 },
+  { file: `${ROOT}/api/store.ts`, changeCount: 1 },
+  { file: `${ROOT}/third_party/md/parse.ts`, changeCount: 80 },
+];
+
+async function raw(nodes = NODES, edges = EDGES): Promise<RawCodeMap> {
   const fetched = await fetchProductionCodeMap('shop', ROOT, 'test', {
     fetch: async (_project: string, _timeoutMs?: number, options?: FetchCodeMapOptions) => ({
-      nodes: joinHotspotChangeCounts(NODES, [], options?.excludeFile),
-      edges: EDGES,
+      nodes: joinHotspotChangeCounts(nodes, HOTSPOT_ROWS, options?.excludeFile),
+      edges,
     }),
   });
   return { projectRoot: ROOT, fetched, coverage: undefined, coverageGapFiles: new Set() };
@@ -91,5 +104,84 @@ describe('W-185: third-party boundary Nodes in a scoped map', () => {
     const web = buildScopedCodeMap(map, keepFileForSection('web', allowlist), noRecords);
     assert.equal(web.nodes.some((node) => node.id === 'gz.inflate'), false);
     assert.equal(web.nodes.some((node) => node.id === 'md.lex'), false);
+  });
+});
+
+describe('W-185: a third-party Node is not summarized and carries no risk signals', () => {
+  const summarized = { summary: { text: 'Parses Markdown.', model: 'm', generatedAt: '2026-12-01T00:00:00.000Z' } };
+
+  it("is 'third-party', never pending, even with a summary on record from before it was vendor code", async () => {
+    const map = buildScopedCodeMap(await raw(), keepFileForScope([]), (id) => (id === 'md.parse' ? summarized : undefined));
+    const parse = map.nodes.find((node) => node.id === 'md.parse')!;
+    assert.equal(parse.summaryStatus, 'third-party');
+    assert.equal(parse.summary, undefined);
+    assert.equal(map.nodes.find((node) => node.id === 'web.render')?.summaryStatus, 'pending');
+  });
+
+  it('has no risk signals, however complex or often changed its code is', async () => {
+    const map = buildScopedCodeMap(await raw(), keepFileForScope([]), noRecords);
+    assert.deepEqual(map.nodes.find((node) => node.id === 'md.parse')?.riskSignals, []);
+    assert.deepEqual(map.nodes.find((node) => node.id === 'gz.inflate')?.riskSignals, []);
+  });
+
+  it("leaves the project's own severity cuts as if the vendor code were not there", async () => {
+    const own = (id: string) => !id.startsWith('md.') && !id.startsWith('gz.');
+    const ratings = (map: ReturnType<typeof buildScopedCodeMap>) =>
+      Object.fromEntries(
+        map.nodes
+          .filter((node) => own(node.id))
+          .map((node) => [
+            node.id,
+            node.riskSignals.flatMap((signal) =>
+              signal.family === 'deterministic' && signal.type !== 'blast-radius' ? [[signal.type, signal.severity]] : [],
+            ),
+          ]),
+      );
+    const withVendor = buildScopedCodeMap(await raw(), keepFileForScope([]), noRecords);
+    const withoutVendor = buildScopedCodeMap(
+      await raw(
+        NODES.filter((node) => own(node.id)),
+        EDGES.filter((edge) => own(edge.source) && own(edge.target)),
+      ),
+      keepFileForScope([]),
+      noRecords,
+    );
+    assert.deepEqual(ratings(withVendor), ratings(withoutVendor));
+    // Not vacuous: the project's busiest file is still rated severe.
+    assert.deepEqual(ratings(withVendor)['web.render'], [
+      ['complexity', 'moderate'],
+      ['hotspot', 'severe'],
+    ]);
+  });
+
+  it('summary generation never sends third-party code to the model', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'driller-third-party-'));
+    after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(path.join(root, 'src'), { recursive: true });
+    mkdirSync(path.join(root, 'third_party', 'md'), { recursive: true });
+    writeFileSync(path.join(root, 'src', 'render.ts'), 'export function render(t) {\n  return parse(t);\n}\n');
+    writeFileSync(path.join(root, 'third_party', 'md', 'parse.ts'), 'export function parse(t) {\n  return t;\n}\n');
+    const fetched = await fetchProductionCodeMap('p', root, 'test', {
+      fetch: async () => ({
+        nodes: [
+          { ...fn('src.render', 'src/render.ts'), file: path.join(root, 'src/render.ts'), endLine: 3 },
+          { ...fn('md.parse', 'third_party/md/parse.ts'), file: path.join(root, 'third_party/md/parse.ts'), endLine: 3 },
+        ],
+        edges: [{ source: 'src.render', target: 'md.parse', kind: 'CALLS' }],
+      }),
+    });
+    const sent: string[] = [];
+    await generateSummaries({
+      projectRoot: root,
+      nodes: fetched.nodes,
+      coverageGapFiles: new Set<string>(),
+      modelName: 'test-model',
+      onProgress: () => {},
+      summarize: async (node) => {
+        sent.push(node.id);
+        return { kind: 'success', text: 'A summary.' };
+      },
+    });
+    assert.deepEqual(sent, ['src.render']);
   });
 });

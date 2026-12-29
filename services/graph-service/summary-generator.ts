@@ -344,6 +344,10 @@ export function classifyNode(
   coverageGapFiles: ReadonlySet<string>,
   getRecord: (id: string) => NodeRecord | undefined = getNodeRecord,
 ): { summaryStatus: SummaryStatus; summary?: string; stale?: boolean; summaryFailure?: string } {
+  // W-185: vendored code is never summarized, whatever is on record.
+  if (node.thirdParty === true) {
+    return { summaryStatus: 'third-party' };
+  }
   const record = getRecord(node.id);
   if (coverageGapFiles.has(node.file)) {
     // W-033: a summary written before the file fell into the coverage gap

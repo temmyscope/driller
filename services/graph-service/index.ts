@@ -2852,6 +2852,10 @@ async function computeRegenerateNodeResult(nodeId: string): Promise<RegenerateNo
       message: `Node "${nodeId}" is in the current index's coverage gap set and cannot be regenerated.`,
     };
   }
+  // W-185: third-party code is never sent to a model.
+  if (classifyNode(node, coverageGapFileSet).summaryStatus === 'third-party') {
+    return { status: 'error', message: `Node "${nodeId}" is third-party code, which driller does not summarize.` };
+  }
 
   const backendConfig = activeBackendConfig;
   let summarize: SummarizeFn;

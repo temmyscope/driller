@@ -4221,6 +4221,7 @@ export function nodeDetailSummaryAction(
     case 'pending':
       return { label: 'Generate summary', busyLabel: 'Generating…' };
     case 'coverage-gap':
+    case 'third-party':
       return null;
     default: {
       // Exhaustive: a new `SummaryStatus` member fails to compile here. At

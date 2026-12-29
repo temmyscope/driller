@@ -31,6 +31,8 @@ function summaryText(node: CodeMapNode): string {
       return `${(node.summary ?? '').trim()}${node.stale === true ? ' *(may be stale)*' : ''}`;
     case 'coverage-gap':
       return '*Not summarized: this file was only partly indexed.*';
+    case 'third-party':
+      return '*Third-party implementation: not summarized.*';
     default:
       return '*No summary yet.*';
   }
