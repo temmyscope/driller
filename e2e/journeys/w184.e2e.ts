@@ -36,18 +36,40 @@ async function dismissAndFit(page: Page): Promise<void> {
   await page.getByRole('application').getByRole('button', { name: 'Fit View', exact: true }).click();
 }
 
+const nodeDetails = (page: Page) => page.getByRole('dialog', { name: /^Node detail: / });
+
+/**
+ * Clicks a card and returns the name of the one Node detail it opened, once that name holds
+ * across two reads: a dialog can show before it names its Node, and the last one can linger.
+ */
+async function openCard(page: Page, button: ReturnType<typeof card>): Promise<string> {
+  await until(async () => (await nodeDetails(page).count()) === 0, 'a Node detail is still open');
+  await button.click();
+  let last: string | null = null;
+  let name = '';
+  await until(async () => {
+    if ((await nodeDetails(page).count()) !== 1) return false;
+    const now = await nodeDetails(page).getAttribute('aria-label');
+    const settled = now !== null && now === last;
+    last = now;
+    name = now ?? '';
+    return settled;
+  }, 'no single Node detail opened');
+  return name;
+}
+
+async function closeNodeDetail(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await until(async () => (await nodeDetails(page).count()) === 0, 'the Node detail did not close');
+}
+
 /** Opens each card whose main button reads `name`, and returns the Node detail dialog names, closing each. */
 async function detailNamesOfCards(page: Page, name: string): Promise<string[]> {
   const buttons = card(page, name);
-  const count = await buttons.count();
   const names: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    await buttons.nth(i).click();
-    const dialog = page.getByRole('dialog', { name: /^Node detail: / });
-    await dialog.waitFor({ state: 'visible' });
-    names.push((await dialog.getAttribute('aria-label')) ?? '');
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
+  for (let i = 0; i < (await buttons.count()); i += 1) {
+    names.push(await openCard(page, buttons.nth(i)));
+    await closeNodeDetail(page);
   }
   return names;
 }
@@ -55,14 +77,9 @@ async function detailNamesOfCards(page: Page, name: string): Promise<string[]> {
 /** Opens the cards named `cardName` in turn until one opens the Node detail `detailName`, and returns that dialog, still open. */
 async function openDetailOfCard(page: Page, cardName: string, detailName: string) {
   const buttons = card(page, cardName);
-  const count = await buttons.count();
-  for (let i = 0; i < count; i += 1) {
-    await buttons.nth(i).click();
-    const dialog = page.getByRole('dialog', { name: /^Node detail: / });
-    await dialog.waitFor({ state: 'visible' });
-    if ((await dialog.getAttribute('aria-label')) === detailName) return dialog;
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
+  for (let i = 0; i < (await buttons.count()); i += 1) {
+    if ((await openCard(page, buttons.nth(i))) === detailName) return page.getByRole('dialog', { name: detailName });
+    await closeNodeDetail(page);
   }
   throw new Error(`no "${cardName}" card opened ${detailName}`);
 }
@@ -123,8 +140,7 @@ export const w184: Journey = {
         // Escape steps back to Ledger.price's Node detail; a second one closes it.
         await page.keyboard.press('Escape');
         await typeDetail.waitFor({ state: 'hidden' });
-        await page.keyboard.press('Escape');
-        await dialog.waitFor({ state: 'hidden' });
+        await closeNodeDetail(page);
       },
     },
     {
@@ -137,8 +153,7 @@ export const w184: Journey = {
         if (!names.includes('Node detail: Cart.Total')) throw new Error(`Total cards: ${names.join(' | ')}`);
         const dialog = await openDetailOfCard(page, 'Total', 'Node detail: Cart.Total');
         const text = await textOf(dialog.getByRole('region', { name: 'Implements' }));
-        await page.keyboard.press('Escape');
-        await dialog.waitFor({ state: 'hidden' });
+        await closeNodeDetail(page);
         if (text !== 'ImplementsCart implements Totaler') throw new Error(`Implements row: "${text}"`);
       },
     },
