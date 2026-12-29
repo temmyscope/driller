@@ -153,6 +153,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-12-29
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-184` | A Node's name is the method name plus, where the backend supports it, the class, struct or interface it is defined in (enterprise backlog item 3; founder decisions 2026-12-29: methods join the map, the name reads `Type.method` with a separate "implements" row, and the map card keeps the bare name). | ✅ | Class methods were not on the map at all (the map query took only Function, Interface, Type and Module; a Go service had 654 Methods to 294 Functions). They are now Function-kind Nodes, with their calls, tests and similar implementations (1d8f870, 5e35d0c). A method carries `memberOf` only when the backend's `parent_class` and its `DEFINES_METHOD` source agree; otherwise it keeps the bare name. Node identity (AD-19) is unchanged. `Type.method` shows in Node detail, Path Trace's call tree and chooser, the PR Review and Health Audit metrics, and the similar-implementation and cross-section names; Path Trace also matches it (164edfd, e273448). Node detail's new Implements row reads "Ledger implements PriceSource" from `IMPLEMENTS` edges. It never claims this method is the interface's member. MCP 1.22.0 adds `displayName` and `memberOf` to `lookup_node`, `trace_path` and `list_entry_candidates`, with `name` unchanged (80ed939). e2e journey `w184` (ddaf13b, 7001ac3, 31a2f84) passed live on 2026-12-29 on a TS and Go scratch repo, twice in a row, and `skill` passed alongside it. The live run found that the backend resolves `new Ledger().price()` only to the class, and a call through a typed variable to the method; the fixture uses the latter. Left as they are: Go's receiver-less method ids, from which the backend can merge two types' same-named methods; classes and structs are still not map Nodes; the map card's accessible name stays bare. |
+
 ## Closed 2026-12-28
 
 | Was | What it was | | Closed by |
