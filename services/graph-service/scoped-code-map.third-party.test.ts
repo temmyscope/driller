@@ -18,6 +18,8 @@ import { joinHotspotChangeCounts } from './mcp-client';
 import type { NodeRecord } from './node-record-store';
 import { fetchProductionCodeMap } from './production-code-map';
 import { buildScopedCodeMap, keepFileForScope, keepFileForSection, type RawCodeMap } from './scoped-code-map';
+import { generateJudgments } from './judgment-generator';
+import { deriveLiveNode } from './live-node';
 import { generateSummaries } from './summary-generator';
 
 const ROOT = '/home/u/shop';
@@ -152,6 +154,54 @@ describe('W-185: a third-party Node is not summarized and carries no risk signal
       ['complexity', 'moderate'],
       ['hotspot', 'severe'],
     ]);
+  });
+
+  it('nor does LLM-judgment generation', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'driller-third-party-judge-'));
+    after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(path.join(root, 'src'), { recursive: true });
+    mkdirSync(path.join(root, 'extern', 'md'), { recursive: true });
+    writeFileSync(path.join(root, 'src', 'render.ts'), 'export function render(t) {\n  return parse(t);\n}\n');
+    writeFileSync(path.join(root, 'extern', 'md', 'parse.ts'), 'export function parse(t) {\n  return t;\n}\n');
+    const fetched = await fetchProductionCodeMap('p', root, 'test', {
+      fetch: async () => ({
+        nodes: [
+          { ...fn('judge.render', 'src/render.ts'), file: path.join(root, 'src/render.ts'), endLine: 3 },
+          { ...fn('judge.parse', 'extern/md/parse.ts'), file: path.join(root, 'extern/md/parse.ts'), endLine: 3 },
+        ],
+        edges: [{ source: 'judge.render', target: 'judge.parse', kind: 'CALLS' }],
+      }),
+    });
+    const judged: string[] = [];
+    await generateJudgments({
+      projectRoot: root,
+      nodes: fetched.nodes,
+      coverageGapFiles: new Set<string>(),
+      modelName: 'test-model',
+      onProgress: () => {},
+      isSuperseded: () => false,
+      judge: async (node) => {
+        judged.push(node.id);
+        return { kind: 'degenerate', reason: 'empty' };
+      },
+    });
+    assert.deepEqual(judged, ['judge.render']);
+  });
+
+  it("lookup_node's live view adds no stored judgment or finding to a third-party Node", async () => {
+    const map = buildScopedCodeMap(await raw(), keepFileForScope([]), noRecords);
+    const parse = map.nodes.find((node) => node.id === 'md.parse')!;
+    const live = deriveLiveNode(parse, {
+      coverageGapFiles: new Set<string>(),
+      getRecord: () => ({
+        summary: { text: 'Parses Markdown.', model: 'm', generatedAt: '2026-12-01T00:00:00.000Z' },
+        llmJudgment: { text: 'Unbounded recursion on nested lists.', model: 'm', generatedAt: '2026-12-01T00:00:00.000Z' },
+      }),
+    });
+    assert.equal(live.summaryStatus, 'third-party');
+    assert.equal(live.summary, undefined);
+    assert.deepEqual(live.riskSignals, []);
+    assert.equal(live.thirdParty, true);
   });
 
   it('summary generation never sends third-party code to the model', async () => {

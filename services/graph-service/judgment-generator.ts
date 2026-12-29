@@ -366,7 +366,8 @@ export function createCloudJudge(apiKey: string, signal?: AbortSignal, auth: Clo
  * judgment counterpart to `regenerateNodeSummary` yet).
  */
 function isEligibleForJudgment(node: CodeMapNode, coverageGapFiles: ReadonlySet<string>): boolean {
-  if (coverageGapFiles.has(node.file)) {
+  // W-185: third-party code is never sent to a model.
+  if (node.thirdParty === true || coverageGapFiles.has(node.file)) {
     return false;
   }
   return getNodeRecord(node.id)?.llmJudgment === undefined;

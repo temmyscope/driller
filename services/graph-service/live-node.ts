@@ -67,9 +67,10 @@ export function deriveLiveNode(cached: CodeMapNode, sources: LiveNodeSources): C
   return {
     ...structural,
     ...classifyNode(cached, sources.coverageGapFiles, sources.getRecord),
-    riskSignals: [
-      ...cached.riskSignals.filter(isCarriedFromCache),
-      ...recordBackedSignals(sources.getRecord(cached.id), location),
-    ],
+    // W-185: a third-party Node has no signals, stored or computed.
+    riskSignals:
+      cached.thirdParty === true
+        ? []
+        : [...cached.riskSignals.filter(isCarriedFromCache), ...recordBackedSignals(sources.getRecord(cached.id), location)],
   };
 }
