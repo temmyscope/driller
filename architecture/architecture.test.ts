@@ -17,7 +17,8 @@
  *     a file-write API, each entry with the reason it never writes into the
  *     user's project.
  *  5. AD-4 / AD-21 dependencies: no `package.json` lists `keytar` or a
- *     telemetry or crash-reporting SDK.
+ *     telemetry or crash-reporting SDK, and no source uses Electron's own
+ *     `crashReporter`, which uploads crash dumps to a server.
  *
  * Each failure names the decision, the offending file:line, and what to do
  * instead. The detectors live in `rules.ts`; the self-checks at the end plant
@@ -35,6 +36,7 @@ import {
   callsOutsideAllowlist,
   constructions,
   constructionsOutsideBuilders,
+  electronApiUses,
   exportsFunction,
   filesNamed,
   forbiddenDependencies,
@@ -379,6 +381,21 @@ describe('AD-4 / AD-21: no package.json lists keytar or a telemetry SDK', () => 
   });
 });
 
+/** Electron's built-in crash reporting: it uploads minidumps to a submit URL, so it needs no dependency to break AD-21. */
+const CRASH_REPORTING_APIS = new Set(['crashReporter']);
+
+const CRASH_REPORTER_DECISION = "AD-21: no crash reporting in v1, Electron's built-in crashReporter included.";
+const CRASH_REPORTER_INSTEAD =
+  "record the failure in the local diagnostic log (apps/desktop/main/diagnostic-log.ts), which never leaves the machine. Turning crash reporting on is the founder's call, in docs/arc42.md first.";
+
+describe("AD-21: no source uses Electron's crashReporter", () => {
+  it('no source in apps/, services/ or packages/ imports or reaches it', () => {
+    const sources = parseAll(sourceFiles('apps', 'services', 'packages'));
+    assert.ok(sources.map((s) => rel(s.fileName)).includes('apps/desktop/main/index.ts'), 'the scan did not reach main');
+    assertNone(CRASH_REPORTER_DECISION, electronApiUses(sources, CRASH_REPORTING_APIS), CRASH_REPORTER_INSTEAD);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Self-checks: each rule, given a planted violation, fails with the message
 // it exists for. A rule that cannot fail proves nothing by passing.
@@ -561,5 +578,35 @@ describe('architecture rule self-checks', () => {
       ],
     );
     assert.match(report(DEPENDENCY_DECISION, violations, DEPENDENCY_INSTEAD), /Instead: store keys with Electron's safeStorage/);
+  });
+
+  it("crash reporting: flags every way to reach Electron's crashReporter, and not a comment or another export", () => {
+    const fake = planted(
+      'apps/desktop/main/planted.ts',
+      [
+        "// crashReporter.start() — a comment, not a use",
+        "import { app, crashReporter } from 'electron';",
+        "import { crashReporter as reporter } from 'electron/main';",
+        "import * as electron from 'electron';",
+        "crashReporter.start({ submitURL: 'https://example.invalid' });",
+        'electron.crashReporter.start({ uploadToServer: false });',
+        "const { crashReporter: viaRequire } = require('electron');",
+        "app.getPath('crashDumps');",
+      ].join('\n'),
+    );
+    const violations = electronApiUses([fake], CRASH_REPORTING_APIS);
+    assert.deepEqual(
+      violations.map((v) => `${v.line}: ${v.detail}`),
+      [
+        "2: imports electron's crashReporter",
+        "3: imports electron's crashReporter",
+        "6: uses electron's crashReporter",
+        "7: destructures electron's crashReporter",
+      ],
+    );
+    const message = report(CRASH_REPORTER_DECISION, violations, CRASH_REPORTER_INSTEAD);
+    assert.match(message, /^AD-21:/);
+    assert.match(message, /apps\/desktop\/main\/planted\.ts:2: imports electron's crashReporter/);
+    assert.match(message, /Instead: record the failure in the local diagnostic log/);
   });
 });

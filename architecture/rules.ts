@@ -407,6 +407,45 @@ export function importersOf(
     );
 }
 
+/** `electron` and its process-specific entry points (`electron/main`, `electron/renderer`, `electron/common`, `electron/utility`). */
+function isElectronModule(specifier: string): boolean {
+  return specifier === 'electron' || specifier.startsWith('electron/');
+}
+
+/**
+ * Each use of an Electron API named in `apis`: a named import of it from
+ * `electron` (aliased or not), and any `.name` property access
+ * (`electron.crashReporter`, `require('electron').crashReporter`, and a
+ * destructuring default such as `const { crashReporter } = electron` too).
+ */
+export function electronApiUses(sources: readonly ts.SourceFile[], apis: ReadonlySet<string>): Violation[] {
+  const found: Violation[] = [];
+  for (const source of sources) {
+    const add = (node: ts.Node, api: string, how: string): void => {
+      found.push({ file: rel(source.fileName), line: lineOf(source, node), detail: `${how} electron's ${api}` });
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && isElectronModule(node.moduleSpecifier.text)) {
+        const bindings = node.importClause?.namedBindings;
+        if (bindings && ts.isNamedImports(bindings)) {
+          for (const element of bindings.elements) {
+            const imported = (element.propertyName ?? element.name).text;
+            if (apis.has(imported)) add(element, imported, 'imports');
+          }
+        }
+      } else if (ts.isPropertyAccessExpression(node) && apis.has(node.name.text)) {
+        add(node, node.name.text, 'uses');
+      } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+        const key = node.propertyName ?? node.name;
+        if (ts.isIdentifier(key) && apis.has(key.text)) add(node, key.text, 'destructures');
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return found;
+}
+
 export const DEPENDENCY_FIELDS = [
   'dependencies',
   'devDependencies',
