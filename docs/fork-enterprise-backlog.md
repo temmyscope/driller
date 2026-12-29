@@ -148,6 +148,15 @@ silently rather than shown as "calls something outside the map". Showing it is
 the more valuable half, since a silently missing edge is the kind of absence
 driller has elsewhere been careful never to imply.
 
+**`[2026-12-29]` Built in open-source driller as `W-185`** (the founder
+confirmed the reading the same day). Vendored code is off the map, Path Trace
+and the metrics, except the functions project code calls directly: those stay
+as cards marked "Third-party implementation", with no edge out, no summary and
+no signals, and a caller's Node detail and `lookup_node` list them. Calls into
+packages leave no trace in the backend's index, so they are not shown;
+reading a file's own imports for them is `W-186`. See
+[closed-work.md](closed-work.md).
+
 ## 7. Cross-service API tracing
 
 **Asked:** follow a frontend call into the separate backend service that
