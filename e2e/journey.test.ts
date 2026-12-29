@@ -156,13 +156,14 @@ describe('fixture variants', () => {
     assert.ok(existsSync(path.join(dir, 'entry.ts')));
   });
 
-  it('createMethodsFixture adds billing.ts and cart.go, with serviceB calling both price methods, committed', () => {
+  it('createMethodsFixture adds billing.ts and cart.go, with serviceB calling Ledger.price through a typed variable (the call shape the backend resolves), committed', () => {
     const dir = createMethodsFixture(SOURCE);
     made.push(dir);
     assert.match(readFileSync(path.join(dir, 'billing.ts'), 'utf8'), /class Ledger implements PriceSource/);
     assert.match(readFileSync(path.join(dir, 'cart.go'), 'utf8'), /func \(c \*Cart\) Total\(\) int/);
     const serviceB = readFileSync(path.join(dir, 'serviceB.ts'), 'utf8');
-    assert.match(serviceB, /new Ledger\(\)\.price\('tea'\);\n {2}new Catalog\(\)\.price\('cake'\);\n {2}repository\(\);/);
+    assert.match(serviceB, /const ledger: Ledger = new Ledger\(\);\n {2}ledger\.price\('tea'\);\n {2}repository\(\);/);
+    assert.doesNotMatch(serviceB, /Catalog/);
     assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout, '', 'all committed');
   });
 

@@ -4,8 +4,8 @@
  * backend.
  *
  * On a scratch repo (path-trace-basic, plus `billing.ts`'s
- * `Ledger implements PriceSource` and `Catalog`, each with a `price` method
- * that `serviceB` calls, and `cart.go`'s struct `Cart` whose `Total`
+ * `Ledger implements PriceSource` and `Catalog`, each with a `price` method,
+ * `serviceB` calling `Ledger.price` through a typed variable, and `cart.go`'s struct `Cart` whose `Total`
  * satisfies `Totaler`): Path Trace finds a method by `Type.method` and its
  * call tree and chooser name it so; its map card keeps the bare name; Node
  * detail names it by its type and says what that type implements; and an
@@ -29,6 +29,13 @@ async function trace(page: Page, query: string): Promise<void> {
 
 const callTree = (page: Page) => page.getByRole('region', { name: 'Call tree' });
 
+/** Closes Path Trace's panel and fits the map: a trace zooms onto its route, leaving other cards off-screen or under the panel. */
+async function dismissAndFit(page: Page): Promise<void> {
+  const dismiss = page.getByRole('button', { name: 'Dismiss', exact: true });
+  if ((await dismiss.count()) === 1) await dismiss.click();
+  await page.getByRole('application').getByRole('button', { name: 'Fit View', exact: true }).click();
+}
+
 /** Opens each card whose main button reads `name`, and returns the Node detail dialog names, closing each. */
 async function detailNamesOfCards(page: Page, name: string): Promise<string[]> {
   const buttons = card(page, name);
@@ -43,6 +50,21 @@ async function detailNamesOfCards(page: Page, name: string): Promise<string[]> {
     await dialog.waitFor({ state: 'hidden' });
   }
   return names;
+}
+
+/** Opens the cards named `cardName` in turn until one opens the Node detail `detailName`, and returns that dialog, still open. */
+async function openDetailOfCard(page: Page, cardName: string, detailName: string) {
+  const buttons = card(page, cardName);
+  const count = await buttons.count();
+  for (let i = 0; i < count; i += 1) {
+    await buttons.nth(i).click();
+    const dialog = page.getByRole('dialog', { name: /^Node detail: / });
+    await dialog.waitFor({ state: 'visible' });
+    if ((await dialog.getAttribute('aria-label')) === detailName) return dialog;
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+  }
+  throw new Error(`no "${cardName}" card opened ${detailName}`);
 }
 
 type AgentNode = { id: string; name: string; displayName?: string; memberOf?: { name: string; implements?: string[] } };
@@ -75,6 +97,9 @@ export const w184: Journey = {
         const names = await chooser.getByRole('button').allTextContents();
         const offers = (name: string) => names.some((text) => text.startsWith(name));
         if (!offers('Ledger.price') || !offers('Catalog.price')) throw new Error(`chooser: ${names.join(', ')}`);
+        // Close the chooser and fit the map, so neither price card sits under it or off-screen.
+        await dismissAndFit(page);
+        await chooser.waitFor({ state: 'hidden' });
       },
     },
     {
@@ -88,23 +113,18 @@ export const w184: Journey = {
     {
       name: "Ledger.price's Node detail says Ledger implements PriceSource, and opens the interface",
       run: async ({ page }) => {
-        const buttons = card(page, 'price');
-        for (let i = 0; i < (await buttons.count()); i += 1) {
-          await buttons.nth(i).click();
-          const dialog = page.getByRole('dialog', { name: 'Node detail: Ledger.price' });
-          if ((await dialog.count()) === 0) {
-            await page.keyboard.press('Escape');
-            continue;
-          }
-          const row = dialog.getByRole('region', { name: 'Implements' });
-          const text = await textOf(row);
-          if (text !== 'ImplementsLedger implements PriceSource') throw new Error(`Implements row: "${text}"`);
-          await row.getByRole('button', { name: 'Open interface PriceSource' }).click();
-          await page.getByRole('dialog', { name: 'Type detail: PriceSource' }).waitFor({ state: 'visible' });
-          await page.keyboard.press('Escape');
-          return;
-        }
-        throw new Error('no card opened Node detail: Ledger.price');
+        const dialog = await openDetailOfCard(page, 'price', 'Node detail: Ledger.price');
+        const row = dialog.getByRole('region', { name: 'Implements' });
+        const text = await textOf(row);
+        if (text !== 'ImplementsLedger implements PriceSource') throw new Error(`Implements row: "${text}"`);
+        await row.getByRole('button', { name: 'Open interface PriceSource' }).click();
+        const typeDetail = page.getByRole('dialog', { name: 'Type detail: PriceSource' });
+        await typeDetail.waitFor({ state: 'visible' });
+        // Escape steps back to Ledger.price's Node detail; a second one closes it.
+        await page.keyboard.press('Escape');
+        await typeDetail.waitFor({ state: 'hidden' });
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
       },
     },
     {
@@ -112,21 +132,14 @@ export const w184: Journey = {
       run: async ({ page }) => {
         await trace(page, 'Cart.Total');
         await callTree(page).getByRole('button', { name: /^Cart\.Total\b/ }).waitFor({ state: 'visible' });
+        await dismissAndFit(page);
         const names = await detailNamesOfCards(page, 'Total');
         if (!names.includes('Node detail: Cart.Total')) throw new Error(`Total cards: ${names.join(' | ')}`);
-        const buttons = card(page, 'Total');
-        for (let i = 0; i < (await buttons.count()); i += 1) {
-          await buttons.nth(i).click();
-          const dialog = page.getByRole('dialog', { name: 'Node detail: Cart.Total' });
-          if ((await dialog.count()) === 0) {
-            await page.keyboard.press('Escape');
-            continue;
-          }
-          const text = await textOf(dialog.getByRole('region', { name: 'Implements' }));
-          await page.keyboard.press('Escape');
-          if (text !== 'ImplementsCart implements Totaler') throw new Error(`Implements row: "${text}"`);
-          return;
-        }
+        const dialog = await openDetailOfCard(page, 'Total', 'Node detail: Cart.Total');
+        const text = await textOf(dialog.getByRole('region', { name: 'Implements' }));
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+        if (text !== 'ImplementsCart implements Totaler') throw new Error(`Implements row: "${text}"`);
       },
     },
     {
