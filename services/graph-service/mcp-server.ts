@@ -487,8 +487,8 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
 // W-069 (1.19.0): get_coverage_summary pages its gap files (an optional offset; gapPathsTotal, nextOffset), additive.
 // W-071 (1.20.0): every tool reply also carries its result as structuredContent, additive.
 // W-180 (1.21.0): a cloud call's `summaryFailure` reason is a sentence, not the SDK's raw response body (a value, not a shape).
-// W-185 (1.22.0): vendored code a project calls is a `thirdParty` Node (summaryStatus 'third-party'); callers carry `thirdPartyCalls`, additive.
-export const MCP_SERVER_VERSION = '1.22.0';
+// W-185 (1.23.0; 1.22.0 is W-184): vendored code a project calls is a `thirdParty` Node (summaryStatus 'third-party'); callers carry `thirdPartyCalls`, additive.
+export const MCP_SERVER_VERSION = '1.23.0';
 
 /**
  * Registers the `lookup_node` tool on `server` — extracted (P4-2 phase 3a,
