@@ -396,3 +396,47 @@ export function createVendorFixture(sourceDir: string, tmpRoot = os.tmpdir()): s
   commitAll(dir);
   return dir;
 }
+
+/**
+ * W-186: path-trace-basic plus calls into code the backend records nothing
+ * for, committed on `main`. `serviceA` uses `zod`'s `z`, `readFile` from
+ * `node:fs/promises` as `rf`, and `parse` from `vendor/md/parse.ts` (a
+ * folder the backend skips), beside a type-only import and a package name in
+ * a comment. `serviceB` calls `legacy`, whose file uses `z` but has a syntax
+ * error below it. No package is installed, only declared.
+ */
+export function createPackagesFixture(sourceDir: string, tmpRoot = os.tmpdir()): string {
+  const dir = makeTempDir(TEMP_PREFIXES.fixture, tmpRoot);
+  cpSync(sourceDir, dir, { recursive: true });
+  const write = (relativePath: string, lines: string[]) => {
+    mkdirSync(path.dirname(path.join(dir, relativePath)), { recursive: true });
+    writeFileSync(path.join(dir, relativePath), `${lines.join('\n')}\n`);
+  };
+  write('package.json', [JSON.stringify({ name: 'packages-fixture', private: true, dependencies: { zod: '^4.0.0' } }, null, 2)]);
+  write('vendor/md/parse.ts', ['export function parse(text: string): string {', '  return text;', '}']);
+  write('serviceA.ts', [
+    "import { readFile as rf } from 'node:fs/promises';",
+    "import { z } from 'zod';",
+    "import type { ZodError } from 'zod';",
+    "import { repository } from './repository';",
+    "import { parse } from './vendor/md/parse';",
+    '',
+    'export function serviceA(failed?: ZodError): void {',
+    '  repository();',
+    '  // join() from node:path is only mentioned here.',
+    "  if (!failed) void rf(z.string().parse(parse('notes.txt')));",
+    '}',
+  ]);
+  write('legacy.ts', [
+    "import { z } from 'zod';",
+    '',
+    'export function legacy(): unknown {',
+    '  return z.string();',
+    '}',
+    '',
+    'export const broken = ;',
+  ]);
+  editFile(dir, 'serviceB.ts', (text) => `import { legacy } from './legacy';\n${text.replace('  repository();\n}', '  repository();\n  legacy();\n}')}`);
+  commitAll(dir);
+  return dir;
+}

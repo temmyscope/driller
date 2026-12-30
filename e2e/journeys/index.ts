@@ -4,7 +4,8 @@
  * `rows`, which `--only` and `--report` use. Later specs append their own
  * journeys (FIX-7, P5-a, the 2026-11-18 P2 pass, the owed checks and
  * the 2026-11-20 decisions, the 2026-11-27 live coverage of W-148,
- * W-085, W-026 and W-039, and W-185's third-party code).
+ * W-085, W-026 and W-039, W-185's third-party code, and W-186's package
+ * uses).
  */
 import { createFixtureProject } from '../fixtureProject';
 import type { Journey } from '../journey';
@@ -27,6 +28,7 @@ import { w026, w039, w085, w148 } from './nov27.e2e';
 import { skill } from './skill.e2e';
 import { w184 } from './w184.e2e';
 import { w185 } from './w185.e2e';
+import { w186 } from './w186.e2e';
 
 /** P4-8h's smoke journey, as the P0-3 "Close project" row. */
 export const smoke: Journey = {
@@ -41,4 +43,4 @@ export const smoke: Journey = {
   })),
 };
 
-export const JOURNEYS: readonly Journey[] = [smoke, p0_5, p1_5_6, p2_1, p2_5, p4_3c, p4_4i, p4_7de, p4_7g, fix_7, p5_a, p2_pass, owed, decided, nov23, w148, w085, w026, w039, skill, w184, w185];
+export const JOURNEYS: readonly Journey[] = [smoke, p0_5, p1_5_6, p2_1, p2_5, p4_3c, p4_4i, p4_7de, p4_7g, fix_7, p5_a, p2_pass, owed, decided, nov23, w148, w085, w026, w039, skill, w184, w185, w186];
