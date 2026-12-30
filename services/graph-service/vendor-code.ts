@@ -21,7 +21,7 @@
  * Calls into packages, and into the folders the backend skips, leave no edge
  * and no Node in the index, so driller cannot show them.
  */
-import type { CodeMapNodeKind, ThirdPartyCall } from '@driller/graph-contracts';
+import { nodeDisplayName, type CodeMapNodeKind, type NodeMemberOf, type ThirdPartyCall } from '@driller/graph-contracts';
 
 import { projectSegments } from './test-code';
 
@@ -81,14 +81,15 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
  *    project code or a kept boundary Node through `CALLS`. So no edge leaves
  *    vendor code, and a project's `USAGE` of vendor code is dropped.
  *  - A project Node that calls boundary Nodes carries them as
- *    `thirdPartyCalls`, one entry per callee, sorted by name, file, then id.
+ *    `thirdPartyCalls`, one entry per callee, sorted by name, file, then id;
+ *    the name is the one text shows (W-184: `Type.method` for a method).
  * Nodes are classified one by one, like `excludeTestCode`, so a vendor Node
  * sharing an id with a project Node never takes the project one with it; an
  * id a project Node carries is project code. Returns the inputs themselves
  * when there is no vendor code.
  */
 export function boundVendorCode<
-  TNode extends { id: string; name: string; file: string; kind: CodeMapNodeKind },
+  TNode extends { id: string; name: string; file: string; kind: CodeMapNodeKind; memberOf?: NodeMemberOf },
   TEdge extends { source: string; target: string; kind: string },
 >(
   nodes: TNode[],
@@ -117,7 +118,7 @@ export function boundVendorCode<
     }
     boundaryIds.add(callee.id);
     const byId = callsByCaller.get(edge.source) ?? new Map<string, ThirdPartyCall>();
-    byId.set(callee.id, { id: callee.id, name: callee.name, file: callee.file });
+    byId.set(callee.id, { id: callee.id, name: nodeDisplayName(callee), file: callee.file });
     callsByCaller.set(edge.source, byId);
     return true;
   });

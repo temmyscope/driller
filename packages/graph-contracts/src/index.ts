@@ -2378,6 +2378,7 @@ export interface CodeMapNode {
 /** W-185: one third-party callee of a project Node (`CodeMapNode.thirdPartyCalls`). */
 export interface ThirdPartyCall {
   id: string;
+  /** The name as text shows it: `Type.method` for a method (W-184), the bare name otherwise. */
   name: string;
   file: string;
 }

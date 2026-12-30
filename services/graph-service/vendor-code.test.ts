@@ -127,6 +127,24 @@ describe('boundVendorCode', () => {
     assert.equal(byId.get('zlib.inflate')?.thirdPartyCalls, undefined);
   });
 
+  it("names a vendored method as driller shows it everywhere else, Type.method (W-184), and sorts by that name", () => {
+    const run = { ...fn('zlib.Inflater.run', 'third_party/zlib/inflater.ts'), memberOf: { id: 'zlib.Inflater', name: 'Inflater' } };
+    const result = boundVendorCode(
+      [...nodes, run, fn('acme.adler', 'extern/acme/adler.ts')],
+      [
+        ...edges,
+        { source: 'app.loadConfig', target: 'zlib.Inflater.run', kind: 'CALLS' },
+        { source: 'app.loadConfig', target: 'acme.adler', kind: 'CALLS' },
+      ],
+    );
+    const byId = new Map(result.nodes.map((n) => [n.id, n]));
+    assert.deepEqual(
+      byId.get('app.loadConfig')?.thirdPartyCalls?.map((call) => call.name),
+      ['Inflater.run', 'adler', 'inflate'],
+    );
+    assert.equal(byId.get('zlib.Inflater.run')?.name, 'run', "the boundary Node keeps its own name; only the caller's list composes it");
+  });
+
   it('a vendor type or Module project code uses never becomes a boundary Node: only a called function does', () => {
     const result = boundVendorCode(nodes, edges);
     assert.equal(result.nodes.some((n) => n.id === 'zlib.Options' || n.id === 'zlib.module'), false);
