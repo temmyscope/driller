@@ -19,20 +19,20 @@
  * third-party callees as `thirdPartyCalls`.
  *
  * Calls into packages, and into the folders the backend skips, leave no edge
- * and no Node in the index, so driller cannot show them.
+ * and no Node in the index, so they can never be cards. Node detail lists
+ * them from the file's own imports instead (W-186, `package-uses.ts`).
  */
 import { nodeDisplayName, type CodeMapNodeKind, type NodeMemberOf, type ThirdPartyCall } from '@driller/graph-contracts';
 
 import { projectSegments } from './test-code';
 
+/** Directory segments (lower-cased) the backend skips at index time, so nothing in them is ever a Node. */
+const UNINDEXED_VENDOR_SEGMENTS: ReadonlySet<string> = new Set(['vendor', 'vendored', 'node_modules', 'bower_components', 'pods']);
+
 /** Directory segments (lower-cased) whose contents are vendored code. */
 const VENDOR_DIRECTORY_SEGMENTS: ReadonlySet<string> = new Set([
   // The backend's own skip list, matched again in case another version indexes them.
-  'vendor',
-  'vendored',
-  'node_modules',
-  'bower_components',
-  'pods',
+  ...UNINDEXED_VENDOR_SEGMENTS,
   // Indexed by the backend as ordinary source.
   'third_party',
   'third-party',
@@ -65,6 +65,14 @@ export function isVendorPath(file: string): boolean {
     return false;
   }
   return segments.slice(0, -1).some((segment) => VENDOR_DIRECTORY_SEGMENTS.has(segment.toLowerCase()));
+}
+
+/**
+ * W-186: whether a project-relative path is in a vendor folder the backend
+ * never indexes, so a call into it leaves no trace in the index. Pure.
+ */
+export function isUnindexedVendorPath(file: string): boolean {
+  return file.split('/').some((segment) => UNINDEXED_VENDOR_SEGMENTS.has(segment.toLowerCase()));
 }
 
 /** Node kinds that can be a boundary Node: what a call can land on. Types and Modules never are. */

@@ -2373,7 +2373,42 @@ export interface CodeMapNode {
    * a Code Map Node with `thirdParty: true`. Absent when there is none.
    */
   thirdPartyCalls?: ThirdPartyCall[];
+  /**
+   * W-186: the names this Node's own lines use that its file imports from a
+   * package (`zod`, `node:fs`) or from a folder the backend never indexes
+   * (`vendor/`, `node_modules/`). JavaScript and TypeScript only. Read from
+   * the source file's imports, not from the index, which records nothing for
+   * them: it is a heuristic, so it is never an edge or a card and counts
+   * toward no trace, metric or risk signal. One entry per name, sorted by
+   * `from`, then `name`. Absent when none was found, which is no proof there
+   * is none (see `packageUsesUnread`, and other languages are not read).
+   */
+  packageUses?: PackageUse[];
+  /**
+   * W-186: why `packageUses` could not be read for this JavaScript or
+   * TypeScript Node. Only ever set without `packageUses`, so a file that
+   * could not be read never looks like one that uses no packages.
+   */
+  packageUsesUnread?: PackageUsesUnread;
 }
+
+/** W-186: one name a Node uses from outside the project's indexed code (`CodeMapNode.packageUses`). */
+export interface PackageUse {
+  /** The name as the Node's lines write it: `rf` for `import { readFile as rf }`, `z`, `path`. */
+  name: string;
+  /** What that name is in the module: an export's name, `default`, or `*` for the whole module. */
+  imported: string;
+  /** The module as the import names it (`node:fs`, `lodash/fp`), or the project-relative path of an unindexed vendor file. */
+  from: string;
+}
+
+/**
+ * W-186: why a Node's imports could not be read:
+ *  - `unreadable`: its file could not be opened;
+ *  - `syntax-error`: its file does not parse;
+ *  - `not-located`: its file no longer has it at its indexed lines, usually because the file changed since the index.
+ */
+export type PackageUsesUnread = 'unreadable' | 'syntax-error' | 'not-located';
 
 /** W-185: one third-party callee of a project Node (`CodeMapNode.thirdPartyCalls`). */
 export interface ThirdPartyCall {
