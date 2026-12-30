@@ -17,8 +17,10 @@
  *   larger render-test files take ~11 s locally, so on Node < 24 the
  *   limit is `PER_FILE_TIMEOUT_MS_NODE22` (the suite wall limit still
  *   bounds everything);
- * - the whole run gets `SUITE_WALL_LIMIT_MS`, after which the runner's
- *   entire process group is killed (it is spawned detached for that);
+ * - the whole run gets a wall limit, after which the runner's entire
+ *   process group is killed (it is spawned detached for that). It is 240 s
+ *   at 3 test files at a time and longer on a machine that runs fewer, such
+ *   as a private repository's 2-vCPU CI runner (`suite-budget.mjs`);
  * - the run gets a temp dir of its own (`npm-test-run-*`, set as
  *   TMPDIR/TMP/TEMP), so `os.tmpdir()` in every test resolves there and a
  *   concurrent run can't be blamed. Anything left in it afterwards fails
@@ -46,6 +48,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { suiteWallLimitMs as wallLimitFor, testWorkers } from './suite-budget.mjs';
+
 /** Not exported: this file is a script, not a module. Kept in step with `renderer/tsconfig.json`'s `exclude` and `tsconfig.test.json`'s `include`. */
 const TEST_PATTERNS = [
   'apps/**/*.test.ts',
@@ -67,7 +71,9 @@ const TEST_PATTERNS = [
 const PER_TEST_TIMEOUT_MS = 20_000;
 const PER_FILE_TIMEOUT_MS_NODE22 = 120_000;
 const NODE_MAJOR = Number(process.versions.node.split('.')[0]);
-const SUITE_WALL_LIMIT_MS = 240_000;
+const CORES = os.availableParallelism();
+/** Test files run at once: `node --test`'s default, passed explicitly so the wall limit and the run agree. */
+const TEST_WORKERS = testWorkers(CORES);
 
 /** How long a process may take to finish exiting before it counts as leaked. */
 const EXIT_GRACE_MS = 1_000;
@@ -89,7 +95,7 @@ const perTestTimeoutMs = tightened(
   NODE_MAJOR < 24 ? PER_FILE_TIMEOUT_MS_NODE22 : PER_TEST_TIMEOUT_MS,
   process.env.DRILLER_TEST_TIMEOUT_MS,
 );
-const suiteWallLimitMs = tightened(SUITE_WALL_LIMIT_MS, process.env.DRILLER_TEST_WALL_LIMIT_MS);
+const suiteWallLimitMs = tightened(wallLimitFor(CORES), process.env.DRILLER_TEST_WALL_LIMIT_MS);
 
 const explicitFiles = process.argv.slice(2);
 const matches =
@@ -252,7 +258,7 @@ const env = {
 delete env.NODE_TEST_CONTEXT;
 
 process.stdout.write(
-  `npm test: ${matches.length} files, ${perTestTimeoutMs / 1000} s per ${NODE_MAJOR < 24 ? 'file' : 'test'}, ${suiteWallLimitMs / 1000} s for the suite\n`,
+  `npm test: ${matches.length} files, ${TEST_WORKERS} at a time, ${perTestTimeoutMs / 1000} s per ${NODE_MAJOR < 24 ? 'file' : 'test'}, ${suiteWallLimitMs / 1000} s for the suite\n`,
 );
 
 const runner = spawn(
@@ -268,6 +274,7 @@ const runner = spawn(
     // Explicit: Node 22 defaults to TAP when stdout isn't a terminal.
     '--test-reporter=spec',
     `--test-timeout=${perTestTimeoutMs}`,
+    `--test-concurrency=${TEST_WORKERS}`,
     ...matches,
   ],
   // Detached on POSIX makes the runner a process-group leader, so one kill

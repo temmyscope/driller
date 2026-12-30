@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { IpcChannels } from '../packages/ipc-contracts/src/index';
 import {
   createEmptyProject,
+  createMethodsFixture,
   createPlainFixture,
   createScratchDiffFixture,
   createVendorFixture,
@@ -120,7 +121,7 @@ describe('JOURNEYS', () => {
   it('covers P0-3 (smoke), the 8 P4-8i row groups, FIX-7’s regressions, P5-a, the 2026-11-18 P2 pass and the later backlog items, each journey with a unique id', () => {
     assert.deepEqual(
       JOURNEYS.flatMap((j) => j.rows),
-      ['P0-3', 'P0-5', 'P1-5/6', 'P2-1', 'P2-5', 'P4-3c', 'P4-4i', 'P4-7d', 'P4-7e', 'P4-7g', 'P2-4', 'P3-11/12', 'P4-7e', 'FIX-5', 'P5-f', 'P5-a', 'W-058', 'W-062', 'W-021', 'W-022', 'W-158', 'W-161', 'W-156', 'W-171', 'W-171', 'W-157', 'W-147', 'W-167', 'W-079', 'W-149', 'W-151', 'W-148', 'W-085', 'W-026', 'W-039', 'W-181', 'W-185'],
+      ['P0-3', 'P0-5', 'P1-5/6', 'P2-1', 'P2-5', 'P4-3c', 'P4-4i', 'P4-7d', 'P4-7e', 'P4-7g', 'P2-4', 'P3-11/12', 'P4-7e', 'FIX-5', 'P5-f', 'P5-a', 'W-058', 'W-062', 'W-021', 'W-022', 'W-158', 'W-161', 'W-156', 'W-171', 'W-171', 'W-157', 'W-147', 'W-167', 'W-079', 'W-149', 'W-151', 'W-148', 'W-085', 'W-026', 'W-039', 'W-181', 'W-184', 'W-185'],
     );
     assert.equal(new Set(JOURNEYS.map((j) => j.id)).size, JOURNEYS.length);
   });
@@ -154,6 +155,17 @@ describe('fixture variants', () => {
     assert.ok(path.basename(dir).startsWith(TEMP_PREFIXES.fixture));
     assert.equal(existsSync(path.join(dir, '.git')), false);
     assert.ok(existsSync(path.join(dir, 'entry.ts')));
+  });
+
+  it('createMethodsFixture adds billing.ts and cart.go, with serviceB calling Ledger.price through a typed variable (the call shape the backend resolves), committed', () => {
+    const dir = createMethodsFixture(SOURCE);
+    made.push(dir);
+    assert.match(readFileSync(path.join(dir, 'billing.ts'), 'utf8'), /class Ledger implements PriceSource/);
+    assert.match(readFileSync(path.join(dir, 'cart.go'), 'utf8'), /func \(c \*Cart\) Total\(\) int/);
+    const serviceB = readFileSync(path.join(dir, 'serviceB.ts'), 'utf8');
+    assert.match(serviceB, /const ledger: Ledger = new Ledger\(\);\n {2}ledger\.price\('tea'\);\n {2}repository\(\);/);
+    assert.doesNotMatch(serviceB, /Catalog/);
+    assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout, '', 'all committed');
   });
 
   it('createVendorFixture adds third_party/, extern/ and a minified bundle, with serviceA calling the vendored parse, committed', () => {

@@ -25,12 +25,14 @@ import {
   findChangedNodeIds,
   findContractOnlyChangedFiles,
   findTopLevelOnlyChangedFiles,
+  nodeDisplayName,
   type ChangedContract,
   type ChangedLinesByFile,
   type CrossSectionCall,
   type CrossSectionEdgeCount,
   type FoldedModule,
   type FoldedType,
+  type NodeMemberOf,
   type SectionChangeCount,
   type SectionNodeCount,
   type TopLevelChangedFile,
@@ -230,13 +232,14 @@ export function countCrossSectionEdges(
 export function attachCrossSectionCalls<TNode extends { id: string }>(
   projectRoot: string,
   sectionNodes: TNode[],
-  wholeScopeNodes: readonly { id: string; name: string; file: string }[],
+  wholeScopeNodes: readonly { id: string; name: string; file: string; memberOf?: NodeMemberOf }[],
   wholeScopeEdges: readonly { source: string; target: string; kind: string }[],
   section: string,
   includedPaths: readonly string[],
 ): (TNode & { crossSectionCalls?: CrossSectionCall[]; crossSectionCallsTotal?: number })[] {
   const owners = sectionsById(projectRoot, wholeScopeNodes, includedPaths);
-  const names = new Map(wholeScopeNodes.map((node) => [node.id, node.name]));
+  // W-184: a callee that is a method reads `Type.method`.
+  const names = new Map(wholeScopeNodes.map((node) => [node.id, nodeDisplayName(node)]));
   const callees = new Map<string, Map<string, CrossSectionCall>>();
   for (const edge of wholeScopeEdges) {
     if (edge.kind !== 'CALLS' || owners.get(edge.source) !== section) {

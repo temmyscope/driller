@@ -20,9 +20,10 @@
  *
  * Never fabricate: every link here is a backend `USAGE` (or, for
  * `implements`, `IMPLEMENTS`) edge. Nothing is inferred from a name match or
- * from a function's `param_types`/`return_type`. `IMPLEMENTS` is fetched
- * between Interface/Type Nodes only: a Class implementing an Interface is
- * not, because Classes are not Code Map Nodes.
+ * from a function's `param_types`/`return_type`. A type's own `implements`
+ * links types to types only; W-184: a class or struct's `IMPLEMENTS` edges
+ * name what a method's type implements instead (`attachMemberImplements`),
+ * since classes and structs are not Code Map Nodes.
  */
 import type {
   CodeMapEdge,
@@ -31,6 +32,7 @@ import type {
   FoldedType,
   FoldedTypeKind,
   FoldedTypeUserKindCount,
+  NodeMemberOf,
   TypeUse,
 } from '@driller/graph-contracts';
 
@@ -297,5 +299,34 @@ export function splitModuleTypeUses(
     }
     const { usesTypes: _old, ...rest } = module;
     return { ...rest, uses, ...(usesTypes.length > 0 ? { usesTypes } : {}) };
+  });
+}
+
+/**
+ * W-184: each method Node's `memberOf.implements`: the folded types its
+ * class or struct has a backend `IMPLEMENTS` edge to, sorted by id. What
+ * the type implements, never a claim about this one method. A Node without
+ * `memberOf`, or whose type implements no folded type, is returned as is.
+ * Pure.
+ */
+export function attachMemberImplements<TNode extends { memberOf?: NodeMemberOf }>(
+  nodes: TNode[],
+  implementsLinks: readonly ImplementsLink[],
+  typesById: ReadonlyMap<string, FoldedType>,
+): TNode[] {
+  const byType = new Map<string, Set<string>>();
+  for (const link of implementsLinks) {
+    if (link.source !== link.target && typesById.has(link.target)) {
+      addLink(byType, link.source, link.target);
+    }
+  }
+  if (byType.size === 0) {
+    return nodes;
+  }
+  return nodes.map((node) => {
+    const targets = node.memberOf === undefined ? undefined : byType.get(node.memberOf.id);
+    return targets === undefined || node.memberOf === undefined
+      ? node
+      : { ...node, memberOf: { ...node.memberOf, implements: sortedIds(targets) } };
   });
 }

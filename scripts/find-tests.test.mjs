@@ -19,6 +19,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
+import { suiteWallLimitMs, testWorkers } from './suite-budget.mjs';
+
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = 'scripts/fixtures/runner';
 const isPosix = process.platform !== 'win32';
@@ -162,8 +164,11 @@ describe('npm test runner guards (P4-8a)', { concurrency: 4 }, () => {
     });
     assert.equal(run.code, 0, run.output);
     assert.match(run.output, /passes/);
-    // Node < 24 bounds each file instead (`PER_FILE_TIMEOUT_MS_NODE22`).
-    assert.match(run.output, timeoutEndsFile ? /120 s per file, 240 s for the suite/ : /20 s per test, 240 s for the suite/);
+    // Node < 24 bounds each file instead (`PER_FILE_TIMEOUT_MS_NODE22`). The
+    // suite limit is 240 s at 3 files at a time, longer on a smaller machine.
+    const cores = os.availableParallelism();
+    const header = `${testWorkers(cores)} at a time, ${timeoutEndsFile ? '120 s per file' : '20 s per test'}, ${suiteWallLimitMs(cores) / 1000} s for the suite`;
+    assert.ok(run.output.includes(header), `expected "${header}" in:\n${run.output}`);
     assert.deepEqual(runDirsIn(run.tmp), [], 'the run dir of a clean run is removed');
   });
 

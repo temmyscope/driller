@@ -73,6 +73,7 @@ import {
   ENTRY_CANDIDATE_MAX,
   ENTRY_CANDIDATE_MIN_REACH,
   FOLDED_TYPE_LOOKUP_MAX_USED_BY,
+  nodeDisplayName,
   CO_CHANGE_MAX_ENTRIES,
   CO_CHANGE_MIN_COMMITS,
   CO_CHANGE_MIN_SCORE,
@@ -84,6 +85,8 @@ import {
   type FoldedModule,
   type FoldedType,
   type NodeLookupResult,
+  type NodeMemberOf,
+  type PathTraceResult,
   type UnknownSectionResult,
 } from '@driller/graph-contracts';
 // W-074: from `index.ts`, but through `agent-ops.ts` — never `import ... from './index'`,
@@ -451,6 +454,7 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
         '`parents` maps each reached Node id to the caller it was first reached from (the entry maps to null); use it for who calls whom. ' +
         '`depths` maps each reached Node id to its hop distance from the entry (entry = 0). ' +
         'Returns the exact same PathTraceResult the human-facing UI renders for the identical query: an explicit result state (found/ambiguous/no-path-found/error), never collapsed into a generic success/failure. ' +
+        "Each Node named by name (an 'ambiguous' result's candidates, a 'no-route' result's 'from' and 'to') also carries 'displayName' ('Type.method' for a method, with its 'memberOf'; else its name). " +
         "A projectPath that is not the currently indexed project returns an 'error' result saying so, never another project's tree. " +
         "A Module id (a file's top-level code) is folded into its file and has no Code Map Node, so it never resolves as an entry and its calls are not traced; use lookup_node on it to see what that top-level code calls or uses. " +
         "Type and Interface Nodes are folded off the Code Map too, so a type's id or name never resolves as an entry: a type-only query returns no-path-found here. The human-facing UI shows this same result, adding only an 'is a type — open its detail' hint on top of it; agents should use lookup_node with the type's id to see who uses it. " +
@@ -464,7 +468,9 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
         query: z
           .string()
           .min(1, 'query must not be empty.')
-          .describe('The Path Trace query — matched against Node id first, then name, then a name substring.'),
+          .describe(
+            "The Path Trace query — matched against Node id first, then name (a method's 'Type.method' displayName too), then a name substring.",
+          ),
         section: sectionInput(),
         // W-147 (1.15.0): the second Node.
         to: z
@@ -476,8 +482,39 @@ export function registerTracePathTool(server: Pick<McpServer, 'registerTool'>): 
     },
     // P4-4 phase 2b: `section` is passed through as given — `undefined` when
     // omitted, which is exactly the pre-section call. W-147: likewise `to`.
-    async ({ projectPath, query, section, to }) => jsonToolResult(await agentOps().computePathTraceResult(projectPath, query, section, to)),
+    async ({ projectPath, query, section, to }) =>
+      jsonToolResult(toAgentPathTraceResult(await agentOps().computePathTraceResult(projectPath, query, section, to))),
   );
+}
+
+/**
+ * W-184 (1.22.0): a Node as agents get it — unchanged, plus `displayName`,
+ * its name as driller shows it (`nodeDisplayName`: `Type.method` for a
+ * method, else its name). Additive: `name` stays the bare identifier.
+ */
+function withDisplayName<T extends { name: string; memberOf?: NodeMemberOf }>(node: T): T & { displayName: string } {
+  return { ...node, displayName: nodeDisplayName(node) };
+}
+
+/** W-184 (1.22.0): `lookup_node`'s reply — an `ok` result's Node with its `displayName`; anything else unchanged. */
+export function toAgentNodeLookupResult(result: NodeLookupResult): NodeLookupResult {
+  return result.status === 'ok' ? { ...result, node: withDisplayName(result.node) } : result;
+}
+
+/**
+ * W-184 (1.22.0): `trace_path`'s reply — the UI's `PathTraceResult`, with
+ * `displayName` on each Node it names by name (an `ambiguous` result's
+ * candidates, a `no-route` result's ends); anything else unchanged.
+ */
+export function toAgentPathTraceResult(result: PathTraceResult): PathTraceResult {
+  switch (result.status) {
+    case 'ambiguous':
+      return { ...result, candidates: result.candidates.map(withDisplayName) };
+    case 'no-route':
+      return { ...result, from: withDisplayName(result.from), to: withDisplayName(result.to) };
+    default:
+      return result;
+  }
 }
 
 /** The Agent-Facing Query Surface's contract version (semver; see `startMcpServer`). */
@@ -519,13 +556,14 @@ export function registerLookupNodeTool(
         `The 'blast-radius' signal's value is a bounded count, not total impact: the distinct Nodes within ${BLAST_RADIUS_DEFAULT_HOPS} hops that this Node reaches (following edges forward) or that reach it (following edges backward), each direction searched separately — Nodes that merely share a caller or callee with it are not counted. ` +
         "Every deterministic signal carries a 'severity': 'severe' means the value crossed driller's severe threshold; 'moderate' means only \"not severe\" — it covers every value below that threshold, including trivial ones, and is not a claim that the value is risky. " +
         `'testedBy', when present, lists tests that provably exercise this Node: 'tests' are test functions or methods (or, with 'topLevel', a test file's top-level test code) that call it through an import-resolved call edge, capped at ${TESTED_BY_MAX_TESTS} with 'totalTests' giving the full count; 'files' are test files the index links to this Node's file. Name-only matches never count. Tests are not Code Map Nodes: looking up a test's id returns not-found; open its file and line range instead. An absent 'testedBy' means no test link was found, NOT that the Node is untested: the index's test links are incomplete, so never report a Node as untested or infer coverage from their absence. ` +
+        "A class, struct or interface method is a Code Map Node of kind 'Function'; its 'memberOf' is {id, name, implements?}: the type it is defined in (its backend parent_class and DEFINES_METHOD edge agree), and the folded Interface/Type ids that type implements through IMPLEMENTS edges — what the type implements, never a claim that this method is one of the interface's members. A Node defined in no type has no 'memberOf'. The reply's Node also carries 'displayName', its name as driller shows it: 'Type.method' for a method, else 'name'; 'name' stays the bare identifier and 'id' is unchanged. " +
         "'fileTopLevel', when present, lists what this Node's file's top-level code (code outside any function, e.g. module-level calls and registrations) calls or uses: Code Map Node ids with the edge kind. " +
         "'calledAtLoadBy', when present, lists the files whose top-level code calls or uses this Node — a Node called only at load time (main(), route registration, init hooks) has no Code Map caller, so this is where its caller is named. " +
         "Module Nodes (a file's top-level code) are folded into their file and are not Code Map Nodes: looking up a Module's id returns {status: 'folded', folded: true, kind: 'Module', nodeId, file, uses, usesTypes} (no 'node'), where 'uses' is the Code Map Nodes that top-level code calls or uses and 'usesTypes' the folded types it uses: check status === 'folded'; folded: true is also set. A folded Module's edges do not count toward any Node's blast radius, and a changed Module is not a changed Node. " +
         "'usesTypes', when present, lists the Type and Interface ids (with name and kind) this Node uses through a real USAGE edge — never inferred from its signature. " +
         `Type and Interface Nodes are folded off the Code Map as contracts: looking up a type's id returns {status: 'folded', folded: true, kind: 'Type' | 'Interface', nodeId, name, file, startLine, endLine, usedBy, usedByTotal, usedByKinds, implements, implementedBy, refersTo, referencedByTypes} (no 'node'), where 'usedBy' is up to ${FOLDED_TYPE_LOOKUP_MAX_USED_BY} ids of Code Map Nodes that use it through a USAGE edge (usedByTotal is the full count, usedByKinds its breakdown by Node kind); 'implements'/'implementedBy' are folded type ids it extends or implements, and that extend or implement it (Interface/Type IMPLEMENTS edges only: Classes are not Code Map Nodes, so a class implementing it is not listed); 'refersTo'/'referencedByTypes' are folded type ids it refers to, and that refer to it, through USAGE edges. A type's edges do not count toward any Node's blast radius, and a changed type is not a changed Node. ` +
         "'fileTopLevelTypes', when present on a Node, lists the folded types its file's top-level code uses. " +
-        `'similarTo', when present, lists other production Functions in other files that the index's own SIMILAR_TO edge marks as near-duplicates of this one ({id, name, file, score}, score being the backend's jaccard token overlap, at least ${SIMILAR_TO_MIN_JACCARD}), highest score first, capped at ${SIMILAR_TO_MAX_ENTRIES} with 'similarToTotal' giving the full count; each id is a Code Map Node id. Similarity is structural (token overlap), not a claim they behave the same; same-file pairs and test code are never listed, and nothing is inferred beyond SIMILAR_TO. An absent 'similarTo' means no such pair was found (or the index has no SIMILAR_TO edges). ` +
+        `'similarTo', when present, lists other production Functions in other files that the index's own SIMILAR_TO edge marks as near-duplicates of this one ({id, name, file, score}, 'name' as driller shows it, 'Type.method' for a method, score being the backend's jaccard token overlap, at least ${SIMILAR_TO_MIN_JACCARD}), highest score first, capped at ${SIMILAR_TO_MAX_ENTRIES} with 'similarToTotal' giving the full count; each id is a Code Map Node id. Similarity is structural (token overlap), not a claim they behave the same; same-file pairs and test code are never listed, and nothing is inferred beyond SIMILAR_TO. An absent 'similarTo' means no such pair was found (or the index has no SIMILAR_TO edges). ` +
         "'thirdParty': true, when present, marks vendored code (a third_party/, 3rdparty/, extern/, external/, deps/ or vendor/ folder, or a *.min.js bundle) that project code calls directly: it is on the map only as the edge of the project, so it has no outgoing edges (nothing it calls is shown, and a trace stops at it), no risk signals, and summaryStatus 'third-party' with no summary (driller never sends vendored code to a model). Vendored code nothing in the project calls, and the rest of a vendored library, is not on the map at all. " +
         "'thirdPartyCalls', when present, lists the third-party Nodes this Node calls through a real CALLS edge ({id, name, file}), one entry per callee, sorted by name; each id is a Code Map Node with 'thirdParty': true. Calls into packages (node_modules and the like) leave no trace in the index, so they are never listed: an absent 'thirdPartyCalls' does not mean the Node calls no outside code. " +
         "'testCoverageAvailable': true, when present, means the project's coverage/lcov.info has line data for this Node's file; it says nothing about a percentage, and nothing about whether this Node ran. " +
@@ -533,7 +571,7 @@ export function registerLookupNodeTool(
         `'coChangesWith', when present, lists the files this Node's own file has a history of changing alongside, from the index's own FILE_CHANGES_WITH edges ({file, coChanges, score}, coChanges being the commits that touched both and score how often one changed when the other did, 0-1). It is history, not structure: it does not mean either file calls or imports the other. Only pairs with at least ${CO_CHANGE_MIN_COMMITS} shared commits and a score of at least ${CO_CHANGE_MIN_SCORE} are listed, test files are excluded on both sides, and the Node's own file is never listed; most shared commits first, capped at ${CO_CHANGE_MAX_ENTRIES} with 'coChangesWithTotal' giving the full count. An absent 'coChangesWith' means no pair qualified — including a project with no git history, or an index without FILE_CHANGES_WITH edges. ` +
         "With 'section', the Node is the one the human sees in that section: every deterministic signal's severity and the blast-radius count are computed over that section alone (its own severity cut, and only Nodes and edges inside it); the 'llm-judgment' and 'ingested' signals and the summary come from driller's stored records and are the same with or without a section; and the section-scoped links ('similarTo', 'usesTypes', 'fileTopLevel', 'fileTopLevelTypes', 'calledAtLoadBy', and a folded type's 'usedBy' and type links, or a folded Module's 'uses') name only ids inside the section; 'testedBy' and the test-coverage flags are the same as without a section. " +
         "An id that exists in the whole scope but belongs to another section (a folded Module or type by its file) returns {status: 'not-in-section', nodeId, section, nodeSection}, never not-found; 'nodeSection' is the section that holds it. " +
-        `With 'section', 'crossSectionCalls', when present, lists this Node's callees in other sections of the allowlist ({id, name, section}): its real outgoing CALLS edges whose target another section holds (the calls the section's own edges leave out), one entry per callee, sorted by section, then name, capped at ${CROSS_SECTION_CALLS_MAX} with 'crossSectionCallsTotal' giving the full count; look one up with that 'section', or without one. A callee outside the allowlist is never listed, callers in other sections are not listed, and both fields are absent when there is none and always absent without 'section'. ` +
+        `With 'section', 'crossSectionCalls', when present, lists this Node's callees in other sections of the allowlist ({id, name, section}, 'name' as driller shows it, 'Type.method' for a method): its real outgoing CALLS edges whose target another section holds (the calls the section's own edges leave out), one entry per callee, sorted by section, then name, capped at ${CROSS_SECTION_CALLS_MAX} with 'crossSectionCallsTotal' giving the full count; look one up with that 'section', or without one. A callee outside the allowlist is never listed, callers in other sections are not listed, and both fields are absent when there is none and always absent without 'section'. ` +
         SECTION_RULE_DESCRIPTION,
       inputSchema: z.object({
         nodeId: z.string().describe("The Node's stable id (qualified name), as shown in the Code Map."),
@@ -541,7 +579,7 @@ export function registerLookupNodeTool(
       }),
     },
     async ({ nodeId, section }) =>
-      jsonToolResult(
+      jsonToolResult(toAgentNodeLookupResult(
         section === undefined
           ? lookupNode(
               nodeId,
@@ -555,7 +593,7 @@ export function registerLookupNodeTool(
               foldedModules: getActiveFoldedModules() ?? [],
               foldedTypes: getActiveFoldedTypes() ?? [],
             }),
-      ),
+      )),
   );
 }
 
@@ -615,7 +653,7 @@ export const LIST_ENTRY_CANDIDATES_DESCRIPTION =
   "'relations' lists, for each pair of listed candidates (pinned ones included) whose forward reach overlaps, {a, b, sharedReach}: a < b by id, and sharedReach the number of Nodes both reach over CALLS and USAGE edges, neither of the two counted. It is a shared-reach count, NOT a call: neither candidate calls the other because of it. Pairs with no common Node are left out (never a 0); sorted by sharedReach (highest first), then a, then b; [] with one candidate. " +
   `Only the ${AGENT_ENTRY_RELATIONS_MAX} strongest pairs are returned here; 'relationsTotal' is how many pairs there are (the human-facing UI gets them all). With 'section', it uses that section's own reach. ` +
   "'hiddenPinIds' (present only when not empty) lists pinned Node ids that are not on the Code Map (for example renamed or deleted, or out of scope): they are never candidates. " +
-  "Each candidate is {id, name, file, startLine, endLine, reach, reason}. Reason kinds: 'pinned' (the engineer pinned it as an entry point); 'no-callers' (no Code Map Node calls or uses it in indexed code); when files' top-level code calls or uses it at load time, a 'no-callers' reason also carries 'loadedBy' " +
+  "Each candidate is {id, name, displayName, file, startLine, endLine, reach, reason}, plus 'memberOf' for a method (see lookup_node; 'displayName' is then 'Type.method'). Reason kinds: 'pinned' (the engineer pinned it as an entry point); 'no-callers' (no Code Map Node calls or uses it in indexed code); when files' top-level code calls or uses it at load time, a 'no-callers' reason also carries 'loadedBy' " +
   `(those files, sorted, at most ${ENTRY_CANDIDATE_LOADED_BY_MAX}) and 'loadedByTotal' (how many there are). ` +
   "Test code is never a candidate and never counted in reach. Files whose name contains 'harness' or 'fixture' are never suggested (pin one to list it). The result is the exact same EntryCandidatesResult the human-facing UI gets for the identical request, except that 'relations' is cut to the strongest pairs (with 'relationsTotal'). " +
   "With 'section', candidates and reach are computed from that section's own Nodes and the edges between them, never by filtering the whole-scope result: a Node whose only callers are in another section is a candidate in its own section, and 'loadedBy' names only files inside the section. A pinned Node in another section is not listed there (nor in 'hiddenPinIds'). " +
@@ -625,7 +663,8 @@ export const LIST_ENTRY_CANDIDATES_DESCRIPTION =
  * P4-7h: `computeEntryCandidatesResult`'s result as the `list_entry_candidates`
  * tool returns it — a `found` result's `relations` cut to the first
  * `AGENT_ENTRY_RELATIONS_MAX` and `relationsTotal` (how many pairs there
- * were) after them; every other result, and every other field, unchanged.
+ * were) after them, and (W-184) each candidate's `displayName`; every other
+ * result, and every other field, unchanged.
  */
 export function toAgentEntryCandidatesResult(result: EntryCandidatesResult): EntryCandidatesResult {
   if (result.status !== 'found') {
@@ -634,6 +673,7 @@ export function toAgentEntryCandidatesResult(result: EntryCandidatesResult): Ent
   const { hiddenPinIds, ...rest } = result;
   return {
     ...rest,
+    candidates: result.candidates.map(withDisplayName),
     relations: result.relations.slice(0, AGENT_ENTRY_RELATIONS_MAX),
     relationsTotal: result.relations.length,
     ...(hiddenPinIds === undefined ? {} : { hiddenPinIds }),

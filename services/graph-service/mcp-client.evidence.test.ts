@@ -259,7 +259,8 @@ describe('runCodeMapQueries: P4-2 phase 4 SIMILAR_TO pairs', () => {
   }
 
   it('reads the backend properties confirmed with get_graph_schema, filtering on the 0.9 threshold', () => {
-    assert.match(SIMILAR_TO_QUERY, /\(a:Function\)-\[r:SIMILAR_TO\]->\(b:Function\)/);
+    // W-184: methods are map Nodes, so a method's near-duplicates are read too.
+    assert.match(SIMILAR_TO_QUERY, /\(a:Function\|Method\)-\[r:SIMILAR_TO\]->\(b:Function\|Method\)/);
     assert.match(SIMILAR_TO_QUERY, /r\.jaccard >= 0\.9 /);
     assert.match(SIMILAR_TO_QUERY, /r\.jaccard AS jaccard/);
     assert.match(SIMILAR_TO_QUERY, /r\.same_file AS sameFile/);

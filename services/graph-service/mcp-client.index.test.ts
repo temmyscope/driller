@@ -460,9 +460,13 @@ describe('MCP requests get their own budget, not the SDK’s 60 s default (FIX-6
       },
     } as unknown as QueryGraphClient;
     await runCodeMapQueries(client, 'p', { includeTestEvidence: true, includeImplements: true, includeSimilar: true }, 7_000, 180_000);
-    assert.equal(seen.length, 7);
+    // W-184: the methods' types are a best-effort query too, on the evidence budget.
+    assert.equal(seen.length, 8);
     assert.deepEqual(seen.slice(0, 3).map((call) => call.options), [{ timeout: 181_000 }, { timeout: 181_000 }, { timeout: 181_000 }]);
-    assert.deepEqual(seen.slice(3).map((call) => call.options), [{ timeout: 8_000 }, { timeout: 8_000 }, { timeout: 8_000 }, { timeout: 8_000 }]);
+    assert.deepEqual(
+      seen.slice(3).map((call) => call.options),
+      [{ timeout: 8_000 }, { timeout: 8_000 }, { timeout: 8_000 }, { timeout: 8_000 }, { timeout: 8_000 }],
+    );
   });
 });
 

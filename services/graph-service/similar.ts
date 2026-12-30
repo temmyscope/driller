@@ -18,8 +18,10 @@
  * Nothing here feeds risk signals or severity.
  */
 import {
+  nodeDisplayName,
   SIMILAR_TO_MAX_ENTRIES,
   SIMILAR_TO_MIN_JACCARD,
+  type NodeMemberOf,
   type SimilarImplementation,
 } from '@driller/graph-contracts';
 
@@ -29,6 +31,7 @@ import { isTestNode } from './test-code';
 interface SimilarNode {
   id: string;
   name: string;
+  memberOf?: NodeMemberOf;
   file: string;
   kind: string;
   isTest?: boolean;
@@ -89,7 +92,7 @@ export function attachSimilar<TNode extends SimilarNode>(nodes: TNode[], pairs: 
     }
     const existing = entries.get(to.id);
     if (existing === undefined || existing.score < score) {
-      entries.set(to.id, { id: to.id, name: to.name, file: to.file, score });
+      entries.set(to.id, { id: to.id, name: nodeDisplayName(to), file: to.file, score });
     }
   };
   for (const pair of pairs) {

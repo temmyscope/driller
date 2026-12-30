@@ -27,11 +27,12 @@
  * too. That is intentional, not a leak: both surfaces are activatable rows
  * that open Node detail, and sharing the phrase is how they stay worded alike.
  */
-import type {
-  CodeMapNode,
-  DeterministicRiskSignal,
-  LlmJudgmentRiskSignal,
-  RiskSignal,
+import {
+  nodeDisplayName,
+  type CodeMapNode,
+  type DeterministicRiskSignal,
+  type LlmJudgmentRiskSignal,
+  type RiskSignal,
 } from '@driller/ipc-contracts';
 
 import { formatCandidateLocation, formatCount, formatCountNumber } from './format';
@@ -313,7 +314,7 @@ export function groupNodesIntoHealthClusters(nodes: readonly CodeMapNode[]): Hea
       (a, b) =>
         b.severeCount - a.severeCount ||
         b.riskCount - a.riskCount ||
-        compareAscending(a.node.name, b.node.name) ||
+        compareAscending(nodeDisplayName(a.node), nodeDisplayName(b.node)) ||
         compareAscending(a.node.id, b.node.id),
     );
     clusters.push({
@@ -430,11 +431,12 @@ export function qualifiedSymbolName(node: Pick<CodeMapNode, 'id' | 'name'>): str
  * as well if even that collides, so every row on a card is distinguishable.
  */
 export function healthRowLocations(
-  nodes: readonly Pick<CodeMapNode, 'id' | 'name' | 'file' | 'startLine'>[],
+  nodes: readonly Pick<CodeMapNode, 'id' | 'name' | 'file' | 'startLine' | 'memberOf'>[],
   projectPath: string | null,
 ): string[] {
   const base = nodes.map((node) => healthRowLocation(node, projectPath));
-  const keyOf = (index: number) => `${nodes[index]!.name}\u0000${base[index]!}`;
+  // W-184: rows read by their shown name, so two types' methods of one name already differ.
+  const keyOf = (index: number) => `${nodeDisplayName(nodes[index]!)}\u0000${base[index]!}`;
   const rowsByKey = new Map<string, number[]>();
   nodes.forEach((_, index) => {
     const key = keyOf(index);
@@ -559,16 +561,18 @@ export function HealthAuditClusterRow({
 }) {
   const heat = heatForRiskCount(member.riskCount);
   const judgment = member.llmJudgment;
+  // W-184: `Type.method` for a method.
+  const name = nodeDisplayName(member.node);
   return (
     <li className="code-map__health-row">
       <button
         type="button"
         className="code-map__health-row-button"
-        title={`${member.node.name} · ${location}`}
+        title={`${name} · ${location}`}
         onClick={() => onActivate(member.node)}
       >
         <span className="code-map__health-row-identity">
-          <span className="code-map__health-row-name">{member.node.name}</span>
+          <span className="code-map__health-row-name">{name}</span>
           <span className="code-map__health-row-location">{location}</span>
         </span>
         <span className={`code-map__health-row-values code-map__health-row-values--${heat}`}>

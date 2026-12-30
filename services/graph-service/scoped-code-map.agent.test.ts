@@ -155,17 +155,18 @@ const call = async (name: string, args: Record<string, unknown>): Promise<Record
   JSON.parse(await callText(name, args)) as Record<string, unknown>;
 
 /** The 1.6.0 `lookup_node` handler body, verbatim, over the same live getters. */
+// W-184 (1.22.0): the reply's Node also carries `displayName`, additively.
 function lookupAsOf160(nodeId: string): string {
   assert.ok(mcp);
   const captured = getters();
   return JSON.stringify(
-    mcp.lookupNode(
+    mcp.toAgentNodeLookupResult(mcp.lookupNode(
       nodeId,
       captured.getNodes() as CodeMapNode[] | undefined,
       captured.derive as (node: CodeMapNode) => CodeMapNode,
       (captured.getFolded() as never) ?? [],
       (captured.getFoldedTypes() as never) ?? [],
-    ),
+    )),
   );
 }
 
@@ -292,7 +293,8 @@ describe('P4-4 phase 2b: lookup_node with a section', () => {
     for (const node of replyNodes) {
       const viaTool = await call('lookup_node', { nodeId: node.id, section: 'api' });
       assert.equal(viaTool.status, 'ok', node.id);
-      assert.deepEqual(viaTool.node, JSON.parse(JSON.stringify(derive(node))), node.id);
+      // W-184 (1.22.0): plus its `displayName` (these fixture Nodes are no methods: their name).
+      assert.deepEqual(viaTool.node, JSON.parse(JSON.stringify({ ...derive(node), displayName: node.name })), node.id);
     }
     // s2's hotspot is severe within api, moderate across web + api.
     const inApi = (await call('lookup_node', { nodeId: 's2', section: 'api' })).node as CodeMapNode;

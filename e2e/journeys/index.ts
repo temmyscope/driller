@@ -25,6 +25,7 @@ import { decided } from './decided.e2e';
 import { nov23 } from './nov23.e2e';
 import { w026, w039, w085, w148 } from './nov27.e2e';
 import { skill } from './skill.e2e';
+import { w184 } from './w184.e2e';
 import { w185 } from './w185.e2e';
 
 /** P4-8h's smoke journey, as the P0-3 "Close project" row. */
@@ -40,4 +41,4 @@ export const smoke: Journey = {
   })),
 };
 
-export const JOURNEYS: readonly Journey[] = [smoke, p0_5, p1_5_6, p2_1, p2_5, p4_3c, p4_4i, p4_7de, p4_7g, fix_7, p5_a, p2_pass, owed, decided, nov23, w148, w085, w026, w039, skill, w185];
+export const JOURNEYS: readonly Journey[] = [smoke, p0_5, p1_5_6, p2_1, p2_5, p4_3c, p4_4i, p4_7de, p4_7g, fix_7, p5_a, p2_pass, owed, decided, nov23, w148, w085, w026, w039, skill, w184, w185];

@@ -61,6 +61,7 @@ export type {
   IngestedRiskSignal,
   RiskSignal,
   CodeMapNode,
+  NodeMemberOf,
   TestedBy,
   TestedByTest,
   TestedByFile,
@@ -133,7 +134,7 @@ export type { DirectedAdjacency } from '@driller/graph-contracts';
  * renderer that takes it; and the route computation, for its DOM tests to
  * stand in for the Graph Service with the real traversal.
  */
-export { parseTraceQuery, traceCallPath } from '@driller/graph-contracts';
+export { nodeDisplayName, parseTraceQuery, traceCallPath } from '@driller/graph-contracts';
 export type { PathTraceRole } from '@driller/graph-contracts';
 
 // ---------------------------------------------------------------------------

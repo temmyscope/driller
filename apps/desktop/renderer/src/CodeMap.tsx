@@ -108,7 +108,7 @@ import type {
   EntryCandidatesResult,
   UnknownSectionResult,
 } from '@driller/ipc-contracts';
-import { BLAST_RADIUS_DEFAULT_HOPS, parseTraceQuery } from '@driller/ipc-contracts';
+import { BLAST_RADIUS_DEFAULT_HOPS, nodeDisplayName, parseTraceQuery } from '@driller/ipc-contracts';
 import {
   ACTIONABLE_NOTICE_GLYPHS,
   ACTIONABLE_NOTICE_SPOKEN_PREFIX,
@@ -4286,6 +4286,8 @@ export function NodeDetailHead({
 }) {
   const moduleLine = sharedNameFile ?? nodeModuleLine(node.file);
   const suffix = nodeNameSuffix(node.kind);
+  // W-184: `Type.method` for a method; the map card keeps the bare name.
+  const name = nodeDisplayName(node);
   return (
     <div className="code-map__node-detail-head">
       <div className="code-map__node-detail-title">
@@ -4295,8 +4297,8 @@ export function NodeDetailHead({
           </div>
         )}
         <code className="code-map__node-detail-name">
-          <span className="code-map__node-detail-name-text" title={node.name}>
-            {node.name}
+          <span className="code-map__node-detail-name-text" title={name}>
+            {name}
           </span>
           {suffix !== '' && <span className="code-map__node-detail-paren">{suffix}</span>}
         </code>
@@ -4982,9 +4984,20 @@ export function ambiguousNoticeText(count: number, role: PathTraceRole | undefin
 /**
  * W-109: `node`'s file when another Node in `mapNodes` has its name, so its
  * Node detail can say which one it is; `null` for a name only it has.
+ * W-184: the name as Node detail shows it, so two types' methods of one
+ * name are already told apart by their types.
  */
-export function sharedNameFile(node: Pick<CodeMapNode, 'id' | 'name' | 'file'>, mapNodes: readonly Pick<CodeMapNode, 'id' | 'name'>[]): string | null {
-  return mapNodes.some((other) => other.id !== node.id && other.name === node.name) ? node.file : null;
+export function sharedNameFile(
+  node: Pick<CodeMapNode, 'id' | 'name' | 'file' | 'memberOf'>,
+  mapNodes: readonly Pick<CodeMapNode, 'id' | 'name' | 'memberOf'>[],
+): string | null {
+  const name = nodeDisplayName(node);
+  return mapNodes.some((other) => other.id !== node.id && nodeDisplayName(other) === name) ? node.file : null;
+}
+
+/** W-184: a Node's name as text shows it (`Type.method` for a method), or `id` when there is no Node. */
+function nameOrId(node: Pick<CodeMapNode, 'name' | 'memberOf'> | undefined, id: string): string {
+  return node === undefined ? id : nodeDisplayName(node);
 }
 
 /** W-104: what the source view says once "Open in external editor" has opened the file. */
@@ -10779,7 +10792,7 @@ export function CodeMap({
                             distinguishing file/location part of `candidate.id`
                             so two same-named candidates never render as
                             identical, unlabeled buttons. */}
-                        <code>{candidate.name}</code>
+                        <code>{nodeDisplayName(candidate)}</code>
                         <span className="code-map__path-trace-candidate-location">
                           {formatCandidateLocation(candidate)}
                         </span>
@@ -10804,7 +10817,7 @@ export function CodeMap({
                 depths={pathTrace.depths}
                 resolveNode={(id) => {
                   const node = mapNodeOf(flowNodesById.get(id));
-                  return { name: node?.name ?? id, file: node?.file };
+                  return { name: node === undefined ? id : nodeDisplayName(node), file: node?.file };
                 }}
                 onNavigate={navigateToNode}
                 onDismiss={() => handleDismissPathTrace('found')}
@@ -10817,12 +10830,12 @@ export function CodeMap({
             {surfaces.pathTraceResult && pathTrace.status === 'neighbors' && (
               <NeighborTraceSteps
                 originId={pathTrace.originId}
-                originName={mapNodeOf(flowNodesById.get(pathTrace.originId))?.name ?? pathTrace.originId}
+                originName={nameOrId(mapNodeOf(flowNodesById.get(pathTrace.originId)), pathTrace.originId)}
                 direction={pathTrace.direction}
                 neighborIds={pathTrace.neighborIds}
                 resolveNode={(id) => {
                   const node = mapNodeOf(flowNodesById.get(id));
-                  return { name: node?.name ?? id, file: node?.file };
+                  return { name: node === undefined ? id : nodeDisplayName(node), file: node?.file };
                 }}
                 onNavigate={navigateToNode}
                 onDismiss={handleDismissNeighborTrace}
@@ -11001,7 +11014,7 @@ export function CodeMap({
           className="code-map__node-detail-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label={`Node detail: ${nodeDetail.node.name}${nodeDetailSharedNameFile === null ? '' : ` (${nodeDetailSharedNameFile})`}`}
+          aria-label={`Node detail: ${nodeDisplayName(nodeDetail.node)}${nodeDetailSharedNameFile === null ? '' : ` (${nodeDetailSharedNameFile})`}`}
           tabIndex={-1}
           {...nodeDetailScrimProps}
         >

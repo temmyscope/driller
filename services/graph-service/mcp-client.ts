@@ -663,7 +663,13 @@ const CODE_MAP_EDGE_KINDS: readonly CodeMapEdgeKind[] = ['CALLS', 'IMPORTS', 'US
 // Live-verified: it comes back as `"true"`/`"false"`, and a Node without the
 // property reports `-`, so the column count never changes.
 // Exported for `mcp-client.test.ts`'s column-count check.
-export const CODE_MAP_NODES_QUERY = `MATCH (n:Function|Interface|Type|Module) WHERE NOT n.file_path STARTS WITH '<' RETURN n.qualified_name AS id, n.name AS name, n.file_path AS file, n.start_line AS startLine, n.end_line AS endLine, CASE WHEN n:Function THEN 'Function' WHEN n:Interface THEN 'Interface' WHEN n:Type THEN 'Type' ELSE 'Module' END AS kind, n.complexity AS complexity, n.cognitive AS cognitive, n.is_test AS isTest`;
+//
+// W-184: `Method` too, as a `Function`-kind Node. The backend labels a class,
+// struct or interface method `Method` (it carries `parent_class`), and the
+// map once left them out, so a Go service lost most of its code (654 of 948
+// functions on a live Go service, 2026-12-28) and a TypeScript class's
+// methods never showed. A method's type comes from `MEMBER_OF_QUERY`.
+export const CODE_MAP_NODES_QUERY = `MATCH (n:Function|Method|Interface|Type|Module) WHERE NOT n.file_path STARTS WITH '<' RETURN n.qualified_name AS id, n.name AS name, n.file_path AS file, n.start_line AS startLine, n.end_line AS endLine, CASE WHEN n:Function THEN 'Function' WHEN n:Method THEN 'Function' WHEN n:Interface THEN 'Interface' WHEN n:Type THEN 'Type' ELSE 'Module' END AS kind, n.complexity AS complexity, n.cognitive AS cognitive, n.is_test AS isTest`;
 
 // Story 2.1 (Phase 1), review round: hotspot data, fetched standalone (see
 // `CODE_MAP_NODES_QUERY`'s comment for why it can't be joined in one Cypher
@@ -687,7 +693,9 @@ const CODE_MAP_FILES_QUERY = `MATCH (f:File) RETURN f.file_path AS file, f.chang
 // IMPORTS edge in the backend starts at a `File` node, never a
 // Function/Interface/Type/Module, so it could never match here; the map's
 // edges are CALLS and USAGE only.
-const CODE_MAP_EDGES_QUERY = `MATCH (a:Function|Interface|Type|Module)-[r:CALLS|USAGE]->(b:Function|Interface|Type|Module) WHERE a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target, type(r) AS kind`;
+//
+// W-184: `Method` on both ends, like `CODE_MAP_NODES_QUERY`.
+const CODE_MAP_EDGES_QUERY = `MATCH (a:Function|Method|Interface|Type|Module)-[r:CALLS|USAGE]->(b:Function|Method|Interface|Type|Module) WHERE a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target, type(r) AS kind`;
 
 // P4-2 phase 2: "Tested by" evidence. Property names confirmed with
 // `get_graph_schema` on the indexed driller/app project (2026-09-27): `CALLS`
@@ -709,11 +717,9 @@ const CODE_MAP_EDGES_QUERY = `MATCH (a:Function|Interface|Type|Module)-[r:CALLS|
 // file's top level (inside `test(...)`), which the backend attributes to the
 // file's Module: `formatSyncAge` is called by the `appFrame.test` Module
 // (import_map, 0.95, line 381). `Method` covers class-based test frameworks
-// (JUnit, xUnit, unittest). Targets stay the map's own labels: `Method` is
-// not a map Node (`CODE_MAP_NODES_QUERY`), so there is nothing to attach a
-// "Tested by" row to — a Method target could never be shown. Exported for
-// tests.
-export const TEST_EVIDENCE_CALLS_QUERY = `MATCH (a:Function|Method|Module)-[r:CALLS]->(b:Function|Interface|Type|Module) WHERE (${[
+// (JUnit, xUnit, unittest). Targets are the map's own labels, `Method`
+// included since W-184 made methods map Nodes. Exported for tests.
+export const TEST_EVIDENCE_CALLS_QUERY = `MATCH (a:Function|Method|Module)-[r:CALLS]->(b:Function|Method|Interface|Type|Module) WHERE (${[
   'a.is_test = true',
   ...TEST_CALLER_PATH_FRAGMENTS.map((fragment) => `a.file_path CONTAINS '${fragment}'`),
 ].join(' OR ')}) AND (${IMPORT_RESOLVED_CALL_STRATEGIES.map((strategy) => `r.strategy = '${strategy}'`).join(
@@ -728,9 +734,26 @@ export const TEST_EVIDENCE_CALLS_QUERY = `MATCH (a:Function|Method|Module)-[r:CA
 // P4-2 phase 3b: a folded type's "Implements" row. Live-verified on
 // driller/app (2026-09-27): 4 rows, all Interface→Interface (TS `extends`),
 // e.g. `CodeMapNodeWithSignalSources` → `CodeMapNode`. Pattern-position
-// label alternation on both ends, like `CODE_MAP_EDGES_QUERY`. Exported for
-// tests.
-export const IMPLEMENTS_QUERY = `MATCH (a:Interface|Type)-[r:IMPLEMENTS]->(b:Interface|Type) WHERE a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target`;
+// label alternation on the target, like `CODE_MAP_EDGES_QUERY`.
+// W-184: any source, so a class or struct's own interfaces come too (TS
+// `Class`, Go `Struct`; live-verified on a Go service, 2026-12-28: `Struct`
+// → `Interface` rows, inferred by the backend from method sets). They feed
+// a method's `memberOf.implements`; `foldTypes` keeps type-to-type links
+// only, as before. Exported for tests.
+export const IMPLEMENTS_QUERY = `MATCH (a)-[r:IMPLEMENTS]->(b:Interface|Type) WHERE a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target`;
+
+/**
+ * W-184: the type each method is defined in. One row per `DEFINES_METHOD`
+ * edge, with the method's own `parent_class`; `parseMemberOfRow` keeps a
+ * row only when the two name the same type. They can disagree: a Go
+ * receiver method's id has no receiver in it, so two types' `Create` in one
+ * package can share a Node with several defining types. Pattern only, no
+ * cross-variable `WHERE` (this engine cannot compare two variables'
+ * properties; see `CODE_MAP_NODES_QUERY`). Live-verified 2026-12-28: 36 rows
+ * on driller/app (all TS classes), 769 on a Go service (`Struct` and
+ * `Interface` sources). Exported for tests.
+ */
+export const MEMBER_OF_QUERY = `MATCH (c)-[:DEFINES_METHOD]->(m:Method) RETURN m.qualified_name AS method, m.parent_class AS parentClass, c.qualified_name AS type, c.name AS typeName`;
 
 export const TEST_EVIDENCE_FILES_QUERY = `MATCH (t:File)-[r:TESTS_FILE]->(f:File) RETURN t.file_path AS testFile, f.file_path AS file`;
 
@@ -747,7 +770,10 @@ export const TEST_EVIDENCE_FILES_QUERY = `MATCH (t:File)-[r:TESTS_FILE]->(f:File
 // the flag and by the Nodes' own files, and re-checks the score. An unknown
 // relationship type returns `rows: 0`, so a backend without `SIMILAR_TO`
 // simply yields none. Exported for tests.
-export const SIMILAR_TO_QUERY = `MATCH (a:Function)-[r:SIMILAR_TO]->(b:Function) WHERE r.jaccard >= ${SIMILAR_TO_MIN_JACCARD} AND a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target, r.jaccard AS jaccard, r.same_file AS sameFile`;
+//
+// W-184: methods too (292 Method→Method pairs on a live Go service,
+// 2026-12-28), now that they are map Nodes.
+export const SIMILAR_TO_QUERY = `MATCH (a:Function|Method)-[r:SIMILAR_TO]->(b:Function|Method) WHERE r.jaccard >= ${SIMILAR_TO_MIN_JACCARD} AND a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target, r.jaccard AS jaccard, r.same_file AS sameFile`;
 
 /**
  * P4-2 phase 2: each evidence query's own bound, independent of the whole
@@ -843,8 +869,9 @@ export type QueryGraphClient = Pick<Client, 'callTool'>;
 
 /**
  * Runs the Code Map's `query_graph` calls over an already-connected client:
- * nodes, edges and files (any failure throws), then — only as asked — the
- * best-effort evidence queries, in parallel, each under its own timeout:
+ * nodes, edges and files (any failure throws), then the best-effort ones in
+ * parallel, each under its own timeout: always the methods' types
+ * (`MEMBER_OF_QUERY`, W-184), and only as asked the evidence queries:
  * test evidence (two queries), `IMPLEMENTS` (P4-2 phase 3b) and
  * `SIMILAR_TO` (P4-2 phase 4). Exported for tests; `evidenceTimeoutMs` is a
  * test seam too. FIX-6: `requestTimeoutMs` is the fetch's own budget, given
@@ -895,10 +922,10 @@ export async function runCodeMapQueries(
   const includeImplements = options.includeImplements === true;
   const includeSimilar = options.includeSimilar === true;
   const includeCoChanges = options.includeCoChanges === true;
-  if (!includeTestEvidence && !includeImplements && !includeSimilar && !includeCoChanges) {
-    return { nodes: joinedNodes, edges };
-  }
-  const [calls, testFiles, implementsLinks, similarPairs, coChangePairs] = await Promise.all([
+  // W-184: always asked, alongside the evidence below and best-effort like
+  // it: without it every method keeps its bare name and the map is the same.
+  const [memberRows, calls, testFiles, implementsLinks, similarPairs, coChangePairs] = await Promise.all([
+    queryTestEvidence(client, project, MEMBER_OF_QUERY, parseMemberOfRow, 'DEFINES_METHOD', evidenceTimeoutMs, 'Method names'),
     includeTestEvidence
       ? queryTestEvidence(client, project, TEST_EVIDENCE_CALLS_QUERY, parseTestCallEvidenceRow, 'test calls', evidenceTimeoutMs)
       : undefined,
@@ -932,7 +959,7 @@ export async function runCodeMapQueries(
       : undefined,
   ]);
   return {
-    nodes: joinedNodes,
+    nodes: attachMemberOf(joinedNodes, memberRows),
     edges,
     ...(calls !== undefined && testFiles !== undefined ? { testEvidence: { calls, testFiles } } : {}),
     ...(implementsLinks !== undefined ? { implementsLinks } : {}),
@@ -982,6 +1009,43 @@ export function parseCoChangeRow(row: Record<string, string>): CoChangePair | un
     return undefined;
   }
   return { file, partner, coChanges, score };
+}
+
+/** W-184: one `MEMBER_OF_QUERY` row that the backend's two records agree on. */
+export interface MemberOfRow {
+  method: string;
+  type: string;
+  typeName: string;
+}
+
+/**
+ * W-184: parses a `MEMBER_OF_QUERY` row, kept only when the method's
+ * `parent_class` is the defining type and every field is present. Exported
+ * for tests.
+ */
+export function parseMemberOfRow(row: Record<string, string>): MemberOfRow | undefined {
+  const { method, parentClass, type, typeName } = row;
+  const present = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value !== '-';
+  if (!present(method) || !present(type) || !present(typeName) || parentClass !== type) {
+    return undefined;
+  }
+  return { method, type, typeName };
+}
+
+/**
+ * W-184: sets each method Node's `memberOf` from its agreeing row (there is
+ * at most one type per method: its single `parent_class`). A Node with no
+ * row is returned as is. Pure.
+ */
+function attachMemberOf<TNode extends CodeMapNodeWithSignalSources>(nodes: TNode[], rows: readonly MemberOfRow[]): TNode[] {
+  if (rows.length === 0) {
+    return nodes;
+  }
+  const types = new Map(rows.map((row) => [row.method, row]));
+  return nodes.map((node) => {
+    const row = types.get(node.id);
+    return row === undefined ? node : { ...node, memberOf: { id: row.type, name: row.typeName } };
+  });
 }
 
 /** P4-2 phase 3b: parses an `IMPLEMENTS_QUERY` row. Exported for tests. */
