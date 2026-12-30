@@ -13,7 +13,7 @@
 import type { FoldedModule, FoldedType } from '@driller/graph-contracts';
 
 import { attachFoldedModuleLinks, foldModules } from './fold-modules';
-import { attachTypeUses, foldTypes, splitModuleTypeUses } from './fold-types';
+import { attachMemberImplements, attachTypeUses, foldTypes, splitModuleTypeUses } from './fold-types';
 import {
   fetchCodeMap,
   type CoChangePair,
@@ -175,7 +175,9 @@ export async function fetchProductionCodeMap(
   );
   const pairs = includeSimilar ? (similarPairs ?? []) : [];
   const coChanges = includeCoChanges ? (coChangePairs ?? []) : [];
-  const withTypeUses = attachTypeUses(attachFoldedModuleLinks(types.nodes, foldedModules), foldedTypes);
+  // W-184: a method's type's interfaces, once types are folded.
+  const withMembers = attachMemberImplements(types.nodes, implementsLinks ?? [], types.typesById);
+  const withTypeUses = attachTypeUses(attachFoldedModuleLinks(withMembers, foldedModules), foldedTypes);
   const withSimilar = includeSimilar ? attachSimilar(withTypeUses, pairs) : withTypeUses;
   return {
     nodes: includeCoChanges ? attachCoChanges(withSimilar, coChanges) : withSimilar,

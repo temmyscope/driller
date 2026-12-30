@@ -25,7 +25,7 @@
  */
 import type { CSSProperties } from 'react';
 
-import { BLAST_RADIUS_DEFAULT_HOPS } from '@driller/ipc-contracts';
+import { BLAST_RADIUS_DEFAULT_HOPS, nodeDisplayName } from '@driller/ipc-contracts';
 import type {
   ChangedContract,
   CodeMapNode,
@@ -243,7 +243,8 @@ function prReviewMetricRow(node: CodeMapNode, hop: PrReviewMetricRow['hop']): Pr
   return {
     id: node.id,
     node,
-    name: node.name,
+    // W-184: `Type.method` for a method.
+    name: nodeDisplayName(node),
     file: node.file,
     startLine: node.startLine,
     moduleLine: nodeModuleLine(node.file),

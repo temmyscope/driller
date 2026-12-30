@@ -74,7 +74,9 @@ describe('W-147: tracing from one Node to another, through the Graph Service', (
     const ipc = await ipcTrace({ query: 'w3', target: 's2' });
     assert.equal(ipc.status, 'no-route');
     assert.equal(ipc.reverse, true);
-    assert.deepEqual(await agentTrace({ projectPath: PROJECT, query: 'w3', to: 's2' }), ipc);
+    // W-184 (1.22.0): the agent's ends also carry `displayName` (these are no methods: their name).
+    const end = (node: unknown) => ({ ...(node as { name: string }), displayName: (node as { name: string }).name });
+    assert.deepEqual(await agentTrace({ projectPath: PROJECT, query: 'w3', to: 's2' }), { ...ipc, from: end(ipc.from), to: end(ipc.to) });
   });
 
   it('without a target, the trace is the reachable tree it always was', async () => {

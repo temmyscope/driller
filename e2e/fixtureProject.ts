@@ -292,3 +292,76 @@ export function readRecentProjects(userDataDir: string): SeededRecent[] {
   };
   return Array.isArray(parsed.recentProjects) ? (parsed.recentProjects as SeededRecent[]) : [];
 }
+
+/**
+ * W-184: path-trace-basic plus class methods, committed on `main`.
+ * `billing.ts` holds `Ledger implements PriceSource` and `Catalog`, each
+ * with a `price` method. `serviceB` calls `Ledger.price` through a typed
+ * variable, so it is reachable from `handleRequest`; the backend leaves a
+ * bare `new Ledger().price()` unresolved (it links only the constructor
+ * to the class). `Catalog.price` has no caller. `cart.go` holds a Go struct `Cart` whose `Total`
+ * receiver method satisfies the interface `Totaler`.
+ */
+export function createMethodsFixture(sourceDir: string, tmpRoot = os.tmpdir()): string {
+  const dir = makeTempDir(TEMP_PREFIXES.fixture, tmpRoot);
+  cpSync(sourceDir, dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, 'billing.ts'),
+    [
+      "import { repository } from './repository';",
+      '',
+      'export interface PriceSource {',
+      '  price(item: string): number;',
+      '}',
+      '',
+      'export class Ledger implements PriceSource {',
+      '  price(item: string): number {',
+      '    repository();',
+      '    return item.length;',
+      '  }',
+      '}',
+      '',
+      'export class Catalog {',
+      '  price(item: string): number {',
+      '    return item.length * 2;',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  editFile(dir, 'serviceB.ts', (text) =>
+    `import { Ledger } from './billing';\n${text.replace(
+      /export function serviceB\(\): void \{\n/,
+      "export function serviceB(): void {\n  const ledger: Ledger = new Ledger();\n  ledger.price('tea');\n",
+    )}`,
+  );
+  writeFileSync(
+    path.join(dir, 'cart.go'),
+    [
+      'package cart',
+      '',
+      'type Totaler interface {',
+      '\tTotal() int',
+      '}',
+      '',
+      'type Cart struct {',
+      '\titems []int',
+      '}',
+      '',
+      'func (c *Cart) Total() int {',
+      '\tsum := 0',
+      '\tfor _, item := range c.items {',
+      '\t\tsum += item',
+      '\t}',
+      '\treturn sum',
+      '}',
+      '',
+      'func Checkout(t Totaler) int {',
+      '\treturn t.Total()',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  commitAll(dir);
+  return dir;
+}

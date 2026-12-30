@@ -30,6 +30,38 @@
 export interface PathTraceNode {
   id: string;
   name: string;
+  /** W-184: the type a method is defined in, so a query can name it `Type.method`. */
+  memberOf?: NodeMemberOf;
+}
+
+/**
+ * W-184: the class, struct or interface a method is defined in, as the
+ * backend records it: the method's `parent_class` and its `DEFINES_METHOD`
+ * edge must name the same type. Display only: a Node's `id` (AD-19) never
+ * changes. A Node defined in no type (a function, an object-literal method
+ * the backend links to nothing) has none, and keeps its bare name.
+ */
+export interface NodeMemberOf {
+  /** The type's backend `qualified_name`. */
+  id: string;
+  /** The type's bare name, e.g. `CircleRepository`. */
+  name: string;
+  /**
+   * The folded Interface/Type ids the type implements or extends, from the
+   * backend's `IMPLEMENTS` edges, sorted. Absent when there are none. It
+   * says what the type implements, never that this method is one of the
+   * interface's members.
+   */
+  implements?: string[];
+}
+
+/**
+ * W-184: a Node's name as text surfaces show it: `Type.method` for a method
+ * defined in a type, the bare name otherwise. The map card keeps the bare
+ * name (its width feeds the community layout).
+ */
+export function nodeDisplayName(node: { name: string; memberOf?: Pick<NodeMemberOf, 'name'> }): string {
+  return node.memberOf === undefined ? node.name : `${node.memberOf.name}.${node.name}`;
 }
 
 /** Minimal structural Edge shape `traceCallPath` needs — see this file's module doc comment. */
@@ -72,6 +104,18 @@ export interface PathTraceEdge {
 export interface PathTraceCandidate {
   id: string;
   name: string;
+  /** W-184: a method's type, so the chooser can name it `Type.method`. */
+  memberOf?: NodeMemberOf;
+}
+
+/** W-184: a Node as a trace names it — its id and name, and its type when it is a method. */
+function asTraceCandidate(node: PathTraceNode): PathTraceCandidate {
+  return { id: node.id, name: node.name, ...memberOfName(node) };
+}
+
+/** W-184: `{memberOf: {id, name}}` for a method, `{}` otherwise — the type a list needs to name it. */
+function memberOfName(node: { memberOf?: NodeMemberOf }): { memberOf?: NodeMemberOf } {
+  return node.memberOf === undefined ? {} : { memberOf: { id: node.memberOf.id, name: node.memberOf.name } };
 }
 
 /**
@@ -221,7 +265,7 @@ export function traceCallPath(
   if (resolution.kind === 'ambiguous') {
     return {
       status: 'ambiguous',
-      candidates: resolution.candidates.map((node) => ({ id: node.id, name: node.name })),
+      candidates: resolution.candidates.map(asTraceCandidate),
       ...role('from'),
     };
   }
@@ -353,7 +397,7 @@ function traceCallRoute(nodes: PathTraceNode[], edges: PathTraceEdge[], entry: P
   if (resolution.kind === 'ambiguous') {
     return {
       status: 'ambiguous',
-      candidates: resolution.candidates.map((node) => ({ id: node.id, name: node.name })),
+      candidates: resolution.candidates.map(asTraceCandidate),
       role: 'to',
     };
   }
@@ -363,8 +407,8 @@ function traceCallRoute(nodes: PathTraceNode[], edges: PathTraceEdge[], entry: P
   if (!fromEntry.has(to.id)) {
     return {
       status: 'no-route',
-      from: { id: entry.id, name: entry.name },
-      to: { id: to.id, name: to.name },
+      from: asTraceCandidate(entry),
+      to: asTraceCandidate(to),
       reverse: reachableFrom(to.id, forward, entry.id).has(entry.id),
     };
   }
@@ -402,6 +446,8 @@ function traceCallRoute(nodes: PathTraceNode[], edges: PathTraceEdge[], entry: P
  *     unique identity by construction, AD-19).
  *  2. Exact case-insensitive match on `name`.
  *  3. Case-insensitive substring match on `name`.
+ *  3b. W-184: case-insensitive substring match on a method's composed name
+ *     (`Type.method`; tier 2 also matches it exactly).
  *  4. W-087: case-insensitive substring match on `id`, the query written as
  *     a qualified-name fragment (`auth/session.ts` → `auth.session`), so a
  *     partial file path finds its Nodes.
@@ -435,7 +481,10 @@ function resolveEntryNode(nodes: PathTraceNode[], query: string): EntryResolutio
     return { kind: 'resolved', node: sortBySortedId(exactIdMatches)[0]! };
   }
 
-  const exactNameMatches = nodes.filter((node) => node.name.toLowerCase() === normalizedQuery);
+  // W-184: a method's composed name (`Type.method`) is as exact as its name.
+  const exactNameMatches = nodes.filter(
+    (node) => node.name.toLowerCase() === normalizedQuery || nodeDisplayName(node).toLowerCase() === normalizedQuery,
+  );
   if (exactNameMatches.length > 0) {
     return exactNameMatches.length === 1
       ? { kind: 'resolved', node: exactNameMatches[0]! }
@@ -447,6 +496,17 @@ function resolveEntryNode(nodes: PathTraceNode[], query: string): EntryResolutio
     return substringMatches.length === 1
       ? { kind: 'resolved', node: substringMatches[0]! }
       : { kind: 'ambiguous', candidates: sortBySortedId(substringMatches) };
+  }
+
+  // W-184: a fragment of a method's composed name (`PostRepository.Cr`),
+  // only once no bare name contains the query, so no earlier match changes.
+  const memberMatches = nodes.filter(
+    (node) => node.memberOf !== undefined && nodeDisplayName(node).toLowerCase().includes(normalizedQuery),
+  );
+  if (memberMatches.length > 0) {
+    return memberMatches.length === 1
+      ? { kind: 'resolved', node: memberMatches[0]! }
+      : { kind: 'ambiguous', candidates: sortBySortedId(memberMatches) };
   }
 
   // W-087: a partial file path. Ids are qualified names that carry the path
@@ -789,7 +849,10 @@ export const ENTRY_CANDIDATE_LOADED_BY_MAX = 3;
 export const ENTRY_PINS_MAX = 50;
 
 /** The structural Node shape `listEntryCandidates` reads — any `CodeMapNode` fits. */
-export type EntryCandidateInputNode = Pick<CodeMapNode, 'id' | 'name' | 'file' | 'startLine' | 'endLine' | 'calledAtLoadBy'>;
+export type EntryCandidateInputNode = Pick<
+  CodeMapNode,
+  'id' | 'name' | 'memberOf' | 'file' | 'startLine' | 'endLine' | 'calledAtLoadBy'
+>;
 
 /**
  * P4-7: one candidate entry point. `reach` is the number of distinct Nodes
@@ -809,6 +872,8 @@ export type EntryCandidateInputNode = Pick<CodeMapNode, 'id' | 'name' | 'file' |
 export interface EntryCandidate {
   id: string;
   name: string;
+  /** W-184: a method's type, so a list can name it `Type.method`. */
+  memberOf?: NodeMemberOf;
   file: string;
   startLine: number;
   endLine: number;
@@ -1262,6 +1327,7 @@ export function listEntryCandidatesWithWork(
       pinned.push({
         id,
         name: node.name,
+        ...memberOfName(node),
         file: node.file,
         startLine: node.startLine,
         endLine: node.endLine,
@@ -1321,6 +1387,7 @@ export function listEntryCandidatesWithWork(
     const candidate: EntryCandidate = {
       id: node.id,
       name: node.name,
+      ...memberOfName(node),
       file: node.file,
       startLine: node.startLine,
       endLine: node.endLine,
@@ -2150,6 +2217,8 @@ export interface CodeMapNode {
   id: string;
   /** `name` — the bare identifier, verbatim from source. */
   name: string;
+  /** W-184: the class, struct or interface this method is defined in; see `nodeDisplayName`. */
+  memberOf?: NodeMemberOf;
   /** POSIX-relative path to the file this Node is defined in (AD-19). */
   file: string;
   startLine: number;
@@ -2295,6 +2364,7 @@ export interface CodeMapNode {
  */
 export interface CrossSectionCall {
   id: string;
+  /** The callee's name as shown: `nodeDisplayName` (W-184: `Type.method` for a method). */
   name: string;
   section: string;
 }
@@ -2344,6 +2414,7 @@ export interface SectionChangeCount {
  */
 export interface SimilarImplementation {
   id: string;
+  /** Its name as shown: `nodeDisplayName` (W-184: `Type.method` for a method). */
   name: string;
   /** POSIX-relative path of its file — never the Node's own file. */
   file: string;

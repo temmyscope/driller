@@ -34,6 +34,7 @@ import type {
   FileTopLevelUse,
   FoldedType,
   FoldedTypeUserKindCount,
+  NodeMemberOf,
   PathTraceResult,
   SimilarImplementation,
   TestedBy,
@@ -74,6 +75,7 @@ export const NODE_DETAIL_SECTION_HEADING_IDS = {
   testedBy: 'code-map-node-detail-tested-by-heading',
   fileTopLevel: 'code-map-node-detail-file-top-level-heading',
   uses: 'code-map-node-detail-uses-heading',
+  implements: 'code-map-node-detail-implements-heading',
   similar: 'code-map-node-detail-similar-heading',
   coChange: 'code-map-node-detail-co-change-heading',
   crossSectionCalls: 'code-map-node-detail-cross-section-calls-heading',
@@ -574,6 +576,31 @@ export function NodeUsesTypes({
       resolveFoldedType={resolveFoldedType}
       onOpenType={onOpenType}
     />
+  );
+}
+
+/**
+ * W-184: Node detail's "Implements" line for a method — "Ledger implements
+ * PriceSource, Auditable" — each interface opening its type detail when the
+ * current map has it. Hookless.
+ */
+export function MemberImplements({
+  memberOf,
+  resolveFoldedType = RESOLVE_NO_TYPE,
+  onOpenType = NAVIGATE_NOWHERE,
+}: {
+  memberOf: NodeMemberOf;
+  resolveFoldedType?: (id: string) => FoldedType | undefined;
+  onOpenType?: (id: string) => void;
+}) {
+  const types = (memberOf.implements ?? []).map((id) => {
+    const type = resolveFoldedType(id);
+    return { id, name: type?.name ?? id, kind: type?.kind ?? ('Interface' as const) };
+  });
+  return (
+    <p className="code-map__node-detail-implements">
+      {memberOf.name} implements {typeLinks(types, resolveFoldedType, onOpenType)}
+    </p>
   );
 }
 
@@ -1576,6 +1603,17 @@ export function NodeDetailBody({
             Uses
           </h3>
           <NodeUsesTypes uses={node.usesTypes} resolveFoldedType={resolveFoldedType} onOpenType={onOpenType} />
+        </section>
+      )}
+      {/* W-184: what a method's class or struct implements, from the
+          backend's IMPLEMENTS edges — the type's, never a claim about this
+          one method. Only when there is any. */}
+      {node.memberOf?.implements !== undefined && node.memberOf.implements.length > 0 && (
+        <section className="code-map__node-detail-section" aria-labelledby={ids.implements}>
+          <h3 id={ids.implements} className="code-map__node-detail-label">
+            Implements
+          </h3>
+          <MemberImplements memberOf={node.memberOf} resolveFoldedType={resolveFoldedType} onOpenType={onOpenType} />
         </section>
       )}
       {/* P4-2 phase 3a: folded top-level code — Module Nodes are not on the
