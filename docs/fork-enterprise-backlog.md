@@ -153,9 +153,12 @@ confirmed the reading the same day). Vendored code is off the map, Path Trace
 and the metrics, except the functions project code calls directly: those stay
 as cards marked "Third-party implementation", with no edge out, no summary and
 no signals, and a caller's Node detail and `lookup_node` list them. Calls into
-packages leave no trace in the backend's index, so they are not shown;
-reading a file's own imports for them is `W-186`. See
-[closed-work.md](closed-work.md).
+packages leave no trace in the backend's index, so they have no card.
+
+**`[2026-12-30]` Package calls are listed too, as `W-186`.** driller reads a
+JavaScript or TypeScript Node's own file, and Node detail and `lookup_node`
+list the names its lines use from packages, labelled as read from the file's
+imports. Other languages are `W-187`. See [closed-work.md](closed-work.md).
 
 ## 7. Cross-service API tracing
 

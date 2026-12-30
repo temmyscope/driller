@@ -12,11 +12,13 @@ import { fileURLToPath } from 'node:url';
 
 import { e2eHookAnswer } from '../apps/desktop/main/e2e-hooks';
 import { MIN_NODES_TO_PARTITION } from '../apps/desktop/renderer/src/communities';
+import { attachPackageUses, type PackageUsesNode } from '../services/graph-service/package-uses';
 import {
   COMMUNITY_FOLDERS,
   createCommunitiesFixture,
   createFixtureProject,
   createLongModuleFixture,
+  createPackagesFixture,
   isolatedGitEnv,
   LONG_MODULE_DIR,
   LONG_MODULE_LENGTH,
@@ -219,6 +221,32 @@ describe('createLongModuleFixture (W-157: a Health Audit card over the 8-row cap
     for (let index = 0; index < declared.length - 1; index += 1) {
       assert.match(source, new RegExp(`\\b${declared[index + 1]}\\(`), `${declared[index]} calls ${declared[index + 1]}`);
     }
+    const status = spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(status.stdout, '', 'every file committed');
+  });
+});
+
+describe('createPackagesFixture (W-186)', () => {
+  it('holds what the journey expects driller to read: three package uses, a broken file, and a function that uses none', async () => {
+    const dir = createPackagesFixture(SOURCE);
+    made.push(dir);
+    const place = (name: string, file: string): PackageUsesNode => {
+      const lines = readFileSync(path.join(dir, file), 'utf8').split('\n');
+      const start = lines.findIndex((line) => line.startsWith(`export function ${name}(`));
+      return { id: name, name, file, startLine: start + 1, endLine: lines.indexOf('}', start) + 1 };
+    };
+    const nodes = await attachPackageUses(
+      [place('serviceA', 'serviceA.ts'), place('legacy', 'legacy.ts'), place('repository', 'repository.ts')],
+      dir,
+    );
+    assert.deepEqual(
+      nodes.map((node) => [node.name, node.packageUses?.map((use) => `${use.name} ${use.from}`), node.packageUsesUnread]),
+      [
+        ['serviceA', ['rf node:fs/promises', 'parse vendor/md/parse', 'z zod'], undefined],
+        ['legacy', undefined, 'syntax-error'],
+        ['repository', undefined, undefined],
+      ],
+    );
     const status = spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' });
     assert.equal(status.stdout, '', 'every file committed');
   });

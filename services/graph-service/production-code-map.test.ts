@@ -4,6 +4,9 @@
  * rows, and only classifies segments inside the project.
  */
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, mock } from 'node:test';
 
 import { listEntryCandidates, traceCallPath } from '@driller/graph-contracts';
@@ -313,6 +316,31 @@ describe('fetchProductionCodeMap', () => {
     const fromBoundary = traceCallPath(result.nodes, result.edges, 'ext.parse');
     assert.ok(fromBoundary.status === 'found');
     assert.deepEqual(fromBoundary.path, ['ext.parse']);
+  });
+
+  it('W-186: with includePackageUses, a Node carries what its own file imports from packages, and no Node or edge is added', async (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'driller-production-package-uses-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(path.join(root, 'src'));
+    writeFileSync(path.join(root, 'package.json'), '{ "dependencies": { "zod": "4" } }');
+    writeFileSync(path.join(root, 'src/a.ts'), "import { z } from 'zod';\nexport const a = () => z.string();\nexport const b = () => a();\n");
+    const at = (id: string, line: number) => ({ ...node(id, `${root}/src/a.ts`), startLine: line, endLine: line });
+    const nodes = [at('a', 2), at('b', 3), node('gone', `${root}/src/gone.ts`)];
+    const edges: CodeMapEdge[] = [{ source: 'b', target: 'a', kind: 'CALLS' }];
+    const fetch = fakeFetch(nodes, edges);
+    const result = await fetchProductionCodeMap('p', root, 'test', { fetch, includePackageUses: true });
+    assert.deepEqual(
+      result.nodes.map((n) => [n.id, n.packageUses, n.packageUsesUnread]),
+      [
+        ['a', [{ name: 'z', imported: 'z', from: 'zod' }], undefined],
+        ['b', undefined, undefined],
+        ['gone', undefined, 'unreadable'],
+      ],
+    );
+    assert.deepEqual(result.edges, edges);
+    // Path Trace's own fetch doesn't ask for it, so it reads no source file.
+    const plain = await fetchProductionCodeMap('p', root, 'test', { fetch });
+    assert.ok(plain.nodes.every((n) => !('packageUses' in n) && !('packageUsesUnread' in n)));
   });
 
   it('warns once per distinct out-of-project path, not once per Node per fetch', async (t) => {

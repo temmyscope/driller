@@ -91,6 +91,8 @@ export type {
   CrossSectionCall,
   SectionChangeCount,
   ThirdPartyCall,
+  PackageUse,
+  PackageUsesUnread,
 } from '@driller/graph-contracts';
 
 /**

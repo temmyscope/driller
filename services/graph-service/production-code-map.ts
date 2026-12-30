@@ -13,6 +13,8 @@
  * except the functions project code calls, kept as third-party boundary
  * Nodes with no edge out; vendor files' hotspot rows are dropped with
  * test files'.
+ * W-186: last, when asked, each Node's package uses are read from its own
+ * source file (`package-uses.ts`); the index has nothing on them.
  */
 import type { FoldedModule, FoldedType } from '@driller/graph-contracts';
 
@@ -27,6 +29,7 @@ import {
 } from './mcp-client';
 import { toProjectRelativePosixPath } from './project-path';
 import { attachCoChanges } from './co-change';
+import { attachPackageUses } from './package-uses';
 import { attachSimilar } from './similar';
 import { attachTestedBy } from './tested-by';
 import { excludeTestCode, isTestPath } from './test-code';
@@ -93,6 +96,12 @@ export interface ProductionCodeMapOptions {
   includeSimilar?: boolean;
   /** Also fetch `FILE_CHANGES_WITH` and attach each Node's `coChangesWith`. */
   includeCoChanges?: boolean;
+  /**
+   * W-186: read each JavaScript or TypeScript Node's file for the names it
+   * uses from packages. Only the Code Map handler asks for it (Node detail
+   * and `lookup_node`); Path Trace never reads it.
+   */
+  includePackageUses?: boolean;
 }
 
 /** `fetchProductionCodeMap`'s result: the production map plus its folded Modules. */
@@ -189,8 +198,9 @@ export async function fetchProductionCodeMap(
   const withMembers = attachMemberImplements(types.nodes, implementsLinks ?? [], types.typesById);
   const withTypeUses = attachTypeUses(attachFoldedModuleLinks(withMembers, foldedModules), foldedTypes);
   const withSimilar = includeSimilar ? attachSimilar(withTypeUses, pairs) : withTypeUses;
+  const withCoChanges = includeCoChanges ? attachCoChanges(withSimilar, coChanges) : withSimilar;
   return {
-    nodes: includeCoChanges ? attachCoChanges(withSimilar, coChanges) : withSimilar,
+    nodes: options.includePackageUses === true ? await attachPackageUses(withCoChanges, projectRoot) : withCoChanges,
     edges: types.edges,
     foldedModules,
     foldedTypes,

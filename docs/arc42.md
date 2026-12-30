@@ -240,6 +240,7 @@ This table is the condensed index of *what's decided* — one row per decision, 
 | Graph Service | Node.js/TypeScript, `@modelcontextprotocol/server`/`client` v2 |
 | Packaging | Electron Forge 7 (`auto-unpack-natives`, `plugin-vite`, `plugin-fuses`, `afterCopy` vendoring — §8). *[Corrected 2026-09-26, P3-1: no publisher or `update-electron-app` yet — P4-5.]* |
 | Settings/secrets | `electron-store`, Electron `safeStorage` |
+| Source reading | `typescript` 5.9.3's parser, in the Graph Service only. *[Added 2026-12-30, W-186 (founder): it reads a JavaScript or TypeScript Node's file for the names it uses from packages, which the backend's index does not record. About 10 MB, in a chunk of its own that loads on first use.]* |
 | Job orchestration | `p-queue` v9.x. *[Corrected 2026-09-26, P3-1: `p-retry` is not used — retry is SDK-only, §8.]* |
 | Local LLM | `node-llama-cpp` v3.20.0, Qwen2.5-Coder-Instruct GGUF (1.5B / 0.5B) |
 | Cloud LLM | `@anthropic-ai/sdk` (the only cloud provider SDK installed) |
