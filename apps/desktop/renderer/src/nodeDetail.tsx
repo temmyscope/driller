@@ -40,6 +40,8 @@ import type {
   TestedBy,
   TestedByFile,
   TestedByTest,
+  PackageUse,
+  PackageUsesUnread,
   ThirdPartyCall,
   TypeUse,
   UnknownSectionResult,
@@ -81,6 +83,7 @@ export const NODE_DETAIL_SECTION_HEADING_IDS = {
   coChange: 'code-map-node-detail-co-change-heading',
   crossSectionCalls: 'code-map-node-detail-cross-section-calls-heading',
   thirdPartyCalls: 'code-map-node-detail-third-party-calls-heading',
+  packageUses: 'code-map-node-detail-package-uses-heading',
   entryPin: 'code-map-node-detail-entry-pin-heading',
   sharedReach: 'code-map-node-detail-shared-reach-heading',
   staleness: 'code-map-node-detail-staleness-heading',
@@ -1537,12 +1540,60 @@ export function NodeThirdPartyCalls({
   );
 }
 
+/** W-186: how many "Uses from packages" entries Node detail names before "+N more". */
+export const NODE_DETAIL_PACKAGE_ROWS = 5;
+
+/** W-186: where "Uses from packages" comes from: the index records nothing for a call into a package. */
+export const PACKAGE_USES_SOURCE_TEXT = "Read from this file's imports, not from the index.";
+
+/** W-186: why "Uses from packages" is not known, so a file driller couldn't read never looks like one that uses none. */
+export const PACKAGE_USES_UNREAD_TEXT: Readonly<Record<PackageUsesUnread, string>> = {
+  unreadable: "Not known: this file couldn't be opened to read its imports.",
+  'syntax-error': "Not known: this file has a syntax error, so its imports couldn't be read.",
+  'not-located':
+    "Not known: this function isn't at its indexed lines, so the file has probably changed. Re-index to read it again.",
+};
+
+/** W-186: a name as an import would write it: "readFile as rf" for an alias, else the name the code uses. */
+export function formatPackageUseName({ name, imported }: PackageUse): string {
+  return imported === name || imported === 'default' || imported === '*' ? name : `${imported} as ${name}`;
+}
+
+/**
+ * W-186: Node detail's "Uses from packages": each name this Node's lines use
+ * from a package, "z · zod", then a native `<details>` "+N more" past
+ * `NODE_DETAIL_PACKAGE_ROWS`. Text only: a package is never on the map.
+ * Hookless, like `NodeDetailBody`.
+ */
+export function NodePackageUses({ uses }: { uses: readonly PackageUse[] }) {
+  const rows = (list: readonly PackageUse[]) =>
+    list.map((use) => (
+      <li key={JSON.stringify([use.from, use.name, use.imported])}>
+        <code>{formatPackageUseName(use)}</code> · <code>{use.from}</code>
+      </li>
+    ));
+  const rest = uses.slice(NODE_DETAIL_PACKAGE_ROWS);
+  return (
+    <>
+      <ul className="code-map__node-detail-third-party">{rows(uses.slice(0, NODE_DETAIL_PACKAGE_ROWS))}</ul>
+      {rest.length > 0 && (
+        <details className="code-map__more">
+          <summary>+{rest.length} more</summary>
+          <ul className="code-map__node-detail-third-party code-map__more-list">{rows(rest)}</ul>
+        </details>
+      )}
+      <p className="code-map__node-detail-similar-note">{PACKAGE_USES_SOURCE_TEXT}</p>
+    </>
+  );
+}
+
 /**
  * P2-12: Node Detail's scrolling body — the mockup's labelled, divided
  * sections in the order Summary → Risk Overlay → Tested by → (Uses) →
  * (File top-level) → (Similar implementations, P4-2 phase 4) → (Calls into
  * other sections, P4-4 phase 3b: section maps only) → (Calls into
- * third-party code, W-185) → Staleness → Location;
+ * third-party code, W-185) → (Uses from packages, W-186) → Staleness →
+ * Location;
  * the parenthesized ones only when they have content.
  * Presentation only: every state, action and handler is the one the panel
  * already had, passed in. Hookless so `CodeMap.nodeDetail.test.ts` can render
@@ -1785,6 +1836,26 @@ export function NodeDetailBody({
             onNavigateToNode={onNavigateToNode}
           />
         </section>
+      )}
+      {/* W-186: the packages this Node's lines use, read from its file. When
+          the file couldn't be read, that is said; when nothing was found,
+          nothing is, since that is no proof there is none. */}
+      {(node.packageUses?.length ?? 0) > 0 ? (
+        <section className="code-map__node-detail-section" aria-labelledby={ids.packageUses}>
+          <h3 id={ids.packageUses} className="code-map__node-detail-label">
+            Uses from packages ({node.packageUses!.length})
+          </h3>
+          <NodePackageUses uses={node.packageUses!} />
+        </section>
+      ) : (
+        node.packageUsesUnread !== undefined && (
+          <section className="code-map__node-detail-section" aria-labelledby={ids.packageUses}>
+            <h3 id={ids.packageUses} className="code-map__node-detail-label">
+              Uses from packages
+            </h3>
+            <p className="code-map__node-detail-similar-note">{PACKAGE_USES_UNREAD_TEXT[node.packageUsesUnread]}</p>
+          </section>
+        )
       )}
       {/* P4-7g: pin or unpin this Node as an entry point (AD-5 "Entry
           pins"); pins rank first among Revealed's entry candidates. */}
