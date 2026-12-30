@@ -9,6 +9,10 @@
  * (`fold-types.ts`), so neither sees a type Node or a type edge.
  * P4-2 phase 4: then, when asked, attach "Similar implementations"
  * (`similar.ts`) from the backend's `SIMILAR_TO` edges.
+ * W-185: right after test code, vendored code goes too (`vendor-code.ts`),
+ * except the functions project code calls, kept as third-party boundary
+ * Nodes with no edge out; vendor files' hotspot rows are dropped with
+ * test files'.
  */
 import type { FoldedModule, FoldedType } from '@driller/graph-contracts';
 
@@ -26,6 +30,7 @@ import { attachCoChanges } from './co-change';
 import { attachSimilar } from './similar';
 import { attachTestedBy } from './tested-by';
 import { excludeTestCode, isTestPath } from './test-code';
+import { boundVendorCode, isVendorPath } from './vendor-code';
 
 type FetchCodeMap = (project: string, timeoutMs?: number, options?: FetchCodeMapOptions) => Promise<CodeMapFetchResult>;
 
@@ -142,7 +147,10 @@ export async function fetchProductionCodeMap(
   const includeSimilar = options.includeSimilar === true;
   const includeCoChanges = options.includeCoChanges === true;
   const { nodes, edges, testEvidence, implementsLinks, similarPairs, coChangePairs } = await fetch(project, undefined, {
-    excludeFile: (file) => isTestPath(normalizeFile(projectRoot, file, `${context} hotspot file`)),
+    excludeFile: (file) => {
+      const normalized = normalizeFile(projectRoot, file, `${context} hotspot file`);
+      return isTestPath(normalized) || isVendorPath(normalized);
+    },
     ...(includeTestEvidence ? { includeTestEvidence } : {}),
     ...(includeImplements ? { includeImplements } : {}),
     ...(includeSimilar ? { includeSimilar } : {}),
@@ -165,7 +173,9 @@ export async function fetchProductionCodeMap(
           })),
         })
       : normalizedNodes;
-  const production = excludeTestCode(withTestedBy, edges);
+  const tested = excludeTestCode(withTestedBy, edges);
+  // W-185: then vendored code, down to the functions project code calls.
+  const production = boundVendorCode(tested.nodes, tested.edges);
   const folded = foldModules(production.nodes, production.edges);
   const types = foldTypes(folded.nodes, folded.edges, implementsLinks ?? []);
   const foldedTypes = [...types.typesById.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

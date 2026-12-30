@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
-import { listEntryCandidates } from '@driller/graph-contracts';
+import { listEntryCandidates, traceCallPath } from '@driller/graph-contracts';
 import type { CodeMapEdge } from '@driller/ipc-contracts';
 
 import { joinHotspotChangeCounts, type CodeMapNodeWithSignalSources, type FetchCodeMapOptions } from './mcp-client';
@@ -248,6 +248,71 @@ describe('fetchProductionCodeMap', () => {
     assert.equal(askedSimilar, undefined);
     assert.deepEqual(plain.similarPairs, []);
     assert.ok(plain.nodes.every((n) => n.similarTo === undefined));
+  });
+
+  it('W-185: keeps a vendor function project code calls as a third-party boundary, and nothing of the vendor code below it', async () => {
+    const root = '/home/u/proj-vendor';
+    const nodes = [
+      node('app.load', `${root}/src/app.ts`),
+      { ...node('mod:app', `${root}/src/app.ts`), kind: 'Module' as const },
+      node('zlib.inflate', `${root}/third_party/zlib/inflate.ts`),
+      node('zlib.block', `${root}/third_party/zlib/inflate.ts`),
+      { ...node('mod:zlib', `${root}/third_party/zlib/inflate.ts`), kind: 'Module' as const },
+      { ...node('zlib.Options', `${root}/third_party/zlib/options.ts`), kind: 'Interface' as const },
+      node('min.f', `${root}/public/js/chart.min.js`),
+      // Test code calling vendor code makes no boundary: tests are gone first.
+      node('t', `${root}/src/app.test.ts`),
+    ];
+    const edges: CodeMapEdge[] = [
+      { source: 'app.load', target: 'zlib.inflate', kind: 'CALLS' },
+      { source: 'app.load', target: 'zlib.Options', kind: 'USAGE' },
+      { source: 'mod:app', target: 'app.load', kind: 'CALLS' },
+      { source: 'zlib.inflate', target: 'zlib.block', kind: 'CALLS' },
+      { source: 'mod:zlib', target: 'zlib.inflate', kind: 'CALLS' },
+      { source: 't', target: 'min.f', kind: 'CALLS' },
+    ];
+    const result = await fetchProductionCodeMap('p', root, 'test', {
+      fetch: fakeFetch(nodes, edges, [
+        { file: `${root}/src/app.ts`, changeCount: 4 },
+        { file: `${root}/third_party/zlib/inflate.ts`, changeCount: 90 },
+      ]),
+    });
+    assert.deepEqual(
+      result.nodes.map((n) => [n.id, n.file, n.thirdParty ?? false, n.hotspotChangeCount]),
+      [
+        ['app.load', 'src/app.ts', false, 4],
+        ['zlib.inflate', 'third_party/zlib/inflate.ts', true, undefined],
+      ],
+    );
+    assert.deepEqual(result.nodes[0]!.thirdPartyCalls, [
+      { id: 'zlib.inflate', name: 'zlib.inflate', file: 'third_party/zlib/inflate.ts' },
+    ]);
+    assert.deepEqual(result.edges, [{ source: 'app.load', target: 'zlib.inflate', kind: 'CALLS' }]);
+    assert.deepEqual(
+      result.foldedModules.map((m) => m.file),
+      ['src/app.ts'],
+    );
+    assert.deepEqual(result.foldedTypes, []);
+  });
+
+  it('W-185: Path Trace from project code stops at the third-party boundary', async () => {
+    const root = '/home/u/proj-vendor-trace';
+    const nodes = [
+      node('main', `${root}/src/main.ts`),
+      node('ext.parse', `${root}/extern/parser/parse.ts`),
+      node('ext.lex', `${root}/extern/parser/lex.ts`),
+    ];
+    const edges: CodeMapEdge[] = [
+      { source: 'main', target: 'ext.parse', kind: 'CALLS' },
+      { source: 'ext.parse', target: 'ext.lex', kind: 'CALLS' },
+    ];
+    const result = await fetchProductionCodeMap('p', root, 'test', { fetch: fakeFetch(nodes, edges) });
+    const trace = traceCallPath(result.nodes, result.edges, 'main');
+    assert.ok(trace.status === 'found');
+    assert.deepEqual(trace.path, ['main', 'ext.parse']);
+    const fromBoundary = traceCallPath(result.nodes, result.edges, 'ext.parse');
+    assert.ok(fromBoundary.status === 'found');
+    assert.deepEqual(fromBoundary.path, ['ext.parse']);
   });
 
   it('warns once per distinct out-of-project path, not once per Node per fetch', async (t) => {

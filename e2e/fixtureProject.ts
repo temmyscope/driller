@@ -365,3 +365,34 @@ export function createMethodsFixture(sourceDir: string, tmpRoot = os.tmpdir()): 
   commitAll(dir);
   return dir;
 }
+
+/**
+ * W-185: path-trace-basic plus vendored code the backend indexes as
+ * ordinary source, committed on `main`. `serviceA` calls
+ * `third_party/md/parse.ts`'s `parse`, which calls `lex` beside it;
+ * `extern/tok/tokenize.ts`'s `tokenize` and the minified bundle
+ * `public/js/chart.min.js` are called by nothing in the project.
+ */
+export function createVendorFixture(sourceDir: string, tmpRoot = os.tmpdir()): string {
+  const dir = makeTempDir(TEMP_PREFIXES.fixture, tmpRoot);
+  cpSync(sourceDir, dir, { recursive: true });
+  const write = (relativePath: string, lines: string[]) => {
+    mkdirSync(path.dirname(path.join(dir, relativePath)), { recursive: true });
+    writeFileSync(path.join(dir, relativePath), `${lines.join('\n')}\n`);
+  };
+  write('third_party/md/lex.ts', ['export function lex(text: string): string[] {', "  return text.split(' ');", '}']);
+  write('third_party/md/parse.ts', [
+    "import { lex } from './lex';",
+    '',
+    'export function parse(text: string): number {',
+    '  return lex(text).length;',
+    '}',
+  ]);
+  write('extern/tok/tokenize.ts', ['export function tokenize(text: string): string[] {', "  return text.split('');", '}']);
+  write('public/js/chart.min.js', ['function drawChart(a){return a+1}function drawAxis(b){return drawChart(b)}']);
+  editFile(dir, 'serviceA.ts', (text) =>
+    `import { parse } from './third_party/md/parse';\n${text.replace('  repository();\n}', "  repository();\n  parse('a b');\n}")}`,
+  );
+  commitAll(dir);
+  return dir;
+}

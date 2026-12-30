@@ -1494,6 +1494,19 @@ code,
   font-style: normal;
 }
 
+/* W-185: a third-party card's line in place of a summary — muted and
+   upright: it is a fact about the code, not a warning, and never italic like
+   the "Summary pending…" state it would otherwise be mistaken for. */
+.code-map__node-summary--third-party {
+  color: var(--text-dim);
+  font-style: normal;
+}
+
+.code-map__node-detail-third-party {
+  margin: 0;
+  padding-left: 1.1em;
+}
+
 /* Story 1.6 (Phase 2): the "no summary backend available"/"cloud selected,
    no key" Actionable Notices, rendered per-Node in place of the ordinary
    pending state (CodeMap.tsx). A generic backend/setup notice — amber, the

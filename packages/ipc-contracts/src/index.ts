@@ -90,6 +90,7 @@ export type {
   CrossSectionEdgeCount,
   CrossSectionCall,
   SectionChangeCount,
+  ThirdPartyCall,
 } from '@driller/graph-contracts';
 
 /**

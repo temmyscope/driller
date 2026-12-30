@@ -16,6 +16,7 @@ import {
   createMethodsFixture,
   createPlainFixture,
   createScratchDiffFixture,
+  createVendorFixture,
   createSectionedFixture,
   createSevenTypesFixture,
   editFile,
@@ -120,7 +121,7 @@ describe('JOURNEYS', () => {
   it('covers P0-3 (smoke), the 8 P4-8i row groups, FIX-7’s regressions, P5-a, the 2026-11-18 P2 pass and the later backlog items, each journey with a unique id', () => {
     assert.deepEqual(
       JOURNEYS.flatMap((j) => j.rows),
-      ['P0-3', 'P0-5', 'P1-5/6', 'P2-1', 'P2-5', 'P4-3c', 'P4-4i', 'P4-7d', 'P4-7e', 'P4-7g', 'P2-4', 'P3-11/12', 'P4-7e', 'FIX-5', 'P5-f', 'P5-a', 'W-058', 'W-062', 'W-021', 'W-022', 'W-158', 'W-161', 'W-156', 'W-171', 'W-171', 'W-157', 'W-147', 'W-167', 'W-079', 'W-149', 'W-151', 'W-148', 'W-085', 'W-026', 'W-039', 'W-181', 'W-184'],
+      ['P0-3', 'P0-5', 'P1-5/6', 'P2-1', 'P2-5', 'P4-3c', 'P4-4i', 'P4-7d', 'P4-7e', 'P4-7g', 'P2-4', 'P3-11/12', 'P4-7e', 'FIX-5', 'P5-f', 'P5-a', 'W-058', 'W-062', 'W-021', 'W-022', 'W-158', 'W-161', 'W-156', 'W-171', 'W-171', 'W-157', 'W-147', 'W-167', 'W-079', 'W-149', 'W-151', 'W-148', 'W-085', 'W-026', 'W-039', 'W-181', 'W-184', 'W-185'],
     );
     assert.equal(new Set(JOURNEYS.map((j) => j.id)).size, JOURNEYS.length);
   });
@@ -164,6 +165,17 @@ describe('fixture variants', () => {
     const serviceB = readFileSync(path.join(dir, 'serviceB.ts'), 'utf8');
     assert.match(serviceB, /const ledger: Ledger = new Ledger\(\);\n {2}ledger\.price\('tea'\);\n {2}repository\(\);/);
     assert.doesNotMatch(serviceB, /Catalog/);
+    assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout, '', 'all committed');
+  });
+
+  it('createVendorFixture adds third_party/, extern/ and a minified bundle, with serviceA calling the vendored parse, committed', () => {
+    const dir = createVendorFixture(SOURCE);
+    made.push(dir);
+    assert.match(readFileSync(path.join(dir, 'third_party/md/parse.ts'), 'utf8'), /return lex\(text\)\.length;/);
+    assert.ok(existsSync(path.join(dir, 'third_party/md/lex.ts')));
+    assert.ok(existsSync(path.join(dir, 'extern/tok/tokenize.ts')));
+    assert.ok(existsSync(path.join(dir, 'public/js/chart.min.js')));
+    assert.match(readFileSync(path.join(dir, 'serviceA.ts'), 'utf8'), /^import \{ parse \} from '\.\/third_party\/md\/parse';\n[^]*repository\(\);\n {2}parse\('a b'\);\n\}/);
     assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout, '', 'all committed');
   });
 

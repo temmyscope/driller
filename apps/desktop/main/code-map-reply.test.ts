@@ -49,6 +49,7 @@ describe('toOkCodeMapResult', () => {
       droppedTestCoverageAvailable: 0,
       droppedSections: 0,
       droppedCrossSection: 0,
+      droppedThirdParty: 0,
     });
   });
 
@@ -661,5 +662,63 @@ describe('cross-section counts (P4-4 phase 3a)', () => {
       const { result } = toValidatedDiffScopeResult(resolved({ changedInOtherSections: raw }));
       assert.ok(!('changedInOtherSections' in result), JSON.stringify(raw));
     }
+  });
+});
+
+describe('W-185: third-party Nodes and their callers', () => {
+  const node = (fields: Record<string, unknown> = {}) => ({
+    id: 'src.render',
+    name: 'render',
+    file: 'src/render.ts',
+    startLine: 1,
+    endLine: 9,
+    kind: 'Function',
+    summaryStatus: 'pending',
+    riskSignals: [],
+    ...fields,
+  });
+  const parse = { id: 'md.parse', name: 'parse', file: 'third_party/md/parse.ts' };
+
+  it('passes a boundary Node and a caller naming it through as the same objects', () => {
+    const boundary = node({ ...parse, summaryStatus: 'third-party', thirdParty: true });
+    const caller = node({ thirdPartyCalls: [parse] });
+    const { result, droppedThirdParty } = toOkCodeMapResult(reply({ nodes: [caller, boundary], foldedTypes: [] }));
+    assert.equal(result.nodes[0], caller);
+    assert.equal(result.nodes[1], boundary);
+    assert.equal(droppedThirdParty, 0);
+  });
+
+  it('strips a thirdParty flag that is not true, and counts it', () => {
+    const { result, droppedThirdParty } = toOkCodeMapResult(
+      reply({ nodes: [node({ thirdParty: false }), node({ id: 'b', thirdParty: 'yes' })], foldedTypes: [] }),
+    );
+    assert.ok(result.nodes.every((cleaned) => !('thirdParty' in cleaned)));
+    assert.equal(droppedThirdParty, 2);
+  });
+
+  it('drops malformed and repeated third-party callees, and the field when none is left', () => {
+    const { result, droppedThirdParty } = toOkCodeMapResult(
+      reply({
+        nodes: [
+          node({ thirdPartyCalls: [parse, { id: 'x', name: 'x' }, { ...parse }, { id: '', name: 'y', file: 'extern/y.c' }] }),
+          node({ id: 'b', thirdPartyCalls: 'md.parse' }),
+          node({ id: 'c', thirdPartyCalls: [{ id: 1 }] }),
+        ],
+        foldedTypes: [],
+      }),
+    );
+    assert.deepEqual(result.nodes[0]?.thirdPartyCalls, [parse]);
+    assert.ok(!('thirdPartyCalls' in result.nodes[1]!));
+    assert.ok(!('thirdPartyCalls' in result.nodes[2]!));
+    assert.equal(droppedThirdParty, 3 + 1 + 1);
+  });
+
+  it('a third-party Node never lists callees of its own: there is nothing below it', () => {
+    const { result, droppedThirdParty } = toOkCodeMapResult(
+      reply({ nodes: [node({ ...parse, thirdParty: true, summaryStatus: 'third-party', thirdPartyCalls: [{ id: 'md.lex', name: 'lex', file: 'third_party/md/lex.ts' }] })], foldedTypes: [] }),
+    );
+    assert.equal(result.nodes[0]?.thirdParty, true);
+    assert.ok(!('thirdPartyCalls' in result.nodes[0]!));
+    assert.equal(droppedThirdParty, 1);
   });
 });

@@ -3327,6 +3327,13 @@ export function CodeMapNodeCard({ data }: Pick<NodeProps<CodeMapFlowNode>, 'data
           {node.summary !== undefined ? 'Coverage gap — this file is only partly indexed' : 'Coverage gap — no summary'}
         </p>
       )}
+      {/* W-185: vendored code at the edge of the map — marked, never summarized. */}
+      {summaryStatus === 'third-party' && (
+        <p className="code-map__node-summary code-map__node-summary--third-party">
+          <span aria-hidden="true">↗ </span>
+          <span>Third-party implementation</span>
+        </p>
+      )}
       {/* P0-1 (2026-09-24): every risk-signal section this card can show is
           now rendered by the shared `NodeRiskSignalSections` the Node Detail
           panel also uses — extracted, never forked, so the two surfaces
@@ -4221,6 +4228,7 @@ export function nodeDetailSummaryAction(
     case 'pending':
       return { label: 'Generate summary', busyLabel: 'Generating…' };
     case 'coverage-gap':
+    case 'third-party':
       return null;
     default: {
       // Exhaustive: a new `SummaryStatus` member fails to compile here. At

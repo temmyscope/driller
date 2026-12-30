@@ -385,7 +385,7 @@ describe('P5-a: HEAD drift through index.ts', { skip: !GIT_AVAILABLE && 'git is 
     assert.deepEqual(JSON.parse(reply.content[0]!.text), driftError(indexed, current));
     await handler({ projectPath: PROJECT, baseRef: 'main' });
     assert.equal(headChangedSince(from).length, 1);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.22.0', 'P5-a itself changed no result shape; 1.22.0 is methods carrying memberOf and displayName (W-184)');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.23.0', 'P5-a itself changed no result shape; 1.23.0 is third-party Nodes (W-185)');
     await settle();
   });
 });

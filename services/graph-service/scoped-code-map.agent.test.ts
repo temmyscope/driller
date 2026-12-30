@@ -253,9 +253,9 @@ describe('P4-4 phase 2b: MCP without section is unchanged', () => {
     }
   });
 
-  it('the version is 1.22.0 (methods carry memberOf and displayName, W-184), and the descriptions state the section rules', () => {
+  it('the version is 1.23.0 (third-party Nodes, W-185), and the descriptions state the section rules', () => {
     assert.ok(mcp);
-    assert.equal(mcp.MCP_SERVER_VERSION, '1.22.0');
+    assert.equal(mcp.MCP_SERVER_VERSION, '1.23.0');
     const tools = registerTools();
     for (const name of ['lookup_node', 'trace_path', 'expand_blast_radius', 'compute_diff_scope']) {
       const description = tools.get(name)?.config.description ?? '';
@@ -275,6 +275,10 @@ describe('P4-4 phase 2b: MCP without section is unchanged', () => {
     assert.match(tools.get('compute_diff_scope')!.config.description!, /always absent without 'section'/);
     assert.doesNotMatch(tools.get('compute_diff_scope')!.config.description!, /changes in other sections are not reported/);
     assert.match(tools.get('compute_diff_scope')!.config.description!, /SAME git repository/);
+    // W-185: third-party Nodes, and the limit on what the index can show.
+    assert.match(tools.get('lookup_node')!.config.description!, /'thirdParty': true, when present, marks vendored code/);
+    assert.match(tools.get('lookup_node')!.config.description!, /no outgoing edges \(nothing it calls is shown, and a trace stops at it\)/);
+    assert.match(tools.get('lookup_node')!.config.description!, /an absent 'thirdPartyCalls' does not mean the Node calls no outside code/);
   });
 });
 

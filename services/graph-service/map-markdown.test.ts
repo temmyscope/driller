@@ -56,6 +56,17 @@ describe('W-148: the Code Map as Markdown', () => {
     assert.equal(markdown, EXPECTED);
   });
 
+  it('W-185: a third-party Node is exported as third-party code, never as "no summary yet"', () => {
+    const parse = fn('third_party/md/parse.ts', 'parse', 1, 30, { summaryStatus: 'third-party', thirdParty: true });
+    const markdown = codeMapMarkdown({ projectName: 'shop', nodes: [render, parse], edges: [calls(render, parse)] });
+    assert.ok(
+      markdown.includes(
+        '## third_party/md/parse.ts\n\n- **`parse`** (Function, lines 1–30): *Third-party implementation: not summarized.*\n  - Called by: `render` (web/render.ts)\n',
+      ),
+      markdown,
+    );
+  });
+
   it('the same map in any order exports the same text, so a commit diffs only real change', () => {
     const one = codeMapMarkdown({ projectName: 'shop', nodes: [handle, validate, render, layout], edges: [calls(render, layout), calls(handle, render), calls(handle, validate)] });
     const two = codeMapMarkdown({ projectName: 'shop', nodes: [layout, render, validate, handle], edges: [calls(handle, validate), calls(handle, render), calls(render, layout)] });

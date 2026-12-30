@@ -453,9 +453,15 @@ export interface ScopedCodeMap {
  * React Flow silently drops it — but `buildDirectedAdjacency`'s blast-
  * radius BFS has no reason to walk through a Node this filter just
  * excluded, and `traceCallPath` has no reason to trace through one either).
+ *
+ * W-185: a third-party boundary Node (`thirdParty: true`) is kept by the
+ * file set of the code that calls it, not its own: it is kept exactly when a
+ * kept Node has an edge to it. Vendored code sits in its own folder, which is
+ * rarely in the file set, so without this its calls would vanish again in
+ * any section or indexing scope.
  */
 export function filterCodeMapToScope<
-  TNode extends { id: string; file: string },
+  TNode extends { id: string; file: string; thirdParty?: true },
   TEdge extends { source: string; target: string },
 >(
   projectRoot: string,
@@ -469,7 +475,11 @@ export function filterCodeMapToScope<
   const keepFile: KeepFile = typeof scope === 'function' ? scope : (file) => isFileInScope(file, scope);
   const isIncludedFile = (file: string): boolean =>
     keepFile(toProjectRelativePosixPath(projectRoot, file, 'indexing scope filter'));
-  const filteredNodes = nodes.filter((node) => isIncludedFile(node.file));
+  const ownIds = new Set(nodes.filter((node) => node.thirdParty !== true && isIncludedFile(node.file)).map((node) => node.id));
+  const calledThirdParty = new Set(edges.filter((edge) => ownIds.has(edge.source)).map((edge) => edge.target));
+  const filteredNodes = nodes.filter((node) =>
+    node.thirdParty === true ? calledThirdParty.has(node.id) : isIncludedFile(node.file),
+  );
   const includedIds = new Set(filteredNodes.map((node) => node.id));
   const filteredEdges = edges.filter((edge) => includedIds.has(edge.source) && includedIds.has(edge.target));
   return { nodes: filteredNodes, edges: filteredEdges };

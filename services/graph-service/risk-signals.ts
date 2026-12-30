@@ -114,6 +114,11 @@ export function buildRiskSignals(
   coverage: LcovCoverage | undefined,
   getRecord: (id: string) => NodeRecord | undefined = getNodeRecord,
 ): UnratedRiskSignal[] {
+  // W-185: a third-party boundary Node is not the project's code: no signal
+  // of its own, and nothing it would add to the project's percentile cuts.
+  if (node.thirdParty === true) {
+    return [];
+  }
   const location = { file: node.file, startLine: node.startLine, endLine: node.endLine };
   const signals: UnratedRiskSignal[] = [];
 

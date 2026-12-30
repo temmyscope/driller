@@ -2046,8 +2046,12 @@ export type CodeMapNodeKind = 'Function' | 'Interface' | 'Type' | 'Module';
  *    gap set (FR5) — ineligible for generation entirely; renders a real,
  *    distinct coverage-gap indicator (icon+text, never color-only), never a
  *    summary.
+ *  - 'third-party' (W-185): this Node is vendored code at the edge of the
+ *    project (`CodeMapNode.thirdParty`) — never summarized, so neither
+ *    generation nor regeneration sends it to a model; renders "Third-party
+ *    implementation" instead of a summary.
  */
-export type SummaryStatus = 'pending' | 'ready' | 'coverage-gap';
+export type SummaryStatus = 'pending' | 'ready' | 'coverage-gap' | 'third-party';
 
 // ---------------------------------------------------------------------------
 // Story 2.1 (Phase 1): deterministic risk signals (FR7, AD-9 corrected).
@@ -2354,6 +2358,29 @@ export interface CodeMapNode {
   crossSectionCalls?: CrossSectionCall[];
   /** P4-4 phase 3a: how many cross-section callees exist before the cap. Present exactly when `crossSectionCalls` is; never below its length. */
   crossSectionCallsTotal?: number;
+  /**
+   * W-185: this Node is vendored code (`third_party/`, `extern/`, a
+   * `*.min.js` bundle, ...) that project code calls directly. It is on the
+   * map only as the edge of the project: the calls into it are real, but
+   * nothing it calls is shown, so it has no outgoing edge, no summary
+   * (`summaryStatus: 'third-party'`) and no risk signals. Absent on project
+   * code.
+   */
+  thirdParty?: true;
+  /**
+   * W-185: the third-party Nodes this Node calls through a real `CALLS`
+   * edge, one entry per callee, sorted by name, then file, then id. Each is
+   * a Code Map Node with `thirdParty: true`. Absent when there is none.
+   */
+  thirdPartyCalls?: ThirdPartyCall[];
+}
+
+/** W-185: one third-party callee of a project Node (`CodeMapNode.thirdPartyCalls`). */
+export interface ThirdPartyCall {
+  id: string;
+  /** The name as text shows it: `Type.method` for a method (W-184), the bare name otherwise. */
+  name: string;
+  file: string;
 }
 
 /**
