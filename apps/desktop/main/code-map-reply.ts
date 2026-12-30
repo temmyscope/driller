@@ -65,6 +65,8 @@ import type {
   SectionNodeCount,
   CoChangingFile,
   SimilarImplementation,
+  PackageUse,
+  PackageUsesUnread,
   ThirdPartyCall,
   TopLevelChangedFile,
   UnknownSectionResult,
@@ -410,6 +412,37 @@ export function sanitizeNodeThirdParty(node: CodeMapNode): { node: CodeMapNode; 
   };
 }
 
+/** W-186: a well-formed `PackageUse`: non-empty string `name`, `imported` and `from`. */
+export function isPackageUse(value: unknown): value is PackageUse {
+  return isRecord(value) && [value.name, value.imported, value.from].every((text) => isString(text) && text.length > 0);
+}
+
+const PACKAGE_USES_UNREAD: ReadonlySet<unknown> = new Set<PackageUsesUnread>(['unreadable', 'syntax-error', 'not-located']);
+
+/**
+ * W-186: a Node with its `packageUses` and `packageUsesUnread` validated.
+ * The list is checked per element and removed when none is left. The reason
+ * must be one driller knows, and stands only without a list: the two
+ * contradict each other. Returns the same Node when there is nothing to
+ * remove.
+ */
+export function sanitizeNodePackageUses(node: CodeMapNode): { node: CodeMapNode; dropped: number } {
+  if (!('packageUses' in node) && !('packageUsesUnread' in node)) {
+    return { node, dropped: 0 };
+  }
+  const { packageUses: rawUses, packageUsesUnread: rawUnread, ...rest } = node;
+  const uses = rawUses === undefined ? { kept: [], dropped: 0 } : keepValid(rawUses, isPackageUse);
+  const unread = uses.kept.length === 0 && PACKAGE_USES_UNREAD.has(rawUnread) ? rawUnread : undefined;
+  const dropped = uses.dropped + (rawUnread !== undefined && unread === undefined ? 1 : 0);
+  if (dropped === 0 && (uses.kept.length > 0 || unread !== undefined)) {
+    return { node, dropped: 0 };
+  }
+  return {
+    node: { ...rest, ...(uses.kept.length > 0 ? { packageUses: uses.kept } : {}), ...(unread !== undefined ? { packageUsesUnread: unread } : {}) },
+    dropped,
+  };
+}
+
 /** A count field: a non-negative integer. */
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
@@ -637,6 +670,8 @@ export function toOkCodeMapResult(message: CodeMapReply): {
   droppedCrossSection: number;
   /** W-185: how many `thirdParty` flags and `thirdPartyCalls` elements, across all Nodes, were malformed and dropped. */
   droppedThirdParty: number;
+  /** W-186: how many `packageUses` elements and `packageUsesUnread` reasons, across all Nodes, were malformed and dropped. */
+  droppedPackageUses: number;
 } {
   const replaced: ReplacedCodeMapField[] = [];
   const rawHidden: unknown = message.hiddenByScope;
@@ -698,6 +733,7 @@ export function toOkCodeMapResult(message: CodeMapReply): {
   let droppedCoChangesWith = 0;
   let droppedTestCoverageAvailable = 0;
   let droppedThirdParty = 0;
+  let droppedPackageUses = 0;
   const nodes = Array.isArray(message.nodes)
     ? message.nodes.map((node) => {
         if (!isRecord(node)) {
@@ -713,7 +749,9 @@ export function toOkCodeMapResult(message: CodeMapReply): {
         droppedCrossSection += crossChecked.dropped;
         const thirdParty = sanitizeNodeThirdParty(crossChecked.node);
         droppedThirdParty += thirdParty.dropped;
-        return thirdParty.node;
+        const packages = sanitizeNodePackageUses(thirdParty.node);
+        droppedPackageUses += packages.dropped;
+        return packages.node;
       })
     : message.nodes;
   return {
@@ -738,5 +776,6 @@ export function toOkCodeMapResult(message: CodeMapReply): {
     droppedSections,
     droppedCrossSection,
     droppedThirdParty,
+    droppedPackageUses,
   };
 }

@@ -346,6 +346,7 @@ export function routeCodeMapReply(
     droppedSections,
     droppedCrossSection,
     droppedThirdParty,
+    droppedPackageUses,
   } = toOkCodeMapResult(message);
   if (replaced.length > 0) {
     warn(`Code Map reply had malformed ${joinNaturally(replaced)}; replaced with the empty default.`);
@@ -361,6 +362,8 @@ export function routeCodeMapReply(
     [droppedCrossSection, 'malformed cross-section count'],
     // W-185.
     [droppedThirdParty, 'malformed third-party field'],
+    // W-186.
+    [droppedPackageUses, 'malformed package use'],
   ];
   for (const [count, what] of drops) {
     if (count > 0) {

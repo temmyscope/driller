@@ -50,6 +50,7 @@ describe('toOkCodeMapResult', () => {
       droppedSections: 0,
       droppedCrossSection: 0,
       droppedThirdParty: 0,
+      droppedPackageUses: 0,
     });
   });
 
@@ -720,5 +721,54 @@ describe('W-185: third-party Nodes and their callers', () => {
     assert.equal(result.nodes[0]?.thirdParty, true);
     assert.ok(!('thirdPartyCalls' in result.nodes[0]!));
     assert.equal(droppedThirdParty, 1);
+  });
+});
+
+describe('W-186: package uses read from a file\'s imports', () => {
+  const node = (fields: Record<string, unknown> = {}) => ({
+    id: 'src.load',
+    name: 'load',
+    file: 'src/load.ts',
+    startLine: 1,
+    endLine: 9,
+    kind: 'Function',
+    summaryStatus: 'pending',
+    riskSignals: [],
+    ...fields,
+  });
+  const readFile = { name: 'rf', imported: 'readFile', from: 'node:fs/promises' };
+  const cleaned = (...nodes: unknown[]) => {
+    const { result, droppedPackageUses } = toOkCodeMapResult(reply({ nodes, foldedTypes: [] }));
+    return { nodes: result.nodes, dropped: droppedPackageUses };
+  };
+
+  it('passes a well-formed list, and each reason a file was not read, through as the same objects', () => {
+    const given = [
+      node({ packageUses: [readFile, { name: 'z', imported: 'z', from: 'zod' }] }),
+      ...['unreadable', 'syntax-error', 'not-located'].map((packageUsesUnread) => node({ packageUsesUnread })),
+    ];
+    const { nodes, dropped } = cleaned(...given);
+    given.forEach((one, i) => assert.equal(nodes[i], one));
+    assert.equal(dropped, 0);
+  });
+
+  it('drops malformed entries, and the field when none is left', () => {
+    const { nodes, dropped } = cleaned(
+      node({ packageUses: [readFile, { name: 'z', from: 'zod' }, { name: '', imported: 'x', from: 'y' }] }),
+      node({ packageUses: 'zod' }),
+      node({ packageUses: [] }),
+    );
+    assert.deepEqual(nodes[0]?.packageUses, [readFile]);
+    assert.ok(!('packageUses' in nodes[1]!));
+    assert.ok(!('packageUses' in nodes[2]!));
+    assert.equal(dropped, 2 + 1);
+  });
+
+  it('drops a reason it does not know, and one that contradicts a list', () => {
+    const { nodes, dropped } = cleaned(node({ packageUsesUnread: 'bored' }), node({ packageUses: [readFile], packageUsesUnread: 'unreadable' }));
+    assert.ok(!('packageUsesUnread' in nodes[0]!));
+    assert.deepEqual(nodes[1]?.packageUses, [readFile]);
+    assert.ok(!('packageUsesUnread' in nodes[1]!));
+    assert.equal(dropped, 2);
   });
 });
