@@ -2533,11 +2533,13 @@ async function resolveRawForRequest(project: string, projectRoot: string, force:
   // each Node carries the types it uses as `usesTypes`.
   // P4-2 phase 4: and attaches `similarTo` (Node detail's "Similar
   // implementations", and `lookup_node`) from the backend's `SIMILAR_TO`.
+  // W-186: and reads each Node's package uses from its file's imports.
   const fetched = await fetchProductionCodeMap(project, projectRoot, 'Code Map', {
     includeTestedBy: true,
     includeImplements: true,
     includeSimilar: true,
     includeCoChanges: true,
+    includePackageUses: true,
   });
   // P2-5: captured once, so the scope reported with the map is exactly the
   // one the pipeline's filter used.

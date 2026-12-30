@@ -27,7 +27,8 @@
  * P4-4 phase 1b: the omitted-section reply gained `section: null` and
  * `sections`; they are stripped before the comparison (`snapshotScope`), so
  * the golden itself is unchanged. W-033 likewise: a coverage-gap Node's kept
- * `summary` (`withoutKeptGapSummaries`).
+ * `summary` (`withoutKeptGapSummaries`). W-186 likewise: the package fields
+ * read from each Node's source file (`withoutPackageUses`).
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -61,6 +62,21 @@ function withoutKeptGapSummaries(nodes: unknown): unknown {
   });
 }
 
+/**
+ * W-186 (2026-12-30), a deliberate addition: a Node now says what its source
+ * file imports from packages, or why that could not be read (most of the
+ * fixture's files are not on disk). Both fields are left out of the
+ * comparison; `package-uses.agent.test.ts` pins them. (Absent on the
+ * baseline, so this is a no-op there.)
+ */
+function withoutPackageUses(nodes: unknown): unknown {
+  if (!Array.isArray(nodes)) return nodes;
+  return nodes.map((node: Record<string, unknown>) => {
+    const { packageUses: _uses, packageUsesUnread: _unread, ...rest } = node;
+    return rest;
+  });
+}
+
 async function snapshotScope(scope: readonly string[]): Promise<Record<string, unknown>> {
   send({ type: 'graphService:scopeChanged', path: PROJECT, includedPaths: scope });
   // P4-4 phase 1b: the reply's two additions (`section: null`, `sections`)
@@ -69,7 +85,7 @@ async function snapshotScope(scope: readonly string[]): Promise<Record<string, u
   // `scoped-code-map.section.test.ts`. (Absent on the baseline, so this is
   // a no-op there.)
   const { section: _section, sections: _sections, ...withGapSummaries } = await fetchMap();
-  const reply = { ...withGapSummaries, nodes: withoutKeptGapSummaries(withGapSummaries.nodes) };
+  const reply = { ...withGapSummaries, nodes: withoutPackageUses(withoutKeptGapSummaries(withGapSummaries.nodes)) };
   const { getNodes, getFolded, getFoldedTypes } = getters();
   const traces: Record<string, unknown> = {};
   for (const query of FIXTURE_TRACE_QUERIES) {
@@ -77,7 +93,7 @@ async function snapshotScope(scope: readonly string[]): Promise<Record<string, u
   }
   return {
     reply,
-    cachedNodes: withoutKeptGapSummaries(getNodes()),
+    cachedNodes: withoutPackageUses(withoutKeptGapSummaries(getNodes())),
     cachedFoldedModules: getFolded(),
     cachedFoldedTypes: getFoldedTypes(),
     traces,
