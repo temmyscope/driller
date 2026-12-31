@@ -58,8 +58,9 @@ Read its `status`:
   against.
 - `no-changes`: nothing committed differs from the base. Say so, and check
   whether the change is still uncommitted.
-- `error` saying the checkout moved since it was indexed: driller is
-  re-indexing. Wait about 15 seconds and call again, up to three times.
+- `error` saying the checkout moved since it was indexed, or "No project
+  has finished indexing yet": driller is still indexing or loading the map.
+  Wait about 15 seconds and call again, up to three times.
 - `no-base-ref-resolvable`: ask the user which branch to compare against.
 - `not-a-git-repo` or any other `error`: report its message and stop.
 
