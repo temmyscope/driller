@@ -47,14 +47,72 @@ const memoize = <T>(compute: (key: string) => T): ((key: string) => T) => {
   };
 };
 
+/** `folder` and every folder above it, up to the project root (`''`). */
+function foldersUp(folder: string): string[] {
+  return folder === '' || folder === '.' ? [''] : [folder, ...foldersUp(path.posix.dirname(folder))];
+}
+
+/** How a project's imports resolve: the files its tsconfig path aliases, `baseUrl` and `node_modules` lead to. Shared by `createImportOrigin` and `name-matched-edges.ts`. */
+export interface SpecifierResolver {
+  /** `file`, which exists, relative to the project past any link, or `undefined` outside it. */
+  inProject: (file: string) => string | undefined;
+  /** The compiler options that hold a folder's path aliases: its nearest config's, and those of the configs it references. */
+  aliasOptions: (folder: string) => ts.CompilerOptions[];
+  /** The file an import from `folder` resolves to under `options`; its real path, past any link. */
+  resolve: (specifier: string, folder: string, options: ts.CompilerOptions) => string | undefined;
+}
+
+export function createSpecifierResolver(ts: TypeScript, projectRoot: string): SpecifierResolver {
+  const realRoot = realpathSync(projectRoot);
+
+  const inProject = (file: string): string | undefined => {
+    const relative = path.relative(realRoot, realpathSync(file)).split(path.sep).join('/');
+    return relative === '..' || relative.startsWith('../') || path.isAbsolute(relative) ? undefined : relative;
+  };
+
+  const aliasOptions = memoize((folder: string): ts.CompilerOptions[] => {
+    const read = (configFile: string): { options: ts.CompilerOptions; references: string[] } => {
+      const { config } = ts.readConfigFile(configFile, ts.sys.readFile) as { config?: unknown };
+      const parsed = ts.parseJsonConfigFileContent(config ?? {}, { ...ts.sys, readDirectory: () => [] }, path.dirname(configFile), undefined, configFile);
+      return { options: parsed.options, references: (parsed.projectReferences ?? []).map((reference) => ts.resolveProjectReferencePath(reference)) };
+    };
+    for (const above of foldersUp(folder)) {
+      for (const name of ['tsconfig.json', 'jsconfig.json']) {
+        const configFile = path.join(projectRoot, above, name);
+        if (ts.sys.fileExists(configFile)) {
+          const { options, references } = read(configFile);
+          return [options, ...references.filter((reference) => ts.sys.fileExists(reference)).map((reference) => read(reference).options)];
+        }
+      }
+    }
+    return [{}];
+  });
+
+  const resolve = (specifier: string, folder: string, options: ts.CompilerOptions): string | undefined =>
+    ts.resolveModuleName(
+      specifier,
+      path.join(projectRoot, folder, 'importer.ts'),
+      {
+        baseUrl: options.baseUrl,
+        paths: options.paths,
+        pathsBasePath: options.pathsBasePath,
+        allowJs: true,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        resolveJsonModule: true,
+      },
+      ts.sys,
+    ).resolvedModule?.resolvedFileName;
+
+  return { inProject, aliasOptions, resolve };
+}
+
 /**
  * The origin of imports in the project at `projectRoot`. `files` are the
  * project's own files, project-relative: a `package.json` beside or above
  * one names a package of this repository.
  */
 export function createImportOrigin(ts: TypeScript, projectRoot: string, files: Iterable<string>): ImportOrigin {
-  const realRoot = realpathSync(projectRoot);
-
   /** `folder` and every folder above it, up to the project root (`''`). */
   const foldersUpFrom = memoize((folder: string): string[] =>
     folder === '' || folder === '.' ? [''] : [folder, ...foldersUpFrom(path.posix.dirname(folder))],
@@ -75,47 +133,7 @@ export function createImportOrigin(ts: TypeScript, projectRoot: string, files: I
     ownPackages.add(manifestIn(folder)?.name);
   }
 
-  /** `file`, which exists, relative to the project past any link, or `undefined` outside it. */
-  const inProject = (file: string): string | undefined => {
-    const relative = path.relative(realRoot, realpathSync(file)).split(path.sep).join('/');
-    return relative === '..' || relative.startsWith('../') || path.isAbsolute(relative) ? undefined : relative;
-  };
-
-  /** The compiler options that hold a file's path aliases: its nearest config's, and those of the configs it references. */
-  const aliasOptions = memoize((folder: string): ts.CompilerOptions[] => {
-    const read = (configFile: string): { options: ts.CompilerOptions; references: string[] } => {
-      const { config } = ts.readConfigFile(configFile, ts.sys.readFile) as { config?: unknown };
-      const parsed = ts.parseJsonConfigFileContent(config ?? {}, { ...ts.sys, readDirectory: () => [] }, path.dirname(configFile), undefined, configFile);
-      return { options: parsed.options, references: (parsed.projectReferences ?? []).map((reference) => ts.resolveProjectReferencePath(reference)) };
-    };
-    for (const above of foldersUpFrom(folder)) {
-      for (const name of ['tsconfig.json', 'jsconfig.json']) {
-        const configFile = path.join(projectRoot, above, name);
-        if (ts.sys.fileExists(configFile)) {
-          const { options, references } = read(configFile);
-          return [options, ...references.filter((reference) => ts.sys.fileExists(reference)).map((reference) => read(reference).options)];
-        }
-      }
-    }
-    return [{}];
-  });
-
-  /** The file a non-relative import resolves to, by path alias, `baseUrl` or `node_modules`; its real path, past any link. */
-  const resolve = (specifier: string, folder: string, options: ts.CompilerOptions): string | undefined =>
-    ts.resolveModuleName(
-      specifier,
-      path.join(projectRoot, folder, 'importer.ts'),
-      {
-        baseUrl: options.baseUrl,
-        paths: options.paths,
-        pathsBasePath: options.pathsBasePath,
-        allowJs: true,
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
-        resolveJsonModule: true,
-      },
-      ts.sys,
-    ).resolvedModule?.resolvedFileName;
+  const { inProject, aliasOptions, resolve } = createSpecifierResolver(ts, projectRoot);
 
   /** Whether `specifier` matches a path alias, its file there or not. A bare `*` matches everything, so it says nothing. */
   const isAlias = (specifier: string, options: ts.CompilerOptions): boolean =>
