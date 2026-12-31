@@ -153,6 +153,12 @@ holes. The specs cited no longer exist — the planning corpus was removed in
 | `P4-8` | Test infrastructure, from zero | 2,631 tests across 634 suites, plus `.github/workflows/ci.yml` |
 | `P5` | The nine founder decisions of 2026-10 (P5-a…i) | all nine shipped 2026-10-15…2026-10-19 (`1e1af7e`, `9406588`, `f3a9c69`, `102eaa8`, `42943e7`, `17836f3`) |
 
+## Closed 2026-12-31
+
+| Was | What it was | | Closed by |
+| --- | --- | --- | --- |
+| `W-188` | The backend links functions across files by name alone, and driller counted those links everywhere. Found by the first real agent run of `driller-review` (`W-181`): `lookup_node` gave `computeDiffScope` a load-time caller, `packages/ipc-contracts/src/index.ts`, which only declares an interface member of that name. Investigated the same day on driller/app's own index: codebase-memory-mcp 0.10.8's `USAGE` edges carry no `strategy`, and 282 of 431 cross-file ones between production files had no import behind them; all 24 sampled were false (`error.code`, `lines.size`, `onClick`). | ✅ | Founder go-ahead 2026-12-31 (`d86d154`, `dbfa3dc`). The edges query reads each edge's `strategy`; a `USAGE` edge, and a `CALLS` edge resolved by name only (`NAME_ONLY_CALL_STRATEGIES`), is marked `byName`. After test code is removed, `dropUnimportedNameMatches` (`name-matched-edges.ts`) drops a marked edge between two JavaScript or TypeScript files when the source file imports neither the target's file nor a file re-exporting it: relative paths, tsconfig aliases and the repository's own packages, installed or not; `import`, `import type`, `export … from`, `require`, `import()`. Kept: same-file edges, other languages, a target that is a global script, a file it can't read, and a file with an import it can't follow. Run over driller/app's real index and files: 331 of 1,578 cross-file name-matched edges dropped (291 `USAGE`, 40 `CALLS`), the `computeDiffScope` caller among them; 14 of 14 sampled drops were false. 187 ms over 2,244 Nodes once TypeScript is loaded, yielding every 25 ms. Still out of sight: a name matched inside a file the source does import (`for (const size of SIZES)` in a file importing `@driller/graph-contracts` still "uses" its `size`), and a function passed in as a value. Not done: reporting the `USAGE` matching upstream to codebase-memory-mcp. |
+
 ## Closed 2026-12-30
 
 | Was | What it was | | Closed by |
