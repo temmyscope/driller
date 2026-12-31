@@ -27,6 +27,14 @@
 export const IMPORT_RESOLVED_CALL_STRATEGIES: readonly string[] = ['import_map', 'lsp_ts_import', 'lsp_ts_jsx_import'];
 
 /**
+ * W-188: the `CALLS` strategies that match a call by its name alone, as the
+ * map's edges mark them (`byName`). A `USAGE` edge carries no strategy at all
+ * and is marked unless it names one of `IMPORT_RESOLVED_CALL_STRATEGIES`.
+ * A `CALLS` edge with no strategy (a route registration) is not marked.
+ */
+export const NAME_ONLY_CALL_STRATEGIES: readonly string[] = ['unique_name', 'suffix_match', 'callee_suffix', 'import_map_suffix', 'fuzzy'];
+
+/**
  * A `CALLS` edge is evidence only when it reports a `confidence` at or above
  * this. A missing confidence is not evidence.
  */

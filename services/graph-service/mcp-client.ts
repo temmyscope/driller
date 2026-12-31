@@ -30,7 +30,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { backendBinaryCommand } from './backend-binary';
 import { findRunningCbmDaemon, parseBuildConflict } from './cbm-attach';
-import { IMPORT_RESOLVED_CALL_STRATEGIES, TEST_CALLER_PATH_FRAGMENTS } from './test-evidence-strategies';
+import { IMPORT_RESOLVED_CALL_STRATEGIES, NAME_ONLY_CALL_STRATEGIES, TEST_CALLER_PATH_FRAGMENTS } from './test-evidence-strategies';
 import type { ImplementsLink } from './fold-types';
 import { SIMILAR_TO_MIN_JACCARD } from '@driller/graph-contracts';
 import type {
@@ -68,10 +68,19 @@ export interface IndexRepositoryResult {
   project?: string;
 }
 
+/**
+ * W-188: a Code Map edge as fetched. `byName` when the backend matched it by
+ * name alone (see `NAME_ONLY_CALL_STRATEGIES`); `production-code-map.ts`
+ * checks those against the source file's imports and drops the flag.
+ */
+export interface FetchedCodeMapEdge extends CodeMapEdge {
+  byName?: true;
+}
+
 /** Result of `fetchCodeMap`'s two `query_graph` calls. */
 export interface CodeMapFetchResult {
   nodes: CodeMapNodeWithSignalSources[];
-  edges: CodeMapEdge[];
+  edges: FetchedCodeMapEdge[];
   /**
    * P4-2 phase 2: raw test-link evidence, present only when
    * `FetchCodeMapOptions.includeTestEvidence` asked for it.
@@ -695,7 +704,7 @@ const CODE_MAP_FILES_QUERY = `MATCH (f:File) RETURN f.file_path AS file, f.chang
 // edges are CALLS and USAGE only.
 //
 // W-184: `Method` on both ends, like `CODE_MAP_NODES_QUERY`.
-const CODE_MAP_EDGES_QUERY = `MATCH (a:Function|Method|Interface|Type|Module)-[r:CALLS|USAGE]->(b:Function|Method|Interface|Type|Module) WHERE a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target, type(r) AS kind`;
+const CODE_MAP_EDGES_QUERY = `MATCH (a:Function|Method|Interface|Type|Module)-[r:CALLS|USAGE]->(b:Function|Method|Interface|Type|Module) WHERE a.qualified_name IS NOT NULL AND b.qualified_name IS NOT NULL RETURN a.qualified_name AS source, b.qualified_name AS target, type(r) AS kind, r.strategy AS strategy`;
 
 // P4-2 phase 2: "Tested by" evidence. Property names confirmed with
 // `get_graph_schema` on the indexed driller/app project (2026-09-27): `CALLS`
@@ -1523,8 +1532,8 @@ export function parseTestFlag(value: unknown): boolean {
   return normalized === 'true' || normalized === '1';
 }
 
-function parseCodeMapEdgeRow(row: Record<string, string>): CodeMapEdge | undefined {
-  const { source, target, kind } = row;
+function parseCodeMapEdgeRow(row: Record<string, string>): FetchedCodeMapEdge | undefined {
+  const { source, target, kind, strategy } = row;
 
   if (
     typeof source !== 'string' ||
@@ -1537,7 +1546,13 @@ function parseCodeMapEdgeRow(row: Record<string, string>): CodeMapEdge | undefin
     return undefined;
   }
 
-  return { source, target, kind: kind as CodeMapEdgeKind };
+  // W-188: `-` is how the backend prints an edge with no strategy.
+  const resolvedBy = strategy === undefined || strategy === '-' || strategy === '' ? undefined : strategy;
+  const byName =
+    kind === 'USAGE'
+      ? resolvedBy === undefined || !IMPORT_RESOLVED_CALL_STRATEGIES.includes(resolvedBy)
+      : resolvedBy !== undefined && NAME_ONLY_CALL_STRATEGIES.includes(resolvedBy);
+  return byName ? { source, target, kind: kind as CodeMapEdgeKind, byName: true } : { source, target, kind: kind as CodeMapEdgeKind };
 }
 
 /**

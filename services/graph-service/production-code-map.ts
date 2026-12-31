@@ -32,6 +32,7 @@ import { attachCoChanges } from './co-change';
 import { attachPackageUses } from './package-uses';
 import { attachSimilar } from './similar';
 import { attachTestedBy } from './tested-by';
+import { dropUnimportedNameMatches } from './name-matched-edges';
 import { excludeTestCode, isTestPath } from './test-code';
 import { boundVendorCode, isVendorPath } from './vendor-code';
 
@@ -139,6 +140,10 @@ export interface ProductionCodeMapResult extends CodeMapFetchResult {
  * folded Module's top-level use of a type moves from `uses` (which then
  * names only map Nodes) to `usesTypes`, and Nodes in that file carry it as
  * `fileTopLevelTypes`.
+ * W-188: after test code is removed, edges the backend matched by name alone
+ * are dropped when the source file can't reach the target's file
+ * (`dropUnimportedNameMatches`), so neither the map nor its folded links
+ * carry them.
  * P4-2 phase 4: with `includeSimilar`, production Functions carry
  * `similarTo` from the backend's `SIMILAR_TO` pairs (unscoped, like above;
  * `similarPairs` is returned for the re-scope).
@@ -183,8 +188,10 @@ export async function fetchProductionCodeMap(
         })
       : normalizedNodes;
   const tested = excludeTestCode(withTestedBy, edges);
+  // W-188: then the backend's name-only links that the source file's imports can't reach.
+  const reachable = await dropUnimportedNameMatches(tested.nodes, tested.edges, projectRoot);
   // W-185: then vendored code, down to the functions project code calls.
-  const production = boundVendorCode(tested.nodes, tested.edges);
+  const production = boundVendorCode(tested.nodes, reachable.edges);
   const folded = foldModules(production.nodes, production.edges);
   const types = foldTypes(folded.nodes, folded.edges, implementsLinks ?? []);
   const foldedTypes = [...types.typesById.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

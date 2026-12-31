@@ -12,7 +12,12 @@ import { describe, it, mock } from 'node:test';
 import { listEntryCandidates, traceCallPath } from '@driller/graph-contracts';
 import type { CodeMapEdge } from '@driller/ipc-contracts';
 
-import { joinHotspotChangeCounts, type CodeMapNodeWithSignalSources, type FetchCodeMapOptions } from './mcp-client';
+import {
+  joinHotspotChangeCounts,
+  type CodeMapNodeWithSignalSources,
+  type FetchCodeMapOptions,
+  type FetchedCodeMapEdge,
+} from './mcp-client';
 import { fetchProductionCodeMap } from './production-code-map';
 import { isTestPath } from './test-code';
 
@@ -341,6 +346,38 @@ describe('fetchProductionCodeMap', () => {
     // Path Trace's own fetch doesn't ask for it, so it reads no source file.
     const plain = await fetchProductionCodeMap('p', root, 'test', { fetch });
     assert.ok(plain.nodes.every((n) => !('packageUses' in n) && !('packageUsesUnread' in n)));
+  });
+
+  it('W-188: a name-matched link the file cannot reach is gone from the edges and from load-time callers', async (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'driller-production-name-matched-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(path.join(root, 'src'));
+    const files = {
+      'src/format.ts': "export function code(text: string) { return '`' + text + '`'; }\n",
+      'src/page.ts': "import { code } from './format';\nexport const page = (title: string) => code(title);\n",
+      'src/fs.ts': "export function readText(error: { code?: string }) { return error.code === 'ENOENT' ? '' : 'x'; }\n",
+      'src/contracts.ts': 'export interface Api { code: (text: string) => string }\nexport const API_NAME = "code";\n',
+    };
+    for (const [file, source] of Object.entries(files)) writeFileSync(path.join(root, file), source);
+    const nodes = [
+      node('code', `${root}/src/format.ts`),
+      node('page', `${root}/src/page.ts`),
+      node('readText', `${root}/src/fs.ts`),
+      { ...node('contracts', `${root}/src/contracts.ts`), kind: 'Module' as const },
+    ];
+    const edges: FetchedCodeMapEdge[] = [
+      { source: 'page', target: 'code', kind: 'CALLS' },
+      { source: 'page', target: 'code', kind: 'USAGE', byName: true },
+      { source: 'readText', target: 'code', kind: 'USAGE', byName: true },
+      { source: 'contracts', target: 'code', kind: 'USAGE', byName: true },
+    ];
+    const result = await fetchProductionCodeMap('p', root, 'test', { fetch: fakeFetch(nodes, edges) });
+    assert.deepEqual(result.edges, [
+      { source: 'page', target: 'code', kind: 'CALLS' },
+      { source: 'page', target: 'code', kind: 'USAGE' },
+    ]);
+    const code = result.nodes.find((n) => n.id === 'code');
+    assert.equal(code?.calledAtLoadBy, undefined);
   });
 
   it('warns once per distinct out-of-project path, not once per Node per fetch', async (t) => {
