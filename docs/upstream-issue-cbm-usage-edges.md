@@ -14,7 +14,7 @@ A `USAGE` edge is recorded from an identifier to a function of the same name in 
 
 ### Reproduction
 
-codebase-memory-mcp 0.10.8 (npm), macOS arm64, default `index_repository`.
+codebase-memory-mcp 0.10.8 (npm) and 0.13.0 (the latest release, from GitHub), macOS arm64, default `index_repository`. Both give the same output.
 
 Four files in a fresh git repository:
 
@@ -94,3 +94,5 @@ Either would help:
 2. Or, at least, give `USAGE` edges the same `strategy` and `confidence` properties `CALLS` edges have, so consumers can drop name-only matches themselves.
 
 We currently work around it on our side by checking each name-matched edge against the source file's imports.
+
+Possibly related: #2869 (an unresolved bare import binds by name), #3434 (TSX member-name binding), #3705 (C++/Rust field access links to a same-named field).
