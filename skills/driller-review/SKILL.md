@@ -54,8 +54,10 @@ Read its `status`:
 - `resolved`: `nodeIds` are the changed functions. `topLevelFiles` are files
   changed only outside any function. `changedContracts` are changed types
   and interfaces, each with the functions that use them (`dependentIds`);
-  those are affected, not changed. `resolvedBaseRef` is what it compared
-  against.
+  those are affected, not changed. `resolvedBaseRef` is the commit it
+  compared against: where the branch left the base. Call the base by the
+  branch the user named, or `main` / the default branch when none was
+  named; the commit is only for reference.
 - `no-changes`: nothing committed differs from the base. Say so, and check
   whether the change is still uncommitted.
 - `error` saying the checkout moved since it was indexed, or "No project
@@ -111,7 +113,7 @@ Keep it short enough to read in a minute. Name functions as
 `name` (`file:line`), never paste their code.
 
 ```markdown
-## Review: <branch> against <resolvedBaseRef>
+## Review: <branch> against <base> (<resolvedBaseRef, first 7 characters>)
 
 **Changed:** <n> functions
 - `name` (`file:line`): <one-line summary>
@@ -127,7 +129,7 @@ Keep it short enough to read in a minute. Name functions as
 
 **driller cannot see:** <blind-spot files, or "nothing: full coverage">
 
-Open driller in PR mode against <resolvedBaseRef> to see this on the map.
+Open driller in PR mode against <base> to see this on the map.
 ```
 
 Report every result state as driller gave it. If a call failed, the brief
